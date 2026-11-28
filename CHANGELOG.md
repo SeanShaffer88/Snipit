@@ -2,7 +2,7 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [SemVer](https://semver.org/).
 
-## [Unreleased]
+## [0.29.1] - 2026-11-28
 
 - List your monitors from the command line without taking a screenshot.
 - If a monitor is missing, a one-shot capture stops instead of grabbing the
