@@ -59,7 +59,7 @@ jobs:
       - name: Compress the portable ZIP (Deflate, same payload)
         shell: pwsh
         run: |
-          $zip = "dist-installer/Snipit-0.29.0-Portable.zip"
+          $zip = "dist-installer/Snipit-0.29.1-Portable.zip"
           Compress-Archive -Path "dist/files/*" -DestinationPath $zip -CompressionLevel Optimal -Force
           $entries = ([System.IO.Compression.ZipFile]::OpenRead($zip)).Entries
           if ($entries.Count -lt 50) { throw "Portable ZIP has too few entries ($($entries.Count))" }
