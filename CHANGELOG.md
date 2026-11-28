@@ -4,6 +4,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [S
 
 ## [0.29.1] - 2026-11-28
 
+- Recording export uses a newer FFmpeg build because the previous download was removed.
+
 - List your monitors from the command line without taking a screenshot.
 - If a monitor is missing, a one-shot capture stops instead of grabbing the
   wrong screen. An unknown command no longer starts the tray app.
