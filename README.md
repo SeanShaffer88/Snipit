@@ -65,12 +65,20 @@ Close SharpSnip before opening Snipit. The Snipit installer installs Snipit as a
 ### Command line
 
 ```
-Snipit.exe --fullscreen [--all] [--delay N] [--out FILE] [--no-clipboard]
+Snipit.exe --list-monitors
+Snipit.exe --fullscreen [--all | --monitor N] [--delay N] [--out FILE] [--no-clipboard]
 Snipit.exe --record N [--monitor K] [--fps F] [--quality Q] [--region X,Y,W,H] [--mic] [--no-audio] [--webcam] [--gif] [--max-mb M] [--at HH:MM] [--out FILE]
 Snipit.exe --restore-printscreen   # hand the Print Screen key back to Windows (after a crash, or before uninstalling)
 Snipit.exe --clean        # delete settings and logs
 Snipit.exe --verbose | --version | --help
 ```
+
+Use `--list-monitors` to pick a monitor number in a script. It returns JSON with
+each monitor's number, physical pixel position and size, DPI and primary-display
+flag. It does not capture pixels or use the clipboard. A one-shot capture that
+names a missing monitor stops instead of capturing another one. Use
+`--no-clipboard` and an explicit `--out` path when you only want a screenshot file.
+
 
 ## Build
 
@@ -79,6 +87,7 @@ Needs the .NET 10 SDK on Windows 10 1809 or later (x64).
 ```
 dotnet build src/Snipit.App -c Release
 dotnet run --project tests/Snipit.SelfTest     # logic tests, runs anywhere
+pwsh -File tests/Test-Cli.ps1                  # Windows Release build, no screenshots
 ```
 
 No third-party packages are used in Snipit's code (WPF, Windows Forms for the tray icon, UI Automation and Win32/WinRT only). Release builds bundle an LGPL build of FFmpeg for the export feature — a separate program you may replace or remove; see [THIRD-PARTY-NOTICES](THIRD-PARTY-NOTICES.md).

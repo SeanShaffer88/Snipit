@@ -2,6 +2,12 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [SemVer](https://semver.org/).
 
+## [Unreleased]
+
+- List your monitors from the command line without taking a screenshot.
+- If a monitor is missing, a one-shot capture stops instead of grabbing the
+  wrong screen. An unknown command no longer starts the tray app.
+
 ## [0.29.0] - 2026-11-23
 
 ### Changed

@@ -17,3 +17,5 @@ jobs:
         run: dotnet build Snipit.sln -c Release
       - name: Self-test (pure logic)
         run: dotnet run --project tests/Snipit.SelfTest -c Release
+      - name: Command-line smoke checks (no capture)
+        run: pwsh -File tests/Test-Cli.ps1

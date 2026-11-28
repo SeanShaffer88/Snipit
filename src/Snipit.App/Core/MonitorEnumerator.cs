@@ -17,7 +17,7 @@ internal static class MonitorEnumerator
         }
     }
 
-    public static IReadOnlyList<MonitorInfo> Refresh()
+    public static IReadOnlyList<MonitorInfo> Refresh(bool log = true)
     {
         var list = new List<MonitorInfo>();
         NativeMethods.EnumDisplayMonitors(IntPtr.Zero, IntPtr.Zero, (IntPtr hMon, IntPtr hdc, ref NativeMethods.RECT rc, IntPtr data) =>
@@ -33,7 +33,7 @@ internal static class MonitorEnumerator
 
         // Disabled/clamshell displays are not enumerated by EnumDisplayMonitors, so nothing to filter further.
         _current = list;
-        Log.Info($"Monitors: {string.Join(" | ", list.Select(m => m.Label))}");
+        if (log) Log.Info($"Monitors: {string.Join(" | ", list.Select(m => m.Label))}");
         return list;
     }
 

@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Windows;
 using Snipit.Core;
 using Snipit.Native;
@@ -13,9 +14,10 @@ public static class Program
     private static string Usage =>
 @"Snipit " + Version + @"
   Snipit.exe                         start in the tray
+  Snipit.exe --list-monitors           list monitor numbers and bounds as JSON (no capture)
   Snipit.exe --fullscreen [options]  one-shot capture, then exit
       --all            capture every monitor (default: monitor under the cursor)
-      --monitor N      capture monitor N (1-9)
+      --monitor N      capture monitor N (see --list-monitors)
       --delay N        wait N seconds first (0, 3, 5 or 10)
       --out FILE       save to FILE (.png, .jpg, .bmp, .gif, .tif or .pdf); otherwise the output folder is used
       --no-clipboard   do not touch the clipboard
@@ -56,6 +58,9 @@ public static class Program
         bool Has(string flag) => CliArgs.Has(args, flag);
         if (Has("--verbose")) Log.Verbose = true;
 
+        // Discovery never loads settings, writes logs, or runs another command.
+        if (Has("--list-monitors"))
+            return args.Length == 1 ? ListMonitors() : Print("Use --list-monitors by itself.", 2);
         if (Has("--help") || Has("-h") || Has("/?")) return Print(Usage, 0);
         if (Has("--version")) return Print("Snipit " + Version, 0);
         if (Has("--clean")) return Clean();
@@ -68,6 +73,8 @@ public static class Program
         if (Has("--export")) return ExportCli(args);
         if (Has("--interval")) return IntervalCli(args);
         if (Has("--fullscreen")) return OneShot(args);
+        if (args.Length > 0 && !(args.Length == 1 && Has("--verbose")))
+            return Print("Unknown command. Run Snipit.exe --help for usage.", 2);
 
         using var mutex = new Mutex(true, MutexName, out bool first);
         if (!first)
@@ -138,13 +145,29 @@ public static class Program
         return Print($"Workflow '{def.Name}' finished: {done} step(s). Result: {working}", 0);
     }
 
+    private static int ListMonitors()
+    {
+        var monitors = MonitorEnumerator.Refresh(log: false);
+        return Print(JsonSerializer.Serialize(new
+        {
+            monitors = monitors.Select(m => new
+            {
+                index = m.Index, x = m.Bounds.X, y = m.Bounds.Y,
+                width = m.Bounds.Width, height = m.Bounds.Height,
+                dpi = m.Dpi, primary = m.IsPrimary,
+            })
+        }), 0);
+    }
+
     private static int OneShot(string[] args)
     {
         string? Value(string flag) => CliArgs.Value(args, flag);
         bool all = CliArgs.Has(args, "--all");
         int monitorArg = 0;
-        if (Value("--monitor") is { } mv && (!int.TryParse(mv, out monitorArg) || monitorArg is < 1 or > 9))
-            return Print("--monitor must be 1 to 9.", 2);
+        if (CliArgs.Has(args, "--monitor") && (!int.TryParse(Value("--monitor"), out monitorArg) || monitorArg < 1))
+            return Print("--monitor needs a positive monitor number. Run --list-monitors to see numbers.", 2);
+        if (all && monitorArg > 0)
+            return Print("Choose either --all or --monitor, not both.", 2);
         bool noClip = CliArgs.Has(args, "--no-clipboard");
         int delay = 0;
         if (Value("--delay") is { } d && (!int.TryParse(d, out delay) || DelayCycle.Sanitize(delay) != delay))
@@ -152,13 +175,13 @@ public static class Program
 
         try
         {
-            var prefs = PrefsStore.Load(AppPaths.PrefsPath, out _);
-            var monitors = MonitorEnumerator.Refresh();
             var (cx, cy) = MonitorEnumerator.CursorPos();
             var target = all ? FullScreenTarget.All : monitorArg > 0 ? FullScreenTarget.Monitor(monitorArg) : FullScreenTarget.Current;
             if (delay > 0) { Console.Error.WriteLine($"Capturing in {delay} s…"); Thread.Sleep(delay * 1000); } // CLI has no UI to cancel; Ctrl+C ends it
-            monitors = MonitorEnumerator.Refresh();
-            RectPx rect = VirtualDesktop.ResolveTarget(target, monitors, cx, cy) ?? monitors[0].Bounds;
+            var monitors = MonitorEnumerator.Refresh(log: false);
+            if (VirtualDesktop.ResolveTarget(target, monitors, cx, cy) is not { IsEmpty: false } rect)
+                return Print(monitorArg > 0 ? $"Monitor {monitorArg} not found; nothing was captured." : "No monitors found.", 2);
+            var prefs = PrefsStore.Load(AppPaths.PrefsPath, out _);
             var cap = CaptureEngine.Capture(rect, monitors, prefs.MatteArgb);
             if (!noClip) ClipboardWriter.SetImage(cap.Image);
             string path = Exporter.Save(cap.Image, prefs, Value("--out"));
