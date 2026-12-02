@@ -12,7 +12,7 @@
 #
 # Usage:
 #   pwsh -File packaging/build-setup.ps1 [-PayloadDir dist/files]
-#       [-Version 0.29.1] [-PackagerExe <path>] [-OutDir dist-installer]
+#       [-Version 0.29.2] [-PackagerExe <path>] [-OutDir dist-installer]
 # -Version defaults to Directory.Build.props (the repo's one version
 # source) and is passed to pack as an override, so the manifest's copy
 # can never drift the shipped version.
