@@ -1,3 +1,8 @@
+; SUPERSEDED — Snipit is packaged by CrimsonInstall since the switch
+; recorded in CHANGELOG.md [Unreleased]: see packaging/installer.toml
+; and packaging/build-setup.ps1. This file is kept for reference only;
+; the release workflow no longer runs it.
+;
 ; Snipit installer — Inno Setup (per-user, x64).
 ; Packages the self-contained publish output (dist/files) with the bundled
 ; ffmpeg, into one Setup.exe. Mirrors the former SeanPak release shape:

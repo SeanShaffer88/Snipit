@@ -2,6 +2,17 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [SemVer](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+
+- The release packager is now [CrimsonInstall](https://github.com/SeanShaffer88/CrimsonInstall) instead of Inno Setup. `packaging/installer.toml` + `packaging/build-setup.ps1` pack the same self-contained `dist/files` payload (FFmpeg bundle included) into the Setup.exe, stamping Snipit's version info and `assets/icon.ico` into it; the packager itself is a hash-pinned CrimsonInstall v0.6.0 download, verified in the script. `installer.iss` stays in the repo, superseded. Release assets are renamed to the CrimsonInstall shape: `Snipit-v<Version>-x64-Setup.exe` and `Snipit-v<Version>-x64-Portable.zip`, plus `SHA256SUMS.txt` as before.
+- The install itself is unchanged in effect: per-user into `%LocalAppData%\Programs\Snipit`, desktop + Start Menu shortcuts, and the same HKCU entries the app reads — CrimsonInstall's Apps & Features registration writes `Uninstall\Snipit` with `InstallLocation`, and Start at login writes the same `Run` key the Settings toggle owns. One difference: Start at login is now a pre-checked checkbox in the installer that can be cleared during setup, instead of being written unconditionally.
+
+### Notes
+
+- Capability gaps found while switching: Inno's `AppId` GUID has no CrimsonInstall equivalent (uninstall identity is the `Uninstall\Snipit` key, which is what the app detects, so nothing the app reads changes). `installer.iss` declared no file associations or protocol handlers, and none are registered now either. The packed installer's Windows install/uninstall run is unverified until the next release runs on a real PC; the pack itself is verified — `packaging/proof/` holds the pack + inspect output for the released v0.29.1 portable payload (identity stamped, payload listing identical).
+
 ## [0.29.1] - 2026-11-28
 
 - Recording export uses a newer FFmpeg build because the previous download was removed.
