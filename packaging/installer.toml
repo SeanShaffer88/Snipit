@@ -1,0 +1,35 @@
+# Snipit — CrimsonInstall packager manifest.
+# Replaces installer.iss (Inno Setup) as the setup packager; see
+# packaging/build-setup.ps1 and docs/AI_PACKAGING.md in the
+# CrimsonInstall repo for the full schema.
+#
+# Version is kept here alongside Directory.Build.props and bumped per
+# release (same discipline installer.iss used); build-setup.ps1 also
+# passes --version from Directory.Build.props, which wins.
+program_name = "Snipit"
+version = "0.29.1"
+tagline = "Screenshot apps, elements, anything! Offline Windows screenshot and screen recorder."
+exe_name = "Snipit.exe"
+publisher = "Sean Shaffer"
+# Resolved relative to this manifest: the repo LICENSE at the root.
+license_file = "../LICENSE"
+# Per-user install: %LocalAppData%\Programs\Snipit, no UAC (as Inno).
+default_scope = "user"
+install_dir_name = "Snipit"
+# Project icon (assets/icon.ico), stamped into the packed exe at pack
+# time; also the app icon (Snipit.App.csproj ApplicationIcon).
+icon_file = "../assets/icon.ico"
+# Shortcuts: desktop + Start Menu, both on by default (as Inno).
+default_desktop = true
+default_start_menu = true
+# Start at login: the installer shows the checkbox, pre-checked — the
+# same default Inno shipped (it wrote the HKCU Run key outright). The
+# key is the one the app itself toggles in Settings:
+# HKCU\Software\Microsoft\Windows\CurrentVersion\Run\Snipit.
+show_autostart = true
+default_autostart = true
+# The self-contained .NET payload is large; deflate keeps Setup.exe
+# close to the old Inno/portable download sizes.
+compression = "deflate"
+# No [[file_association]] sections: installer.iss declared none, and
+# Snipit registers no file types or protocol handlers at install time.
