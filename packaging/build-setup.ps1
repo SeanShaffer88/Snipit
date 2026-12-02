@@ -53,7 +53,7 @@ function Invoke-CrimsonJson([string[]]$Arguments) {
 $repo = Split-Path -Parent $PSScriptRoot
 
 $CrimsonVersion = "0.7.1"
-$CrimsonSha256  = "3e8a4c28b061c5f2fb21951b81d0346011a7ae2e98f78805dafef3a9001f2e5c"
+$CrimsonSha256  = "65447b55ee85c68d9d1434c7f5619b5049abce296b16745693bea05ed0f81d2a"
 $CrimsonAsset   = "CrimsonInstall-v$CrimsonVersion-x64-Setup.exe"
 $CrimsonUrl     = "https://github.com/SeanShaffer88/CrimsonInstall/releases/download/v$CrimsonVersion/$CrimsonAsset"
 
