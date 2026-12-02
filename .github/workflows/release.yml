@@ -1,9 +1,9 @@
 name: Release
 
 # Tag-triggered release: build + self-test, publish the app self-contained,
-# package it with Inno Setup (the standing packager for Snipit — per-user,
-# x64, desktop/start-menu shortcuts + Start at login), and attach the three
-# assets to the GitHub Release.
+# package it with CrimsonInstall (the standing packager for Snipit — per-user,
+# x64, desktop/start-menu shortcuts + Start at login; see packaging/), and
+# attach the three assets to the GitHub Release.
 # Release notes are this version's own CHANGELOG.md section, nothing else.
 
 on:
@@ -45,21 +45,19 @@ jobs:
           Copy-Item ffmpeg-bundle/*/LICENSE.txt dist/files/ffmpeg/
           Copy-Item THIRD-PARTY-NOTICES.md dist/files/
 
-      - name: Install Inno Setup
+      - name: Build the installer (CrimsonInstall)
         shell: pwsh
-        run: choco install innosetup --yes --no-progress
-
-      - name: Build the installer (Inno Setup)
-        shell: pwsh
-        run: |
-          $iscc = Get-ChildItem -Path "C:\Program Files*\Inno Setup*\ISCC.exe" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty FullName
-          if (-not $iscc) { throw "Inno Setup not found on the runner (ISCC.exe)." }
-          & $iscc installer.iss
+        # Downloads the hash-pinned CrimsonInstall packager, packs
+        # dist/files per packaging/installer.toml into
+        # dist-installer/Snipit-v<Version>-x64-Setup.exe, and
+        # inspect-verifies the stamped identity before succeeding.
+        run: ./packaging/build-setup.ps1 -PayloadDir dist/files -OutDir dist-installer
 
       - name: Compress the portable ZIP (Deflate, same payload)
         shell: pwsh
         run: |
-          $zip = "dist-installer/Snipit-0.29.1-Portable.zip"
+          $ver = ([xml](Get-Content Directory.Build.props)).Project.PropertyGroup.Version
+          $zip = "dist-installer/Snipit-v$ver-x64-Portable.zip"
           Compress-Archive -Path "dist/files/*" -DestinationPath $zip -CompressionLevel Optimal -Force
           $entries = ([System.IO.Compression.ZipFile]::OpenRead($zip)).Entries
           if ($entries.Count -lt 50) { throw "Portable ZIP has too few entries ($($entries.Count))" }
