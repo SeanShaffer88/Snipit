@@ -2,6 +2,14 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [SemVer](https://semver.org/).
 
+## [0.29.3] - 2026-12-02
+
+Installer-only release: the app is unchanged from 0.29.2. The setup is re-packed with CrimsonInstall v0.7.1, which fixes three installer bugs:
+
+* **Installer options work now.** The scope radios and checkboxes never held a checked state, so the installer showed no marks and silently ignored the choices at install time — including the pre-ticked "Start at login" option, which now takes effect as shown. Choices now register and show bold marks.
+* **The installer shows the Snipit icon** in its title bar and the taskbar (the packed icon was previously hidden from Windows by a resource-ordering bug in the packager).
+* **Welcome screen cleaned up.** The tagline sits under the program name in smaller text and wraps instead of running off the edge; the version is on its own line; the license link is gone and the button is now called **Read License**; the crimson accent is darker.
+
 ## [0.29.2] - 2026-12-01
 
 ### Changed
