@@ -25,6 +25,31 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+
+# Run the CrimsonInstall tool with stdout/stderr redirected to files
+# and a real exit code (same fix as ytTrayDL's build-setup.ps1 and
+# ChatJimmy-Tray's build-release.ps1): the old `& $exe ... --json |
+# ConvertFrom-Json` pipe closed early in CI and failed the pack step
+# even though the pack itself succeeded.
+function Invoke-CrimsonJson([string[]]$Arguments) {
+    $tag = [guid]::NewGuid().ToString('N')
+    $stdoutPath = Join-Path ([IO.Path]::GetTempPath()) "crimson-$tag.out"
+    $stderrPath = Join-Path ([IO.Path]::GetTempPath()) "crimson-$tag.err"
+    try {
+        $argLine = ($Arguments | ForEach-Object { '"' + $_ + '"' }) -join ' '
+        $proc = Start-Process -FilePath $PackagerExe -ArgumentList $argLine -Wait -PassThru -NoNewWindow -RedirectStandardOutput $stdoutPath -RedirectStandardError $stderrPath
+        $raw = Get-Content -LiteralPath $stdoutPath -Raw
+        if ($proc.ExitCode -ne 0) {
+            $errText = Get-Content -LiteralPath $stderrPath -Raw
+            throw "CrimsonInstall $($Arguments[0]) failed (exit $($proc.ExitCode)): $errText $raw"
+        }
+        if (-not $raw) { throw "CrimsonInstall $($Arguments[0]) produced no output" }
+        return ($raw | ConvertFrom-Json)
+    } finally {
+        Remove-Item -LiteralPath $stdoutPath, $stderrPath -Force -ErrorAction SilentlyContinue
+    }
+}
+
 $repo = Split-Path -Parent $PSScriptRoot
 
 $CrimsonVersion = "0.6.0"
@@ -64,27 +89,27 @@ try {
     $stub = Join-Path $work "stub.exe"
     Copy-Item $PackagerExe $stub
 
-    $stubInfo = & $PackagerExe inspect $stub --json | ConvertFrom-Json
+    $stubInfo = Invoke-CrimsonJson @('inspect', $stub, '--json')
     if ($stubInfo.bundle) { throw "Packager exe already carries a bundle — it is not a clean stub." }
 
     New-Item -ItemType Directory -Force (Join-Path $repo $OutDir) | Out-Null
     $outName = "Snipit-v$Version-x64-Setup.exe"
     $outPath = Join-Path (Join-Path $repo $OutDir) $outName
 
-    $pack = & $PackagerExe pack `
-        --manifest (Join-Path $repo "packaging/installer.toml") `
-        --payload $payloadPath `
-        --stub $stub `
-        --out $outPath `
-        --version $Version `
-        --json | ConvertFrom-Json
-    if ($LASTEXITCODE -ne 0) { throw "CrimsonInstall pack failed (exit $LASTEXITCODE)." }
+    $pack = Invoke-CrimsonJson @('pack', `
+        '--manifest', (Join-Path $repo "packaging/installer.toml"), `
+        '--payload', $payloadPath, `
+        '--stub', $stub, `
+        '--out', $outPath, `
+        '--version', $Version, `
+        '--json')
+    if (-not $pack.ok) { throw "CrimsonInstall pack failed." }
     if (-not $pack.stamped.version -or -not $pack.stamped.icon) {
         throw "Pack did not stamp version info and icon (stamped: $($pack.stamped | ConvertTo-Json -Compress))."
     }
 
     # --- Verify the packed installer against the manifest ---
-    $insp = & $PackagerExe inspect $outPath --json | ConvertFrom-Json
+    $insp = Invoke-CrimsonJson @('inspect', $outPath, '--json')
     $problems = @()
     if (-not $insp.bundle)                       { $problems += "bundle missing" }
     if (-not $insp.crc_ok)                       { $problems += "bundle CRC not ok" }
