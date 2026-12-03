@@ -11,7 +11,7 @@ namespace Snipit;
 internal static class PixelCanvas
 {
     public static byte[]? Compose(WgcStream stream, Direct3D11CaptureFrame frame, RectPx? crop,
-        WebcamCapture? webcam, PipCorner corner, out int width, out int height)
+        WebcamCapture? webcam, WebcamOptions? opts, out int width, out int height)
     {
         width = 0; height = 0;
         var pixels = stream.ReadPixels(frame);
@@ -21,9 +21,10 @@ internal static class PixelCanvas
         PixelBlit.Copy(pixels, stream.Size.Width * 4, area.X, area.Y, dst, area.Width * 4, 0, 0, area.Width, area.Height);
         if (webcam is not null && webcam.TryGetLatest(out var cam, out int camW, out int camH))
         {
+            var corner = opts is null ? PipCorner.BottomRight : PipLayout.ParseCorner(opts.Corner);
             var dest = PipLayout.DestRect(area.Width, area.Height, camW, camH, corner);
             if (!dest.IsEmpty)
-                PixelBlit.ScaleCopy(cam, camW * 4, camW, camH, dst, area.Width * 4, dest.X, dest.Y, dest.Width, dest.Height);
+                PixelBlit.ScaleCopy(cam, camW * 4, camW, camH, dst, area.Width * 4, dest.X, dest.Y, dest.Width, dest.Height, opts?.Mirrored == true, opts?.Round == true);
         }
         width = area.Width; height = area.Height;
         return dst;

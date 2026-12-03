@@ -32,9 +32,16 @@ public static class PixelBlit
         }
     }
 
-    /// <summary>Nearest-neighbour scaled copy of a whole source image into a rectangle of the destination (webcam overlay).</summary>
+    /// <summary>
+    /// Nearest-neighbour scaled copy of a whole source image into a rectangle of the
+    /// destination (webcam overlay). <paramref name="mirrored"/> flips the source
+    /// horizontally (selfie mirroring); <paramref name="round"/> writes only the pixels
+    /// inside the ellipse inscribed in the destination rectangle (bubble shape), leaving
+    /// the rest of the destination untouched.
+    /// </summary>
     public static void ScaleCopy(byte[] src, int srcStrideBytes, int srcWidthPx, int srcHeightPx,
-                                 byte[] dst, int dstStrideBytes, int dstX, int dstY, int dstWidthPx, int dstHeightPx)
+                                 byte[] dst, int dstStrideBytes, int dstX, int dstY, int dstWidthPx, int dstHeightPx,
+                                 bool mirrored = false, bool round = false)
     {
         if (src is null) throw new ArgumentNullException(nameof(src));
         if (dst is null) throw new ArgumentNullException(nameof(dst));
@@ -46,14 +53,22 @@ public static class PixelBlit
         if (srcNeed > src.Length) throw new ArgumentException("The source image exceeds the source buffer.", nameof(src));
         if (dstNeed > dst.Length) throw new ArgumentException("The destination rectangle exceeds the destination buffer.", nameof(dst));
 
+        double cx = dstWidthPx / 2.0, cy = dstHeightPx / 2.0;
         for (int y = 0; y < dstHeightPx; y++)
         {
             int sy = y * srcHeightPx / dstHeightPx;
             int sRow = sy * srcStrideBytes;
             int dRow = (dstY + y) * dstStrideBytes + dstX * 4;
+            double ny = (y + 0.5) / cy - 1.0;
             for (int x = 0; x < dstWidthPx; x++)
             {
+                if (round)
+                {
+                    double nx = (x + 0.5) / cx - 1.0;
+                    if (nx * nx + ny * ny > 1.0) continue;
+                }
                 int sx = x * srcWidthPx / dstWidthPx;
+                if (mirrored) sx = srcWidthPx - 1 - sx;
                 Array.Copy(src, sRow + sx * 4, dst, dRow + x * 4, 4);
             }
         }

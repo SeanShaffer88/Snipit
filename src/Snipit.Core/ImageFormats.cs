@@ -2,14 +2,15 @@ namespace Snipit.Core;
 
 /// <summary>
 /// Save formats Snipit can write: the encoders built into WPF (PNG, JPEG,
-/// BMP, GIF, TIFF) plus two hand-rolled writers — "pdf" (<see cref="PdfWriter"/>)
-/// and "apng" (<see cref="ApngWriter"/>, which wraps WPF's PNG output).
-/// Canonical names are the file extensions: "jpeg" canonicalises to "jpg" and
-/// "tiff" to "tif". WebP is deliberately absent: WPF has no WebP encoder (see AUDIT.md).
+/// BMP, GIF, TIFF) plus three hand-rolled writers — "pdf" (<see cref="PdfWriter"/>),
+/// "apng" (<see cref="ApngWriter"/>, which wraps WPF's PNG output) and "tga"
+/// (<see cref="TgaWriter"/>). Canonical names are the file extensions: "jpeg"
+/// canonicalises to "jpg" and "tiff" to "tif". WebP is deliberately absent:
+/// WPF has no WebP encoder (see AUDIT.md).
 /// </summary>
 public static class ImageFormats
 {
-    public static readonly IReadOnlyList<string> All = new[] { "png", "jpg", "bmp", "gif", "tif", "pdf", "apng" };
+    public static readonly IReadOnlyList<string> All = new[] { "png", "jpg", "bmp", "gif", "tif", "pdf", "apng", "tga" };
 
     public const string Default = "png";
 
@@ -41,7 +42,7 @@ public static class ImageFormats
     /// <summary>
     /// True for formats that cannot carry the captured alpha: pixels are
     /// converted to an opaque format before encoding (the PDF writer is RGB-only).
-    /// PNG and TIFF keep alpha.
+    /// PNG, TIFF and TGA keep alpha.
     /// </summary>
     public static bool FlattensAlpha(string? format) => Normalize(format) is "jpg" or "bmp" or "gif" or "pdf";
 }

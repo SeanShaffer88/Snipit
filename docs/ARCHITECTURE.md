@@ -18,6 +18,11 @@ between modules, and the trade-offs where a strict reading of the rules was rela
 - **Core never references App.** UI types, `System.Drawing`, WPF and WinForms appear only
   in `Snipit.App`. Core types are records, static plan/policy classes, and small state
   machines \u2014 deterministic and synchronous unless a plan explicitly models time.
+- **The editor's data model lives in Core, its pixels in App.** `EditShape`
+  (the annotation record) and `EditEffects` (blur/mosaic over BGRA buffers) are headless
+  Core types; `EditSession`, `AnnotationRenderer` and `AnnotationCanvas` in App own the
+  WPF bitmap, the undo mementos and the one rendering path shared by the live canvas and
+  the flattened save/copy output.
 - **FFI lives in `src/Snipit.App/Native/` only.** Every P/Invoke (`NativeMethods.cs`),
   the WGC/GDI interop, the UIA worker and the hotkey registration sit there or in the
   engines that call them. Higher-level code sees idiomatic C# results, never pointers.
