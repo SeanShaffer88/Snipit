@@ -6,7 +6,7 @@ using Path = System.Windows.Shapes.Path;
 
 namespace Snipit;
 
-internal enum ModeBarIcon { Element, Region, Window, FullScreen, Freehand, Scrolling, Delay, Close }
+internal enum ModeBarIcon { Element, Region, Window, FullScreen, Freehand, Scrolling, Text, Delay, Close }
 
 /// <summary>One mode-bar button: icon kind, label, screen-reader name (with its key) and the visible key hint.</summary>
 internal sealed record ModeBarButton(ModeBarIcon Icon, string Label, string AutomationName, string Key = "");
@@ -69,6 +69,10 @@ internal static class ModeBarIcons
                 Line(new Rectangle { Width = 11, Height = 17, RadiusX = 2.5, RadiusY = 2.5 }, 6.5, 3.5);
                 P("M10,9 L12,7 L14,9 M10,15 L12,17 L14,15");
                 Dot(12, 12);
+                break;
+            case ModeBarIcon.Text:
+                P("M5,6 H19 M5,11 H19 M5,16 H12.5");
+                Dot(16, 16);
                 break;
             case ModeBarIcon.Delay:
                 Line(new Ellipse { Width = 16.4, Height = 16.4 }, 3.8, 3.8);

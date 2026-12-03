@@ -29,6 +29,8 @@ internal sealed class PickerContext
     public Action? SavePrefs { get; init; }
     public int DelaySeconds { get; set; }
     public FullScreenTarget FullTarget { get; set; } = FullScreenTarget.Current;
+    /// <summary>When true, the picked rectangle feeds the Text mode's OCR step instead of an image capture.</summary>
+    public bool TextCapture { get; set; }
     /// <summary>When true, an element pick means "scrolling capture of this element".</summary>
     public bool ScrollCapture { get; set; }
     /// <summary>The live element chosen for a scrolling capture, set by the element picker on confirm.</summary>
@@ -104,6 +106,7 @@ internal abstract class PickerBase
             case 0x45: if (Mode != PickMode.Element) Finish(PickOutcome.SwitchTo(PickMode.Element)); return true;
             case 0x52: if (Mode != PickMode.Region) Finish(PickOutcome.SwitchTo(PickMode.Region)); return true;
             case 0x48: if (Mode != PickMode.Freehand) Finish(PickOutcome.SwitchTo(PickMode.Freehand)); return true;
+            case 0x54: if (Mode != PickMode.Text) Finish(PickOutcome.SwitchTo(PickMode.Text)); return true;
             case 0x53: if (Mode != PickMode.FixedRegion) Finish(PickOutcome.SwitchTo(PickMode.FixedRegion)); return true;
             case 0x57: if (Mode != PickMode.Window) Finish(PickOutcome.SwitchTo(PickMode.Window)); return true;
             case 0x46: if (Mode != PickMode.FullScreen) Finish(PickOutcome.SwitchTo(PickMode.FullScreen, FullScreenTarget.Current)); return true;

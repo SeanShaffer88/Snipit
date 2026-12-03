@@ -41,7 +41,7 @@ internal sealed class ModeRouter
 
     // ---- full session (hotkey 1 / tray) --------------------------------------------------------
 
-    public async Task RunSessionAsync(bool scroll = false)
+    public async Task RunSessionAsync(bool scroll = false, bool text = false)
     {
         if (IsBusy) return;
         _sm.TryTransition(AppState.ModeMenu);
@@ -51,7 +51,8 @@ internal sealed class ModeRouter
         using var overlays = new OverlayHost(monitors, OverlayStyle.From(Prefs));
         using var hook = new InputHook();
         hook.PanicEscape = cts.Cancel;   // Esc three times quickly always ends the session, whatever the picker is doing
-        var ctx = new PickerContext { Overlays = overlays, Hook = hook, Prefs = Prefs, Uia = _uia, SavePrefs = _persistPrefs, DelaySeconds = Prefs.DefaultDelaySeconds, FullTarget = FullScreenTarget.Parse(Prefs.FullScreenTarget), ScrollCapture = scroll };
+        var ctx = new PickerContext { Overlays = overlays, Hook = hook, Prefs = Prefs, Uia = _uia, SavePrefs = _persistPrefs, DelaySeconds = Prefs.DefaultDelaySeconds, FullTarget = FullScreenTarget.Parse(Prefs.FullScreenTarget), ScrollCapture = scroll, TextCapture = text };
+        if (text) ctx.DelaySeconds = 0;   // the box is drawn live; a countdown cannot help reading text
 
         // Watchdog (§11): a stuck overlay must never trap the user. 60 s without input ends the session.
         var dog = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
@@ -67,9 +68,10 @@ internal sealed class ModeRouter
             dog.Start();
 
             PickResult? result = null;
-            var mode = scroll ? PickMode.Element : PickMode.Menu;
+            var mode = scroll ? PickMode.Element : text ? PickMode.Text : PickMode.Menu;
             bool viaMouse = false;   // the switch that armed the next picker came from a bar click
             if (scroll) _sm.TryTransition(AppState.ElementPicking);
+            else if (text) _sm.TryTransition(AppState.RegionPicking);
             while (result is null)
             {
                 PickerBase picker = mode switch
@@ -80,6 +82,7 @@ internal sealed class ModeRouter
                     PickMode.Window => new WindowPicker(ctx),
                     PickMode.FullScreen => new FullScreenPicker(ctx),
                     PickMode.Freehand => new FreehandPicker(ctx),
+                    PickMode.Text => new RegionPicker(ctx, captureOnRelease: true),
                     _ => new MenuPicker(ctx),
                 };
                 picker.ArmedByMouse = viaMouse;
@@ -95,6 +98,7 @@ internal sealed class ModeRouter
                     case PickKind.Switch:
                         if (outcome.Target is { } t) ctx.FullTarget = t;
                         mode = outcome.Next;
+                        ctx.TextCapture = outcome.Next == PickMode.Text;   // switching away from Text goes back to capturing images
                         viaMouse = outcome.ViaMouse;
                         if (!_sm.TryTransition(AppStateMachine.ForMode(mode))) Log.Warn($"Illegal state transition to {mode}");
                         break;
@@ -105,6 +109,7 @@ internal sealed class ModeRouter
             }
 
             _sm.TryTransition(AppState.Captured);
+            if (ctx.TextCapture) { await FinishTextAsync(result, overlays, hook); return; }
             await FinishCaptureAsync(result, ctx, overlays, hook, cts.Token);
         }
         catch (OperationCanceledException) when (cts.IsCancellationRequested)
@@ -234,6 +239,50 @@ internal sealed class ModeRouter
         NotifyClipboardFailure(clipboard, path);
         if (note is not null) _notify("Snipit", note, path);
         WorkflowRunner.MaybeRun(Prefs, "Capture", path, _notify);
+    }
+
+    /// <summary>
+    /// Text mode: the picked box is read with the built-in OCR instead of being saved as an image.
+    /// The interface is torn down first so the screen is back to normal, then the whole recognised
+    /// text goes on the clipboard and the selectable panel opens over the box for narrowing it down.
+    /// A failure never produces an image — it is reported and the session just ends.
+    /// </summary>
+    private async Task FinishTextAsync(PickResult result, OverlayHost overlays, InputHook hook)
+    {
+        var monitors = MonitorEnumerator.Refresh();
+        RectPx rect = result.Rect.Intersect(VirtualDesktop.Union(monitors));
+        if (rect.IsEmpty) { _notify("Snipit", "Nothing to read: the box is off screen.", null); return; }
+
+        // Same teardown-first rule as the image pipeline: nothing of Snipit's may appear in the read.
+        hook.Dispose();
+        await overlays.CloseAndAwaitAsync();
+        RememberRect(rect);
+
+        string text = "";
+        string? error = null;
+        try
+        {
+            var cap = CaptureEngine.Capture(rect, monitors, Prefs.MatteArgb);
+            var (words, reason) = await OcrService.RecognizeWordsAsync(cap.Image);
+            if (words is null) error = reason ?? "the OCR engine is unavailable";
+            else text = OcrText.Assemble(words);
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Text capture failed", ex);
+            error = ex.Message;
+        }
+        if (error is not null)
+        {
+            _notify("Text capture", "No text could be read: " + error, null);
+            return;
+        }
+
+        bool copied = text.Length > 0 && ClipboardWriter.SetText(text);
+        _sm.TryTransition(AppState.Exporting);
+        var win = new TextSelectWindow(text, rect, monitors, copied);
+        win.Show();
+        win.Activate();
     }
 
     /// <summary>The capture pipeline's post-processing — the one place "editing" legitimately happens in a capture tool:

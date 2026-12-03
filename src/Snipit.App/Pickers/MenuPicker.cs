@@ -29,6 +29,7 @@ internal sealed class MenuPicker : PickerBase
         new ModeBarButton(ModeBarIcon.Window, "Window", "Window (W)", "W"),
         new ModeBarButton(ModeBarIcon.FullScreen, "Full screen", "Full screen, this monitor (D); F = all monitors", "D"),
         new ModeBarButton(ModeBarIcon.Freehand, "Freehand", "Freehand outline capture (H)", "H"),
+        new ModeBarButton(ModeBarIcon.Text, "Text", "Copy text from a box you draw (T)", "T"),
         new ModeBarButton(ModeBarIcon.Scrolling, "Scrolling", "Scrolling capture (C)", "C"),
         new ModeBarButton(ModeBarIcon.Delay, Ctx.DelaySeconds > 0 ? $"{Ctx.DelaySeconds}s delay" : "Delay", "Delay (Space cycles)", "Sp"),
     };
@@ -96,8 +97,9 @@ internal sealed class MenuPicker : PickerBase
             case 2: Finish(PickOutcome.SwitchTo(PickMode.Window, viaMouse: true)); break;
             case 3: Finish(PickOutcome.SwitchTo(PickMode.FullScreen, FullScreenTarget.Current, viaMouse: true)); break;
             case 4: Finish(PickOutcome.SwitchTo(PickMode.Freehand, viaMouse: true)); break;
-            case 5: Ctx.ScrollCapture = true; Finish(PickOutcome.SwitchTo(PickMode.Element, viaMouse: true)); break;
-            case 6: Ctx.DelaySeconds = DelayCycle.Next(Ctx.DelaySeconds); RefreshHint(); break;
+            case 5: Finish(PickOutcome.SwitchTo(PickMode.Text, viaMouse: true)); break;
+            case 6: Ctx.ScrollCapture = true; Finish(PickOutcome.SwitchTo(PickMode.Element, viaMouse: true)); break;
+            case 7: Ctx.DelaySeconds = DelayCycle.Next(Ctx.DelaySeconds); RefreshHint(); break;
         }
         return true;
     }

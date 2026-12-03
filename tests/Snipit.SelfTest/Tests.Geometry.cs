@@ -108,6 +108,7 @@ static partial class Tests
         Check(sm.TryTransition(AppState.Editing) && sm.TryTransition(AppState.Exporting) && sm.TryTransition(AppState.Idle), "captured -> editing -> exporting -> idle");
         Check(sm.TryTransition(AppState.FullScreenInstant) && sm.TryTransition(AppState.Exporting) && sm.TryTransition(AppState.Idle), "instant skips editor");
         Check(!new AppStateMachine().TryTransition(AppState.Captured), "idle -> captured refused");
+        Check(AppStateMachine.ForMode(PickMode.Text) == AppState.RegionPicking, "text mode rides the region picker");
 
     }
 }
