@@ -7,10 +7,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [S
 ### Added
 
 - **Text capture mode.** Drag a box around on-screen text (`T` in the mode bar, tray → **Copy text from screen…**) and Snipit reads it with the built-in offline Windows OCR: the whole recognised text is copied to the clipboard and a panel styled like the capture toolbar opens over the box, where the text can be selected and copied in part or whole (Esc closes). No image is saved; a failed read (no OCR language installed) is reported and nothing else happens.
+- **A centralized command registry and a typed diagnostics channel.** Every user-facing action (tray items, launcher tiles, the Print Screen hotkey) has a stable id (`Snipit.Core.CommandIds`) and is registered in `CommandRegistry`; execution is funneled through `CommandHost`, which catches handler failures, reports them once and keeps the app running. Structured diagnostic events (`DiagEvent`/`DiagnosticLog`, a bounded in-memory tail every log line also feeds) and a uniform `Failure` record (module, stable code, message, detail, hint) make failures reproducible from data. `AppStateMachine` now keeps a transition history (`RecentTransitions`, `Describe`). Headless self-tests cover the registry, the channel, the failure model and the state-machine snapshots; `docs/ARCHITECTURE.md` documents the module map, boundaries and trade-offs.
 
 ### Changed
 
-- **The tray menu is regrouped and themed like the capture toolbar.** Actions are grouped under quiet section headers — Capture, Record, Library, App — and the whole menu is painted in the mode bar's Carmine palette (raised surface #232326, edge #43434A, ink #E6E3E1) with rounded hover cells and the toolbar's accent on check marks. Windows High Contrast keeps the stock system menu.
+- **The tray menu is regrouped and themed like the capture toolbar.** Actions are grouped under quiet section headers — Capture, Record, Library, App — and the whole menu is painted in the mode bar's Carmine palette (raised surface #232326, edge #43434A, ink #E6E3E1) with rounded hover cells and the toolbar's accent on check marks. Windows High Contrast keeps the stock system menu. The menu is now rebuilt from the command registry at open time (titles, enablement, check marks), so items no longer hold state of their own.
 
 ## [0.29.3] - 2026-12-02
 

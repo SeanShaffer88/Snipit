@@ -14,6 +14,18 @@ internal static class Log
     public static void Warn(string msg) => Write("WARN", msg);
     public static void Error(string msg, Exception? ex = null) => Write("ERROR", ex is null ? msg : $"{msg}: {ex}");
 
+    private static void Publish(string level, string msg)
+    {
+        var diag = level switch
+        {
+            "DEBUG" => DiagLevel.Debug,
+            "WARN" => DiagLevel.Warn,
+            "ERROR" => DiagLevel.Error,
+            _ => DiagLevel.Info,
+        };
+        Diagnostics.Channel.Publish(DiagEvent.Now(diag, "log", level, msg));
+    }
+
     private static bool _pruned;
 
     /// <summary>Delete daily logs past the retention window. Runs once per process, on first write.</summary>
@@ -46,5 +58,6 @@ internal static class Log
             }
         }
         catch (Exception) { /* logging must never break capture */ }
+        try { Publish(level, msg); } catch (Exception) { /* diagnostics must never break capture */ }
     }
 }

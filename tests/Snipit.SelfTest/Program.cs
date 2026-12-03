@@ -10,5 +10,6 @@ Tests.Layout();
 Tests.Media();
 Tests.Hardening();
 Tests.Effects();
+Tests.Commands();
 Console.WriteLine($"\n{Tests.Passed} passed, {Tests.Failed} failed");
 return Tests.Failed == 0 ? 0 : 1;
