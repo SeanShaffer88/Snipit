@@ -50,6 +50,9 @@ internal sealed class EditorChrome
         ["save"] = (new[] { "M5 7.5A2.5 2.5 0 0 1 7.5 5H16l3 3v9.5a2.5 2.5 0 0 1-2.5 2.5h-9A2.5 2.5 0 0 1 5 17.5z", "M8.5 5v4h6V5M8.5 20v-5h7v5" }, Array.Empty<(double, double)>()),
         ["folder"] = (new[] { "M3.5 6.5A2.5 2.5 0 0 1 6 4h3.5l2 2.5H18A2.5 2.5 0 0 1 20.5 9v7.5A2.5 2.5 0 0 1 18 19H6a2.5 2.5 0 0 1-2.5-2.5z" }, Array.Empty<(double, double)>()),
         ["external"] = (new[] { "M14 3h7v7", "M21 3L13 11", "M19 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h4" }, Array.Empty<(double, double)>()),
+        ["pin"] = (new[] { "M9 4h6l-1 5 3 3H7l3-3z", "M12 12v7" }, Array.Empty<(double, double)>()),
+        ["undo"] = (new[] { "M8 5L5 8l3 3", "M5 8h9a4 4 0 1 1 0 8h-3" }, Array.Empty<(double, double)>()),
+        ["redo"] = (new[] { "M16 5l3 3-3 3", "M19 8h-9a4 4 0 1 0 0 8h3" }, Array.Empty<(double, double)>()),
     };
 
     /// <summary>A line icon whose colour follows the Foreground of the button it sits in.</summary>

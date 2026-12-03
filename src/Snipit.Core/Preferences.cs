@@ -41,6 +41,10 @@ public sealed class Preferences
     public bool RecordWebcam { get; set; }
     /// <summary>Webcam overlay corner (PipCorner name).</summary>
     public string WebcamCorner { get; set; } = "BottomRight";
+    /// <summary>Mirror the webcam overlay horizontally (natural for self-view).</summary>
+    public bool WebcamMirrored { get; set; } = true;
+    /// <summary>Render the webcam overlay as a round bubble.</summary>
+    public bool WebcamRound { get; set; }
     /// <summary>Stop a recording after this many minutes (0 = no limit).</summary>
     public int RecordMaxMinutes { get; set; }
     /// <summary>Stop a recording when the file reaches this many MB (0 = no limit).</summary>

@@ -1,9 +1,9 @@
 namespace Snipit.Core;
 
-/// <summary>Capture delay presets: 0 → 3 → 5 → 10 → 0 seconds.</summary>
+/// <summary>Capture delay presets: 0 → 3 → 5 → 10 → 30 → 0 seconds.</summary>
 public static class DelayCycle
 {
-    public static readonly IReadOnlyList<int> Steps = new[] { 0, 3, 5, 10 };
+    public static readonly IReadOnlyList<int> Steps = new[] { 0, 3, 5, 10, 30 };
 
     public static int Next(int current)
     {

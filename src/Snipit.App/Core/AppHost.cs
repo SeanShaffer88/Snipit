@@ -195,6 +195,8 @@ internal sealed class AppHost : IDisposable
             "Open the folder where captures are saved."), () => OpenFolder(Exporter.OutputFolder(_prefs)));
         _commands.Register(new CommandDef(CommandIds.LibraryOpenLog, "Open log folder", lib,
             "Logs stay on this computer."), () => OpenFolder(AppPaths.LogDir));
+        _commands.Register(new CommandDef(CommandIds.LibraryImagesPdf, "Combine images into a PDF…", lib,
+            "Choose several images and combine them into one PDF document in the output folder."), CombineImagesToPdf);
 
         _commands.Register(new CommandDef(CommandIds.AppSettings, "Settings…", app,
             "Output folder, capture delay, full-screen target and more."), ShowSettings);
@@ -353,19 +355,64 @@ internal sealed class AppHost : IDisposable
             OpenEditorImage(picker.FileName, "Opened image");
     }
 
+    private void CombineImagesToPdf()
+    {
+        var picker = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = "Combine images into a PDF",
+            Filter = "Image files|*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.tif;*.tiff;*.tga",
+            Multiselect = true,
+        };
+        if (picker.ShowDialog() != true || picker.FileNames.Length == 0) return;
+        try
+        {
+            var pages = new List<PdfWriter.Page>();
+            foreach (string file in picker.FileNames)
+            {
+                try
+                {
+                    var img = LoadImage(file);
+                    pages.Add(Exporter.ToPdfPage(img));
+                }
+                catch (Exception ex)
+                {
+                    Log.Warn($"Skipped {Path.GetFileName(file)}: {ex.Message}");
+                }
+            }
+            if (pages.Count == 0)
+            {
+                Notify("Snipit", "None of the chosen images could be read.", null);
+                return;
+            }
+            string path = Exporter.SavePdf(pages, _prefs, "Snipit images");
+            Notify("PDF created", $"{pages.Count} image(s) in {path}", path);
+        }
+        catch (Exception ex)
+        {
+            Notify("PDF failed", ex.Message, null);
+            Log.Warn("Batch PDF failed: " + ex.Message);
+        }
+    }
+
+    private static BitmapImage LoadImage(string path)
+    {
+        var img = new BitmapImage();
+        using (var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+        {
+            img.BeginInit();
+            img.CacheOption = BitmapCacheOption.OnLoad;
+            img.StreamSource = fs;
+            img.EndInit();
+        }
+        img.Freeze();
+        return img;
+    }
+
     private void OpenEditorImage(string path, string mode)
     {
         try
         {
-            var img = new BitmapImage();
-            using (var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
-            {
-                img.BeginInit();
-                img.CacheOption = BitmapCacheOption.OnLoad;
-                img.StreamSource = fs;
-                img.EndInit();
-            }
-            img.Freeze();
+            var img = LoadImage(path);
             var cap = new CaptureResult(img, new RectPx(0, 0, img.PixelWidth, img.PixelHeight), false,
                 img.PixelWidth * (double)img.PixelHeight / 1_000_000, 1);
             var win = new EditorWindow(cap, new CaptureMeta(mode), 1, 0, _prefs, SavePrefs, Notify);
@@ -419,9 +466,9 @@ internal sealed class AppHost : IDisposable
             req.Gif ? RecordingPlan.GifFileName(DateTime.Now) : RecordingPlan.FileName(DateTime.Now));
         IRecording? rec = req.Gif
             ? await GifRecorder.StartAsync(target, path, req.Fps, crop,
-                new WebcamOptions(req.Webcam, req.WebcamCorner), req.MaxMinutes * 60, req.MaxMb * 1_000_000L, req.SizeName)
+                new WebcamOptions(req.Webcam, req.WebcamCorner, req.WebcamMirror, req.WebcamRound), req.MaxMinutes * 60, req.MaxMb * 1_000_000L, req.SizeName)
             : await ScreenRecorder.StartAsync(target, path, req.Fps, crop, new AudioOptions(req.SystemAudio, req.Mic), req.Quality,
-                new WebcamOptions(req.Webcam, req.WebcamCorner), req.MaxMinutes * 60, req.MaxMb * 1_000_000L, req.SizeName);
+                new WebcamOptions(req.Webcam, req.WebcamCorner, req.WebcamMirror, req.WebcamRound), req.MaxMinutes * 60, req.MaxMb * 1_000_000L, req.SizeName);
         if (rec is null) return "Recording could not start (capture or encoder unavailable).";
         rec.LimitReached += OnRecordingLimit;
         _recorder = rec; _recordPath = path;
@@ -430,6 +477,7 @@ internal sealed class AppHost : IDisposable
         _prefs.RecordingQualityName = RecordingQuality.Sanitize(req.Quality);
         _prefs.RecordingSizeName = RecordingSize.Sanitize(req.SizeName);
         _prefs.RecordWebcam = req.Webcam; _prefs.WebcamCorner = PipLayout.ParseCorner(req.WebcamCorner).ToString();
+        _prefs.WebcamMirrored = req.WebcamMirror; _prefs.WebcamRound = req.WebcamRound;
         _prefs.RecordMaxMinutes = Math.Clamp(req.MaxMinutes, 0, 1440); _prefs.RecordMaxMb = Math.Clamp(req.MaxMb, 0, 102400); SavePrefs();
         Log.Info($"Recording started: {path}");
         return null;

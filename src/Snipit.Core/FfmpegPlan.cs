@@ -25,6 +25,8 @@ public static class FfmpegPlan
             new[] { "-i", "{in}", "-c:v", "libsvtav1", "-crf", "35", "-c:a", "aac", "-b:a", "128k", "-y", "{out}" }),
         new("h264", "MP4 (H.264 via Windows encoder + AAC)", "mp4",
             new[] { "-i", "{in}", "-c:v", "h264_mf", "-c:a", "aac", "-b:a", "128k", "-y", "{out}" }),
+        new("wmv", "WMV (Windows Media Video)", "wmv",
+            new[] { "-i", "{in}", "-c:v", "wmv2", "-q:v", "4", "-c:a", "wmav2", "-b:a", "128k", "-y", "{out}" }),
         new("mkv", "MKV (lossless remux, no re-encode)", "mkv",
             new[] { "-i", "{in}", "-c", "copy", "-y", "{out}" }),
         new("gifhq", "GIF (palette, 15 fps, 640 wide)", "gif",

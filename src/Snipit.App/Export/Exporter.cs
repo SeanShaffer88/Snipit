@@ -40,14 +40,20 @@ internal static class Exporter
 
         if (format == "pdf")
         {
-            // One image per PDF, pixels embedded losslessly as RGB (no alpha).
-            var bgr = new FormatConvertedBitmap(image, PixelFormats.Bgr24, null, 0);
-            int w = bgr.PixelWidth, h = bgr.PixelHeight, stride = w * 3;
-            var bgrBytes = new byte[stride * h];
-            bgr.CopyPixels(bgrBytes, stride, 0);
-            var rgb = new byte[stride * h];
-            for (int i = 0; i < rgb.Length; i += 3) { rgb[i] = bgrBytes[i + 2]; rgb[i + 1] = bgrBytes[i + 1]; rgb[i + 2] = bgrBytes[i]; }
-            WriteAtomic(path, fs => fs.Write(PdfWriter.Build(rgb, w, h, "Snipit capture")));
+            // Pixels embedded losslessly as RGB (no alpha).
+            WriteAtomic(path, fs => fs.Write(PdfWriter.BuildPages(new[] { ToPdfPage(image) }, "Snipit capture")));
+            Log.Info($"Saved {path}");
+            return path;
+        }
+
+        if (format == "tga")
+        {
+            // Uncompressed 32-bit BGRA via the hand-rolled writer; alpha is carried.
+            var bgra32 = image.Format == PixelFormats.Bgra32 ? image : new FormatConvertedBitmap(image, PixelFormats.Bgra32, null, 0);
+            int w = bgra32.PixelWidth, h = bgra32.PixelHeight, stride = w * 4;
+            var pixels = new byte[stride * h];
+            bgra32.CopyPixels(pixels, stride, 0);
+            WriteAtomic(path, fs => TgaWriter.Write(fs, pixels, w, h));
             Log.Info($"Saved {path}");
             return path;
         }
@@ -67,6 +73,30 @@ internal static class Exporter
 
         WriteAtomic(path, fs => enc.Save(fs));
         Log.Info($"Saved {path}");
+        return path;
+    }
+
+    /// <summary>Converts an image into a PDF page (opaque RGB, the form the PDF writer embeds).</summary>
+    public static PdfWriter.Page ToPdfPage(BitmapSource image)
+    {
+        var bgr = new FormatConvertedBitmap(image, PixelFormats.Bgr24, null, 0);
+        int w = bgr.PixelWidth, h = bgr.PixelHeight, stride = w * 3;
+        var bgrBytes = new byte[stride * h];
+        bgr.CopyPixels(bgrBytes, stride, 0);
+        var rgb = new byte[stride * h];
+        for (int i = 0; i < rgb.Length; i += 3) { rgb[i] = bgrBytes[i + 2]; rgb[i + 1] = bgrBytes[i + 1]; rgb[i + 2] = bgrBytes[i]; }
+        return new PdfWriter.Page(rgb, w, h);
+    }
+
+    /// <summary>Writes pages as one PDF with a unique timestamped name in the output folder. Returns the path.</summary>
+    public static string SavePdf(IReadOnlyList<PdfWriter.Page> pages, Preferences prefs, string title)
+    {
+        string path = OutputNaming.UniquePath(
+            Path.Combine(OutputFolder(prefs), OutputNaming.FileName(DateTime.Now, "pdf")), File.Exists);
+        string dir = Path.GetDirectoryName(Path.GetFullPath(path))!;
+        Directory.CreateDirectory(dir);
+        WriteAtomic(path, fs => fs.Write(PdfWriter.BuildPages(pages, title)));
+        Log.Info($"Saved {path} ({pages.Count} page(s))");
         return path;
     }
 

@@ -35,6 +35,8 @@ internal sealed class RecorderWindow : Window
     private readonly CheckBox _mic = new() { Content = "Microphone" };
     private readonly CheckBox _webcam = new() { Content = "Webcam overlay" };
     private readonly ComboBox _corner = new();
+    private readonly CheckBox _mirror = new() { Content = "Mirror webcam" };
+    private readonly CheckBox _round = new() { Content = "Round webcam" };
     private readonly Button _toggle = new() { Content = "Start recording", Padding = new Thickness(14, 5, 14, 5) };
     private readonly Button _pauseBtn = new() { Content = "Pause", Padding = new Thickness(14, 5, 14, 5) };
     private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap, Foreground = TesselTheme.Muted };
@@ -93,8 +95,14 @@ internal sealed class RecorderWindow : Window
         _corner.SelectedItem = PipLayout.ParseCorner(prefs.WebcamCorner).ToString();
         _corner.ToolTip = "Which corner the webcam overlay sits in.";
         _corner.IsEnabled = _webcam.IsChecked == true;
-        _webcam.Checked += (_, _) => _corner.IsEnabled = true;
-        _webcam.Unchecked += (_, _) => _corner.IsEnabled = false;
+        _webcam.Checked += (_, _) => { _corner.IsEnabled = true; _mirror.IsEnabled = true; _round.IsEnabled = true; };
+        _webcam.Unchecked += (_, _) => { _corner.IsEnabled = false; _mirror.IsEnabled = false; _round.IsEnabled = false; };
+        _mirror.IsChecked = prefs.WebcamMirrored;
+        _mirror.ToolTip = "Flips the webcam feed horizontally, like a mirror.";
+        _mirror.IsEnabled = _webcam.IsChecked == true;
+        _round.IsChecked = prefs.WebcamRound;
+        _round.ToolTip = "Clips the webcam feed to a circle.";
+        _round.IsEnabled = _webcam.IsChecked == true;
         _maxMin.Text = prefs.RecordMaxMinutes.ToString();
         _maxMin.ToolTip = "Stop the recording after this many minutes. 0 = no limit.";
         _maxMb.Text = prefs.RecordMaxMb.ToString();
@@ -133,6 +141,8 @@ internal sealed class RecorderWindow : Window
         Add("", _mic);
         Add("", _webcam);
         Add("Webcam corner", _corner);
+        Add("", _mirror);
+        Add("", _round);
         Add("Max minutes", _maxMin);
         Add("Max size (MB)", _maxMb);
         Add("", _toggle);
@@ -163,6 +173,7 @@ internal sealed class RecorderWindow : Window
             _sysAudio.IsChecked == true, _mic.IsChecked == true,
             _quality.SelectedItem as string ?? RecordingQuality.Default,
             _webcam.IsChecked == true, _corner.SelectedItem as string ?? "BottomRight",
+            _mirror.IsChecked == true, _round.IsChecked == true,
             maxMin, maxMb, _format.SelectedItem as string == "GIF",
             _size.SelectedItem as string ?? RecordingSize.Default,
             _region.IsChecked == true ? _regionRect : null);
@@ -239,6 +250,7 @@ internal sealed class RecorderWindow : Window
         _monitor.IsEnabled = !recording; _fps.IsEnabled = !recording; _quality.IsEnabled = !recording && !gif; _format.IsEnabled = !recording;
         _sysAudio.IsEnabled = !recording && !gif; _mic.IsEnabled = !recording && !gif;
         _webcam.IsEnabled = !recording; _corner.IsEnabled = !recording && _webcam.IsChecked == true;
+        _mirror.IsEnabled = !recording && _webcam.IsChecked == true; _round.IsEnabled = !recording && _webcam.IsChecked == true;
         _region.IsEnabled = !recording && _regionAvailable;
         _status.Text = recording
             ? paused ? $"Paused — {elapsed:mm\\:ss} → {path}" : $"Recording… {elapsed:mm\\:ss} → {path}"

@@ -32,6 +32,7 @@ public static class CommandIds
     public const string LibraryOpenImage = "library.openimage";
     public const string LibraryOpenOutput = "library.output";
     public const string LibraryOpenLog = "library.log";
+    public const string LibraryImagesPdf = "library.images.pdf";
 
     // App
     public const string AppSettings = "app.settings";

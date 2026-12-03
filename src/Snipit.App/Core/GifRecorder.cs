@@ -20,7 +20,7 @@ internal sealed class GifRecorder : IRecording
     private readonly WgcStream _stream;
     private readonly RectPx? _crop;
     private readonly WebcamCapture? _webcam;
-    private readonly PipCorner _corner;
+    private readonly WebcamOptions? _webcamOpts;
     private readonly TimeSpan _interval;
     private readonly string _sizeName;
     private (int W, int H)? _target;
@@ -51,9 +51,9 @@ internal sealed class GifRecorder : IRecording
         }
     }
 
-    private GifRecorder(WgcStream stream, string outputPath, int fps, RectPx? crop, WebcamCapture? webcam, PipCorner corner, string sizeName)
+    private GifRecorder(WgcStream stream, string outputPath, int fps, RectPx? crop, WebcamCapture? webcam, WebcamOptions? webcamOpts, string sizeName)
     {
-        _stream = stream; OutputPath = outputPath; _crop = crop; _webcam = webcam; _corner = corner; _sizeName = sizeName;
+        _stream = stream; OutputPath = outputPath; _crop = crop; _webcam = webcam; _webcamOpts = webcamOpts; _sizeName = sizeName;
         _interval = TimeSpan.FromSeconds(1.0 / fps);
     }
 
@@ -63,14 +63,12 @@ internal sealed class GifRecorder : IRecording
         var stream = WgcStream.StartMonitor(monitor);
         if (stream is null) return null;
         WebcamCapture? cam = null;
-        var corner = PipCorner.BottomRight;
         if (webcam is { Enabled: true })
         {
             cam = await WebcamCapture.StartAsync();
             if (cam is null) Log.Warn("Webcam overlay was requested but no camera opened; recording without it.");
-            else corner = PipLayout.ParseCorner(webcam.Corner);
         }
-        var rec = new GifRecorder(stream, outputPath, Math.Min(RecordingPlan.ClampFps(fps), RecordingPlan.MaxGifFps), crop, cam, corner, RecordingSize.Sanitize(sizeName));
+        var rec = new GifRecorder(stream, outputPath, Math.Min(RecordingPlan.ClampFps(fps), RecordingPlan.MaxGifFps), crop, cam, webcam, RecordingSize.Sanitize(sizeName));
         stream.FrameReady += rec.OnFrame;
         if (maxSeconds > 0 || maxBytes > 0)
         {
@@ -90,7 +88,7 @@ internal sealed class GifRecorder : IRecording
                 _base ??= frame.SystemRelativeTime;
                 var ts = _clock.MediaTime(frame.SystemRelativeTime - _base.Value);
                 if (_writer is not null && ts - _lastTs < _interval * 0.9) return;
-                var canvas = PixelCanvas.Compose(_stream, frame, _crop, _webcam, _corner, out int w, out int h);
+                var canvas = PixelCanvas.Compose(_stream, frame, _crop, _webcam, _webcamOpts, out int w, out int h);
                 if (canvas is null) return;
                 _target ??= RecordingSize.Target(w, h, _sizeName);
                 if (_target.Value.W != w || _target.Value.H != h)

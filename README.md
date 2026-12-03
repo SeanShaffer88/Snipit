@@ -3,9 +3,11 @@
 Screenshot apps,\
 elements, anything!
 
-Windows capture tool with an **element picker**: hover any button, toolbar, pane or window, click, and capture exactly that rectangle. Region, window and full-screen (single monitor or all monitors, mixed DPI) are built in, plus a capture delay, optional capture-time redaction and text copy, and a recording feature. Snipit is purely a capture tool: it does not have an editor. Anything deeper belongs in an external editor you point Settings at.
+Windows capture tool with an **element picker**: hover any button, toolbar, pane or window, click, and capture exactly that rectangle. Region, window and full-screen (single monitor or all monitors, mixed DPI) are built in, plus a capture delay, optional capture-time redaction and text copy, and a recording feature. Captures open in a built-in editor: annotate with pen, arrows, lines, shapes, a highlighter, text, numbered steps and callouts, blur or pixelate sensitive areas, undo and redo, then save, copy or pin the result to the screen. Anything deeper belongs in an external editor you point Settings at.
 
 Offline only. No telemetry, no accounts, no network code.
+
+> **Status (unreleased).** The capture viewer is an editor again: annotation and privacy tools sit on the capture surface behind a bounded undo stack, and Save and Copy flatten the edits into the image at native resolution. Pin-to-screen keeps a capture floating on top like a sticky note. Also new: a 30-second delay step, the TGA save format, multi-page PDF (tray → **Combine images into a PDF…**), WMV export through the bundled FFmpeg, and mirror and round shaping for the webcam recording overlay.
 
 > **Status v0.29.0.** Snipit is now a capture-only product: the mini annotation editor and the Draw-on-screen overlay are gone (baked pixels at capture time are the only visual effects). The optional auto-effect, copy-text and sensitivity-redaction are baked into captures at capture time. The capture history opens a thin viewer that hands the capture to the clipboard, file, external editor and Explorer — it edits nothing.
 
@@ -33,11 +35,14 @@ The installer enables **Start at login** by default. To turn it off, clear **Sta
 | Full screen | One monitor, all monitors, or a chosen monitor (`1`..`9`). Mixed DPI and L-shaped layouts are stitched 1:1 in physical pixels. |
 | One-shot full screen | From the command line (`--fullscreen`, also `--all` / `--monitor N`): capture straight to clipboard and file, no UI. |
 | Active window | The foreground window, from the menu's Window mode. |
-| Delay | 0 / 3 / 5 / 10 s countdown for menus and tooltips. `Esc` cancels. The countdown chip never appears in the image. |
-| Capture viewer | A thin capture-adjacent surface: shows a recent capture from the tray menu (or the one just taken), its metadata and capture details, and hands it where it belongs — clipboard, file, external editor, Explorer. It does not edit: copy, save and the external-editor button only. |
+| Delay | 0 / 3 / 5 / 10 / 30 s countdown for menus and tooltips. `Esc` cancels. The countdown chip never appears in the image. |
+| Capture editor | Shows a recent capture from the tray menu (or the one just taken), its metadata and capture details, and edits it: annotation tools (pen, arrow, line, rectangle, ellipse, highlighter, text, numbered steps, callouts), privacy tools (blur, mosaic) and bounded undo/redo. Copy and save flatten the annotations in; pin keeps the result on screen; the external editor and Explorer buttons are still there. |
 | Auto-effect | Optional Border or Grayscale applied to every still capture (baked in, at capture time). |
 | Copy text | Optional: recognise the text in a capture with the built-in Windows OCR and copy it to the clipboard alongside the image. |
 | Redact | Optional: scan the capture's text for emails, cards, IPs, phone numbers and key-shaped tokens, and cover every match with a black box before it is saved. |
+| Pin to screen | Editor → **Pin**: the capture floats above every window; drag to move, mouse wheel to resize, ✕ or Esc to unpin. |
+| Combine to PDF | Tray → **Combine images into a PDF…**: pick several images, get one multi-page PDF in the output folder. |
+| Webcam overlay | Recorder options add **Mirror webcam** (natural self-view) and **Round webcam** (circular bubble). |
 
 Paste a capture into an image-aware app as PNG or bitmap, or paste into a File Explorer folder to copy a JPEG file. JPEGs staged for the clipboard live in the `clipboard` subfolder of Snipit's data directory. Snipit checks for retired files on later clipboard writes and keeps them for at least 24 hours after it first sees that the clipboard no longer references them. The image saved to your output folder uses the format selected in Settings. Successful still captures are silent. If copying fails, Snipit still saves the image.
 
@@ -57,7 +62,7 @@ Right-click the tray icon and select **Show capture launcher** to open the half-
 
 The capture toolbox is a bar that slides down from the top of the screen. Click a mode, or use its key: `E` element, `R` region, `W` window, `S` fixed-size region, `H` freehand, `T` text, `F` all monitors, `D` this monitor, `1`..`9` monitor N, `Space` cycles delay, `Esc` cancels. Right-click acts as `Esc`. A preset region can be captured from the tray menu.
 
-Output folder, format (PNG/JPEG/BMP/GIF/TIFF/PDF), delay and more are in tray → Settings. Print Screen is Snipit's only global hotkey. It opens the capture toolbox by default. Enable **Quick Mode** in the tray menu to capture the target selected under **Settings → Full-screen target** immediately, with no countdown. Snipit copies and saves the capture and runs its configured capture workflow. Quitting Snipit restores the Windows Print Screen setting. Captures land in your Pictures folder unless you pick another, its windows follow the TesselGUI revision 3 (Carmine) design standard, and the tray icon can be hidden from its own menu — running Snipit again brings it back. Settings and logs use an existing `%APPDATA%\SharpSnip` directory, including any saved Print Screen recovery record. Fresh profiles use `%APPDATA%\Snipit`. A `data` folder beside `Snipit.exe` takes precedence for portable copies. Keep that folder alongside the new executable when switching a portable copy.
+Output folder, format (PNG/JPEG/BMP/GIF/TIFF/PDF/APNG/TGA), delay and more are in tray → Settings. Print Screen is Snipit's only global hotkey. It opens the capture toolbox by default. Enable **Quick Mode** in the tray menu to capture the target selected under **Settings → Full-screen target** immediately, with no countdown. Snipit copies and saves the capture and runs its configured capture workflow. Quitting Snipit restores the Windows Print Screen setting. Captures land in your Pictures folder unless you pick another, its windows follow the TesselGUI revision 3 (Carmine) design standard, and the tray icon can be hidden from its own menu — running Snipit again brings it back. Settings and logs use an existing `%APPDATA%\SharpSnip` directory, including any saved Print Screen recovery record. Fresh profiles use `%APPDATA%\Snipit`. A `data` folder beside `Snipit.exe` takes precedence for portable copies. Keep that folder alongside the new executable when switching a portable copy.
 
 ### Switching from SharpSnip
 

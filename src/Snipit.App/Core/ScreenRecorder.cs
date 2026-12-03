@@ -17,10 +17,10 @@ namespace Snipit;
 internal sealed record AudioOptions(bool System, bool Mic);
 
 /// <summary>Everything the Recorder window asks the host to start — one object so the surface and the host stay in step.</summary>
-internal sealed record RecordRequest(MonitorInfo Monitor, bool UseRegion, int Fps, bool SystemAudio, bool Mic, string Quality, bool Webcam, string WebcamCorner, int MaxMinutes, int MaxMb, bool Gif, string SizeName, RectPx? RegionRect = null);
+internal sealed record RecordRequest(MonitorInfo Monitor, bool UseRegion, int Fps, bool SystemAudio, bool Mic, string Quality, bool Webcam, string WebcamCorner, bool WebcamMirror, bool WebcamRound, int MaxMinutes, int MaxMb, bool Gif, string SizeName, RectPx? RegionRect = null);
 
 /// <summary>Webcam picture-in-picture: the overlay forces the pixel path so frames can be composited.</summary>
-internal sealed record WebcamOptions(bool Enabled, string Corner);
+internal sealed record WebcamOptions(bool Enabled, string Corner, bool Mirrored = false, bool Round = false);
 
 /// <summary>
 /// Monitor recording to MP4 (H.264) on the WGC stream + MediaTranscoder —
@@ -61,7 +61,7 @@ internal sealed class ScreenRecorder : IRecording
     private readonly List<string> _sysSegments = new(), _micSegments = new();
     private MediaEncodingProfile? _profile;
     private readonly WebcamCapture? _webcam;
-    private readonly PipCorner _webcamCorner;
+    private readonly WebcamOptions? _webcamOpts;
     private LimitWatcher? _watcher;
 
     /// <summary>Raised once when a time/size limit trips; the owner stops the recording through the normal path.</summary>
@@ -72,10 +72,10 @@ internal sealed class ScreenRecorder : IRecording
     /// <summary>Timestamp of the newest accepted frame — the recording's length so far.</summary>
     public TimeSpan Elapsed { get { lock (_gate) return _pendingTs; } }
 
-    private ScreenRecorder(WgcStream stream, MediaStreamSource source, string outputPath, string videoPath, int fps, RectPx? crop, string? audioDir, WebcamCapture? webcam, PipCorner webcamCorner)
+    private ScreenRecorder(WgcStream stream, MediaStreamSource source, string outputPath, string videoPath, int fps, RectPx? crop, string? audioDir, WebcamCapture? webcam, WebcamOptions? webcamOpts)
     {
         _stream = stream; _source = source; _fps = fps; OutputPath = outputPath; _crop = crop; _audioDir = audioDir;
-        _webcam = webcam; _webcamCorner = webcamCorner;
+        _webcam = webcam; _webcamOpts = webcamOpts;
         _frameInterval = TimeSpan.FromSeconds(1.0 / fps);
         _file = new FileStream(videoPath, FileMode.Create, FileAccess.Write, FileShare.Read);
     }
@@ -87,16 +87,11 @@ internal sealed class ScreenRecorder : IRecording
         if (stream is null) return null;
 
         WebcamCapture? cam = null;
-        var camCorner = PipCorner.BottomRight;
         if (webcam is { Enabled: true })
         {
             cam = await WebcamCapture.StartAsync();
             if (cam is null) Log.Warn("Webcam overlay was requested but no camera opened; recording without it.");
-            else
-            {
-                camCorner = PipLayout.ParseCorner(webcam.Corner);
-                crop ??= new RectPx(0, 0, stream.Size.Width, stream.Size.Height); // compositing needs the pixel path
-            }
+            else crop ??= new RectPx(0, 0, stream.Size.Width, stream.Size.Height); // compositing needs the pixel path
         }
 
         // Audio first: whether any source actually opened decides if the video
@@ -141,7 +136,7 @@ internal sealed class ScreenRecorder : IRecording
         outProps.Bitrate = props.Bitrate;
         var descriptor = new VideoStreamDescriptor(props);
         var source = new MediaStreamSource(descriptor) { BufferTime = TimeSpan.Zero };
-        var recorder = new ScreenRecorder(stream, source, outputPath, videoPath, RecordingPlan.ClampFps(fps), crop, audioDir, cam, camCorner);
+        var recorder = new ScreenRecorder(stream, source, outputPath, videoPath, RecordingPlan.ClampFps(fps), crop, audioDir, cam, webcam);
         recorder._captures.AddRange(captures);
         recorder._segment = 1;
         recorder._wantSystem = sysOpened;
@@ -217,7 +212,7 @@ internal sealed class ScreenRecorder : IRecording
     {
         if (_crop is null && _webcam is null) return MediaStreamSample.CreateFromDirect3D11Surface(frame.Surface, ts);
         if (ts - _lastPixelTs < _frameInterval * 0.9) return null;
-        var dst = PixelCanvas.Compose(_stream, frame, _crop, _webcam, _webcamCorner, out _, out _);
+        var dst = PixelCanvas.Compose(_stream, frame, _crop, _webcam, _webcamOpts, out _, out _);
         if (dst is null) return null;
         _lastPixelTs = ts;
         return MediaStreamSample.CreateFromBuffer(dst.AsBuffer(), ts);
