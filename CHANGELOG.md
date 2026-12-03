@@ -2,6 +2,16 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [SemVer](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- **Text capture mode.** Drag a box around on-screen text (`T` in the mode bar, tray → **Copy text from screen…**) and Snipit reads it with the built-in offline Windows OCR: the whole recognised text is copied to the clipboard and a panel styled like the capture toolbar opens over the box, where the text can be selected and copied in part or whole (Esc closes). No image is saved; a failed read (no OCR language installed) is reported and nothing else happens.
+
+### Changed
+
+- **The tray menu is regrouped and themed like the capture toolbar.** Actions are grouped under quiet section headers — Capture, Record, Library, App — and the whole menu is painted in the mode bar's Carmine palette (raised surface #232326, edge #43434A, ink #E6E3E1) with rounded hover cells and the toolbar's accent on check marks. Windows High Contrast keeps the stock system menu.
+
 ## [0.29.3] - 2026-12-02
 
 Installer-only release: the app is unchanged from 0.29.2. The setup is re-packed with CrimsonInstall v0.7.1, which fixes three installer bugs:

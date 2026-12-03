@@ -104,7 +104,6 @@ internal sealed class AppHost : IDisposable
     private WinForms.ContextMenuStrip BuildMenu()
     {
         var m = new WinForms.ContextMenuStrip();
-        var darkRenderer = new TrayMenuRenderer();
         WinForms.ToolStripMenuItem Item(string text, string tip, Action a)
         {
             var i = new WinForms.ToolStripMenuItem(text) { ToolTipText = tip };
@@ -112,6 +111,9 @@ internal sealed class AppHost : IDisposable
             m.Items.Add(i);
             return i;
         }
+        bool HighContrast() => _prefs.HighContrastHighlight || System.Windows.SystemParameters.HighContrast;
+
+        m.Items.Add(TrayMenuTheme.Header("Capture"));
         Item("Show capture launcher", "Open the capture launcher at the top of the screen.", ShowCaptureLauncher);
         Item("Capture…", "Open the capture toolbox.", () => DispatchCaptureAction(() => _ = _router.RunSessionAsync()));
         var quickMode = new WinForms.ToolStripMenuItem("Quick Mode")
@@ -126,6 +128,8 @@ internal sealed class AppHost : IDisposable
             SavePrefs();
         };
         m.Items.Add(quickMode);
+        Item("Copy text from screen…", "Drag a box around on-screen text: Snipit reads it with the built-in OCR and opens it for selecting and copying.",
+            () => DispatchCaptureAction(() => _ = _router.RunSessionAsync(text: true)));
         Item("Scrolling capture…", "Pick a scrollable element and capture its full content as one tall image.",
             () => DispatchCaptureAction(() => _ = _router.RunSessionAsync(scroll: true)));
         Item("Pick colour…", "Pick any pixel on screen: shows its colour in a magnifier and copies it as HEX, RGB, HTML, C++ or Delphi text (1-5 or Tab changes the format).",
@@ -138,10 +142,12 @@ internal sealed class AppHost : IDisposable
             () => DispatchCaptureAction(() => _ = _router.RunRepeatLastAsync()));
         Item("Capture preset region", "Capture the preset region set in Settings.",
             () => DispatchCaptureAction(() => _ = _router.RunPresetAsync()));
+
         m.Items.Add(new WinForms.ToolStripSeparator());
+        m.Items.Add(TrayMenuTheme.Header("Record"));
+        Item("Record screen…", "Record a monitor (or the last capture region) to an MP4 video.", ShowRecorder);
         _intervalItem = Item("Start interval capture", "Capture the configured monitor every N seconds into a new folder. Click again to stop.",
             () => DispatchCaptureAction(() => _ = ToggleIntervalAsync()));
-        Item("Record screen…", "Record a monitor (or the last capture region) to an MP4 video.", ShowRecorder);
         _stopRecordItem = Item("Stop recording", "Finish the current recording and save the MP4.", () => _ = StopRecordingAsync());
         Item("Export with FFmpeg…", "Convert a recording or GIF to WebM, AV1, MKV, a palette GIF or audio-only, using the bundled FFmpeg.", () =>
         {
@@ -150,24 +156,28 @@ internal sealed class AppHost : IDisposable
             win.Activate();
         });
         _stopRecordItem.Enabled = false;
+
         m.Items.Add(new WinForms.ToolStripSeparator());
+        m.Items.Add(TrayMenuTheme.Header("Library"));
         _historyItem = new WinForms.ToolStripMenuItem("Recent captures") { ToolTipText = "Reopen a recent capture in the viewer (recordings play in your default player)." };
         m.Items.Add(_historyItem);
         Item("Open image…", "Choose an image to open in the editor.", () => DispatchCaptureAction(OpenImage));
         Item("Open output folder", "Open the folder where captures are saved.", () => OpenFolder(Exporter.OutputFolder(_prefs)));
         Item("Open log folder", "Logs stay on this computer.", () => OpenFolder(AppPaths.LogDir));
+
+        m.Items.Add(new WinForms.ToolStripSeparator());
+        m.Items.Add(TrayMenuTheme.Header("App"));
         Item("Settings…", "Output folder, capture delay, full-screen target and more.", ShowSettings);
         Item("Hide tray icon", "Hide the tray icon. Run Snipit again (for example from the Start menu) to bring it back.", HideTrayIcon);
-        m.Items.Add(new WinForms.ToolStripSeparator());
         Item("Give Print Screen back", "Hand the Print Screen key back to Windows now (Snipping Tool). Snipit takes it again the next time it starts.", GivePrintScreenBack);
         Item("Exit", "Quit Snipit. Print Screen goes back to what it did before.", () => Application.Current.Shutdown());
         m.Opening += (_, _) =>
         {
-            if (WinForms.SystemInformation.HighContrast) m.RenderMode = WinForms.ToolStripRenderMode.System;
-            else m.Renderer = darkRenderer;
             quickMode.Checked = _prefs.QuickMode;
             RebuildHistory();
+            TrayMenuTheme.Apply(m, HighContrast());   // the history submenu is rebuilt above; recolour it
         };
+        TrayMenuTheme.Apply(m, HighContrast());
         return m;
     }
 
@@ -221,39 +231,6 @@ internal sealed class AppHost : IDisposable
         if (!_launcherNeedsFlush) return;
         _launcherNeedsFlush = false;
         CaptureLauncherWindow.FlushDismissal();
-    }
-
-    private sealed class TrayMenuRenderer() : WinForms.ToolStripProfessionalRenderer(new TrayMenuColors())
-    {
-        protected override void OnRenderItemText(WinForms.ToolStripItemTextRenderEventArgs e)
-        {
-            e.TextColor = e.Item.Enabled ? System.Drawing.Color.WhiteSmoke : System.Drawing.Color.DarkGray;
-            base.OnRenderItemText(e);
-        }
-
-        protected override void OnRenderArrow(WinForms.ToolStripArrowRenderEventArgs e)
-        {
-            e.ArrowColor = System.Drawing.Color.WhiteSmoke;
-            base.OnRenderArrow(e);
-        }
-    }
-
-    private sealed class TrayMenuColors : WinForms.ProfessionalColorTable
-    {
-        private static readonly System.Drawing.Color Surface = System.Drawing.Color.FromArgb(29, 31, 35);
-        private static readonly System.Drawing.Color Edge = System.Drawing.Color.FromArgb(76, 85, 95);
-        private static readonly System.Drawing.Color Selected = System.Drawing.Color.FromArgb(46, 63, 72);
-        public override System.Drawing.Color ToolStripDropDownBackground => Surface;
-        public override System.Drawing.Color ImageMarginGradientBegin => Surface;
-        public override System.Drawing.Color ImageMarginGradientMiddle => Surface;
-        public override System.Drawing.Color ImageMarginGradientEnd => Surface;
-        public override System.Drawing.Color MenuBorder => Edge;
-        public override System.Drawing.Color MenuItemBorder => System.Drawing.Color.FromArgb(86, 207, 226);
-        public override System.Drawing.Color MenuItemSelected => Selected;
-        public override System.Drawing.Color CheckBackground => Selected;
-        public override System.Drawing.Color CheckSelectedBackground => Selected;
-        public override System.Drawing.Color SeparatorDark => Edge;
-        public override System.Drawing.Color SeparatorLight => Surface;
     }
 
     private static readonly string[] HistoryExtensions = { ".png", ".jpg", ".jpeg", ".bmp", ".gif", ".tif", ".tiff", ".mp4" };

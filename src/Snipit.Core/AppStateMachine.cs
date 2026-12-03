@@ -6,7 +6,7 @@ public enum AppState
     FullScreenInstant, Captured, Editing, Exporting,
 }
 
-public enum PickMode { Menu, Element, Region, FixedRegion, Window, FullScreen, Freehand }
+public enum PickMode { Menu, Element, Region, FixedRegion, Window, FullScreen, Freehand, Text }
 
 /// <summary>The blueprint state machine (§1). Illegal transitions are refused, never thrown.</summary>
 public sealed class AppStateMachine
@@ -47,7 +47,7 @@ public sealed class AppStateMachine
     {
         PickMode.Menu => AppState.ModeMenu,
         PickMode.Element => AppState.ElementPicking,
-        PickMode.Region or PickMode.FixedRegion or PickMode.Freehand => AppState.RegionPicking,
+        PickMode.Region or PickMode.FixedRegion or PickMode.Freehand or PickMode.Text => AppState.RegionPicking,
         PickMode.Window => AppState.WindowPicking,
         _ => AppState.FullScreenPicking,
     };
