@@ -77,7 +77,7 @@ static partial class Tests
         Check(FullScreenTarget.Parse(FullScreenTarget.All.Format()) == FullScreenTarget.All, "format/parse round trip");
 
         Console.WriteLine("DelayCycle");
-        Check(DelayCycle.Next(0) == 3 && DelayCycle.Next(3) == 5 && DelayCycle.Next(5) == 10 && DelayCycle.Next(10) == 0, "0>3>5>10>0");
+        Check(DelayCycle.Next(0) == 3 && DelayCycle.Next(3) == 5 && DelayCycle.Next(5) == 10 && DelayCycle.Next(10) == 30 && DelayCycle.Next(30) == 0, "0>3>5>10>30>0");
         Check(DelayCycle.Next(7) == 0, "unknown value restarts at 0");
         Check(DelayCycle.Sanitize(4) == 0 && DelayCycle.Sanitize(5) == 5, "sanitize");
 

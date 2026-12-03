@@ -76,7 +76,7 @@ static partial class Tests
         Check(ImageFormats.Normalize("TIFF") == "tif" && ImageFormats.Normalize(".tiff") == "tif", "tiff alias canonicalises to tif");
         Check(ImageFormats.Normalize(" bmp ") == "bmp" && ImageFormats.Normalize("gif") == "gif" && ImageFormats.Normalize("tif") == "tif", "bmp/gif/tif supported");
         Check(ImageFormats.Normalize("webp") is null && ImageFormats.Normalize("") is null && ImageFormats.Normalize(null) is null, "unsupported/empty format -> null");
-        Check(ImageFormats.All.SequenceEqual(new[] { "png", "jpg", "bmp", "gif", "tif", "pdf", "apng" }), "format list is png/jpg/bmp/gif/tif/pdf/apng");
+        Check(ImageFormats.All.SequenceEqual(new[] { "png", "jpg", "bmp", "gif", "tif", "pdf", "apng", "tga" }), "format list is png/jpg/bmp/gif/tif/pdf/apng/tga");
         Check(ImageFormats.FromPath(@"C:\shots\a.BMP", "png") == "bmp" && ImageFormats.FromPath("a.jpeg", "png") == "jpg", "format from path extension");
         Check(ImageFormats.FromPath("a.tiff", "png") == "tif" && ImageFormats.FromPath("a.gif", "jpg") == "gif", "tiff/gif path extensions");
         Check(ImageFormats.FromPath("a.webp", "bmp") == "bmp" && ImageFormats.FromPath("noext", "gif") == "gif", "unknown/missing extension falls back to preference");
