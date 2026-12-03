@@ -29,7 +29,7 @@ internal sealed class TextSelectWindow : Window
         VerticalContentAlignment = VerticalAlignment.Top,
         Margin = new Thickness(0, 10, 0, 10),
     };
-    private readonly TextBlock _status = new() { TextTrimming = CharacterEllipsis, Tag = EditorChrome.Keep };
+    private readonly TextBlock _status = new() { TextTrimming = TextTrimming.CharacterEllipsis, Tag = EditorChrome.Keep };
 
     public TextSelectWindow(string text, RectPx rect, IReadOnlyList<MonitorInfo> monitors, bool autoCopied)
     {
@@ -55,7 +55,7 @@ internal sealed class TextSelectWindow : Window
         {
             Text = text.Length == 0 ? "nothing recognised" : $"{text.Length} characters",
             Foreground = TesselTheme.Muted, VerticalAlignment = VerticalAlignment.Center,
-            TextTrimming = CharacterEllipsis, Tag = EditorChrome.Keep,
+            TextTrimming = TextTrimming.CharacterEllipsis, Tag = EditorChrome.Keep,
         };
         var headerRow = new DockPanel();
         DockPanel.SetDock(count, Dock.Right);

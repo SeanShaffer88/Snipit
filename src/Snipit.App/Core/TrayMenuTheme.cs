@@ -79,7 +79,7 @@ internal static class TrayMenuTheme
 
         protected override void OnRenderArrow(ToolStripArrowRenderEventArgs e)
         {
-            e.ArrowColor = e.Item.Enabled ? Ink : Muted;
+            e.ArrowColor = e.Item is { Enabled: true } ? Ink : Muted;
             base.OnRenderArrow(e);
         }
 
