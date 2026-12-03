@@ -35,16 +35,16 @@ static partial class Tests
         Check(ids.All(id => id.Contains('.')), "ids are namespaced");
 
         Console.WriteLine("DiagnosticLog");
-        var log = new DiagnosticLog(capacity: 4);
+        var log = new DiagnosticLog();
         var seen = new List<DiagEvent>();
         using (log.Subscribe(seen.Add))
         {
-            for (int i = 0; i < 6; i++)
+            for (int i = 0; i < 600; i++)
                 log.Publish(DiagEvent.Now(DiagLevel.Info, "test", "tick", $"event {i}"));
-            Check(seen.Count == 6, "live delivery to a subscriber");
-            var tail = log.Snapshot(10);
-            Check(tail.Count == 4, "tail buffer holds only capacity events");
-            Check(tail[0].Message == "event 2" && tail[3].Message == "event 5", "oldest first, newest kept");
+            Check(seen.Count == 600, "live delivery to a subscriber");
+            var tail = log.Snapshot(1_000);
+            Check(tail.Count == 512, "tail buffer holds only capacity events");
+            Check(tail[0].Message == "event 88" && tail[^1].Message == "event 599", "oldest first, newest kept");
         }
         var after = new List<DiagEvent>();
         using (log.Subscribe(after.Add))
