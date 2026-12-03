@@ -29,9 +29,8 @@ internal sealed class AppHost : IDisposable
     private DateTime? _schedStop;
     private bool _schedStarted;
     private int _schedDurationMinutes;
-    private WinForms.ToolStripMenuItem? _intervalItem;
-    private WinForms.ToolStripMenuItem? _stopRecordItem;
     private WinForms.ToolStripMenuItem? _historyItem;
+    private readonly CommandHost _commands;
     private CancellationTokenSource? _interval;
     private readonly EventWaitHandle _showSignal = new(false, EventResetMode.AutoReset, Program.ShowEventName);
     private readonly RegisteredWaitHandle _showWait;
@@ -48,6 +47,8 @@ internal sealed class AppHost : IDisposable
         else WorkflowTrust.Approve(_prefs, TrustKey.Get());
         _router = new ModeRouter(_prefs, _uia, Notify, SavePrefs);
         Program.UiErrorReported += msg => Application.Current?.Dispatcher.InvokeAsync(() => Notify("Snipit", "Something went wrong and was contained: " + msg + ". Details are in the log.", null));
+        _commands = new CommandHost(Notify);
+        RegisterCommands();
 
         using var iconStream = Assembly.GetExecutingAssembly().GetManifestResourceStream("icon.ico");
         _tray = new WinForms.NotifyIcon
@@ -59,7 +60,7 @@ internal sealed class AppHost : IDisposable
         _tray.MouseClick += (_, e) =>
         {
             if (e.Button == WinForms.MouseButtons.Left)
-                DispatchCaptureAction(() => _ = _router.RunSessionAsync());
+                _commands.Run(CommandIds.CaptureToolbox);
         };
         _tray.BalloonTipClicked += (_, _) => OpenLastFolder();
         _tray.Visible = _prefs.ShowTrayIcon;
@@ -87,12 +88,7 @@ internal sealed class AppHost : IDisposable
         _hotkeys.HotkeyPressed += id =>
         {
             if (id != HotkeyManager.IdMenu) return;
-            DispatchCaptureAction(() =>
-            {
-                // Print Screen again while a session is open = undo the activation: cancel the toolbox.
-                if (_router.IsBusy) { _router.Cancel(); return; }
-                _ = _prefs.QuickMode ? _router.RunInstantFullScreenAsync(overrideDelay: 0) : _router.RunSessionAsync();
-            });
+            _commands.Run(CommandIds.CapturePrintScreen);
         };
         _hotkeys.RegisterPrintScreen();
         if (warn is not null) Notify("Snipit", warn, null);
@@ -104,82 +100,144 @@ internal sealed class AppHost : IDisposable
     private WinForms.ContextMenuStrip BuildMenu()
     {
         var m = new WinForms.ContextMenuStrip();
-        WinForms.ToolStripMenuItem Item(string text, string tip, Action a)
-        {
-            var i = new WinForms.ToolStripMenuItem(text) { ToolTipText = tip };
-            i.Click += (_, _) => a();
-            m.Items.Add(i);
-            return i;
-        }
         bool HighContrast() => _prefs.HighContrastHighlight || System.Windows.SystemParameters.HighContrast;
-
-        m.Items.Add(TrayMenuTheme.Header("Capture"));
-        Item("Show capture launcher", "Open the capture launcher at the top of the screen.", ShowCaptureLauncher);
-        Item("Capture…", "Open the capture toolbox.", () => DispatchCaptureAction(() => _ = _router.RunSessionAsync()));
-        var quickMode = new WinForms.ToolStripMenuItem("Quick Mode")
-        {
-            Checked = _prefs.QuickMode,
-            ToolTipText = "Print Screen immediately captures the full-screen target set in Settings and copies and saves the image.",
-        };
-        quickMode.Click += (_, _) =>
-        {
-            _prefs.QuickMode = !_prefs.QuickMode;
-            quickMode.Checked = _prefs.QuickMode;
-            SavePrefs();
-        };
-        m.Items.Add(quickMode);
-        Item("Copy text from screen…", "Drag a box around on-screen text: Snipit reads it with the built-in OCR and opens it for selecting and copying.",
-            () => DispatchCaptureAction(() => _ = _router.RunSessionAsync(text: true)));
-        Item("Scrolling capture…", "Pick a scrollable element and capture its full content as one tall image.",
-            () => DispatchCaptureAction(() => _ = _router.RunSessionAsync(scroll: true)));
-        Item("Pick colour…", "Pick any pixel on screen: shows its colour in a magnifier and copies it as HEX, RGB, HTML, C++ or Delphi text (1-5 or Tab changes the format).",
-            () => DispatchCaptureAction(() => _ = _router.RunColorPickAsync()));
-        Item("Full screen now", "Capture the configured monitor, then copy and save the image.",
-            () => DispatchCaptureAction(() => _ = _router.RunInstantFullScreenAsync()));
-        Item("Capture all screens", "Capture all connected monitors, then copy and save the image.",
-            () => DispatchCaptureAction(CaptureAllScreens));
-        Item("Repeat last capture", "Capture the same screen rectangle as the previous capture.",
-            () => DispatchCaptureAction(() => _ = _router.RunRepeatLastAsync()));
-        Item("Capture preset region", "Capture the preset region set in Settings.",
-            () => DispatchCaptureAction(() => _ = _router.RunPresetAsync()));
-
-        m.Items.Add(new WinForms.ToolStripSeparator());
-        m.Items.Add(TrayMenuTheme.Header("Record"));
-        Item("Record screen…", "Record a monitor (or the last capture region) to an MP4 video.", ShowRecorder);
-        _intervalItem = Item("Start interval capture", "Capture the configured monitor every N seconds into a new folder. Click again to stop.",
-            () => DispatchCaptureAction(() => _ = ToggleIntervalAsync()));
-        _stopRecordItem = Item("Stop recording", "Finish the current recording and save the MP4.", () => _ = StopRecordingAsync());
-        Item("Export with FFmpeg…", "Convert a recording or GIF to WebM, AV1, MKV, a palette GIF or audio-only, using the bundled FFmpeg.", () =>
-        {
-            var win = new ExportWindow(_recordPath, _prefs, Notify);
-            win.Show();
-            win.Activate();
-        });
-        _stopRecordItem.Enabled = false;
-
-        m.Items.Add(new WinForms.ToolStripSeparator());
-        m.Items.Add(TrayMenuTheme.Header("Library"));
-        _historyItem = new WinForms.ToolStripMenuItem("Recent captures") { ToolTipText = "Reopen a recent capture in the viewer (recordings play in your default player)." };
-        m.Items.Add(_historyItem);
-        Item("Open image…", "Choose an image to open in the editor.", () => DispatchCaptureAction(OpenImage));
-        Item("Open output folder", "Open the folder where captures are saved.", () => OpenFolder(Exporter.OutputFolder(_prefs)));
-        Item("Open log folder", "Logs stay on this computer.", () => OpenFolder(AppPaths.LogDir));
-
-        m.Items.Add(new WinForms.ToolStripSeparator());
-        m.Items.Add(TrayMenuTheme.Header("App"));
-        Item("Settings…", "Output folder, capture delay, full-screen target and more.", ShowSettings);
-        Item("Hide tray icon", "Hide the tray icon. Run Snipit again (for example from the Start menu) to bring it back.", HideTrayIcon);
-        Item("Give Print Screen back", "Hand the Print Screen key back to Windows now (Snipping Tool). Snipit takes it again the next time it starts.", GivePrintScreenBack);
-        Item("Exit", "Quit Snipit. Print Screen goes back to what it did before.", () => Application.Current.Shutdown());
         m.Opening += (_, _) =>
         {
-            quickMode.Checked = _prefs.QuickMode;
+            RefillMenu(m);
             RebuildHistory();
             TrayMenuTheme.Apply(m, HighContrast());   // the history submenu is rebuilt above; recolour it
         };
+        RefillMenu(m);
         TrayMenuTheme.Apply(m, HighContrast());
         return m;
     }
+
+    /// <summary>
+    /// Rebuilds every item from the command registry, so the menu holds no state of its
+    /// own: titles, enablement and check marks are read from the commands at open time.
+    /// </summary>
+    private void RefillMenu(WinForms.ContextMenuStrip m)
+    {
+        m.Items.Clear();
+        bool first = true;
+        foreach (string category in _commands.Categories)
+        {
+            if (!first) m.Items.Add(new WinForms.ToolStripSeparator());
+            first = false;
+            m.Items.Add(TrayMenuTheme.Header(category));
+            foreach (var (def, enabled, _, checkedOn, title) in _commands.Rows(category))
+            {
+                if (def.Id == CommandIds.CapturePrintScreen) continue;   // the hotkey's behaviour, not a menu row
+                if (def.Id == CommandIds.LibraryRecent)
+                {
+                    _historyItem = new WinForms.ToolStripMenuItem(title) { ToolTipText = def.Description };
+                    m.Items.Add(_historyItem);
+                    continue;
+                }
+                var item = new WinForms.ToolStripMenuItem(title)
+                {
+                    ToolTipText = def.Description,
+                    Enabled = enabled,
+                    Checked = checkedOn,
+                };
+                item.Click += (_, _) => _commands.Run(def.Id);
+                m.Items.Add(item);
+            }
+        }
+    }
+
+    /// <summary>The command catalog for this host: one entry per user-facing action, ids from CommandIds.</summary>
+    private void RegisterCommands()
+    {
+        const string cap = "Capture", rec = "Record", lib = "Library", app = "App";
+
+        _commands.Register(new CommandDef(CommandIds.ShowLauncher, "Show capture launcher", cap,
+            "Open the capture launcher at the top of the screen."), ShowCaptureLauncher);
+        _commands.Register(new CommandDef(CommandIds.CaptureToolbox, "Capture…", cap,
+            "Open the capture toolbox."), CaptureSessionAsync);
+        _commands.Register(new CommandDef(CommandIds.CaptureQuickModeToggle, "Quick Mode", cap,
+            "Print Screen immediately captures the full-screen target set in Settings and copies and saves the image."),
+            ToggleQuickMode, isToggle: true, isChecked: () => _prefs.QuickMode);
+        _commands.Register(new CommandDef(CommandIds.CaptureText, "Copy text from screen…", cap,
+            "Drag a box around on-screen text: Snipit reads it with the built-in OCR and opens it for selecting and copying."), CaptureTextAsync);
+        _commands.Register(new CommandDef(CommandIds.CaptureScrolling, "Scrolling capture…", cap,
+            "Pick a scrollable element and capture its full content as one tall image."), CaptureScrollingAsync);
+        _commands.Register(new CommandDef(CommandIds.CaptureColor, "Pick colour…", cap,
+            "Pick any pixel on screen: shows its colour in a magnifier and copies it as HEX, RGB, HTML, C++ or Delphi text (1-5 or Tab changes the format)."), CaptureColorAsync);
+        _commands.Register(new CommandDef(CommandIds.CaptureFullScreen, "Full screen now", cap,
+            "Capture the configured monitor, then copy and save the image."), CaptureFullScreenAsync);
+        _commands.Register(new CommandDef(CommandIds.CaptureAllScreens, "Capture all screens", cap,
+            "Capture all connected monitors, then copy and save the image."), CaptureAllScreensAsync);
+        _commands.Register(new CommandDef(CommandIds.CaptureRepeatLast, "Repeat last capture", cap,
+            "Capture the same screen rectangle as the previous capture."), CaptureRepeatLastAsync);
+        _commands.Register(new CommandDef(CommandIds.CapturePresetRegion, "Capture preset region", cap,
+            "Capture the preset region set in Settings."), CapturePresetAsync);
+        _commands.Register(new CommandDef(CommandIds.CapturePrintScreen, "Print Screen", cap,
+            "The Print Screen hotkey: cancel the open session, capture instantly in Quick Mode, or open the toolbox."), RunPrintScreenCommand);
+
+        _commands.Register(new CommandDef(CommandIds.RecordScreen, "Record screen…", rec,
+            "Record a monitor (or the last capture region) to an MP4 video."), ShowRecorder);
+        _commands.Register(new CommandDef(CommandIds.RecordIntervalToggle, "Start interval capture", rec,
+            "Capture the configured monitor every N seconds into a new folder. Click again to stop."),
+            ToggleIntervalCommandAsync, title: () => _interval is not null ? "Stop interval capture" : "Start interval capture");
+        _commands.Register(new CommandDef(CommandIds.RecordStop, "Stop recording", rec,
+            "Finish the current recording and save the MP4."),
+            StopRecordingCommandAsync, enabled: () => _recorder is not null);
+        _commands.Register(new CommandDef(CommandIds.RecordExport, "Export with FFmpeg…", rec,
+            "Convert a recording or GIF to WebM, AV1, MKV, a palette GIF or audio-only, using the bundled FFmpeg."), ShowExport);
+
+        _commands.Register(new CommandDef(CommandIds.LibraryRecent, "Recent captures", lib,
+            "Reopen a recent capture in the viewer (recordings play in your default player)."),
+            () => { });
+        _commands.Register(new CommandDef(CommandIds.LibraryOpenImage, "Open image…", lib,
+            "Choose an image to open in the editor."), () => DispatchCaptureAction(OpenImage));
+        _commands.Register(new CommandDef(CommandIds.LibraryOpenOutput, "Open output folder", lib,
+            "Open the folder where captures are saved."), () => OpenFolder(Exporter.OutputFolder(_prefs)));
+        _commands.Register(new CommandDef(CommandIds.LibraryOpenLog, "Open log folder", lib,
+            "Logs stay on this computer."), () => OpenFolder(AppPaths.LogDir));
+
+        _commands.Register(new CommandDef(CommandIds.AppSettings, "Settings…", app,
+            "Output folder, capture delay, full-screen target and more."), ShowSettings);
+        _commands.Register(new CommandDef(CommandIds.AppHideTray, "Hide tray icon", app,
+            "Hide the tray icon. Run Snipit again (for example from the Start menu) to bring it back."), HideTrayIcon);
+        _commands.Register(new CommandDef(CommandIds.AppPrintScreenBack, "Give Print Screen back", app,
+            "Hand the Print Screen key back to Windows now (Snipping Tool). Snipit takes it again the next time it starts."), GivePrintScreenBack);
+        _commands.Register(new CommandDef(CommandIds.AppExit, "Exit", app,
+            "Quit Snipit. Print Screen goes back to what it did before."),
+            () => Application.Current.Shutdown());
+    }
+
+    private void ToggleQuickMode()
+    {
+        _prefs.QuickMode = !_prefs.QuickMode;
+        SavePrefs();
+    }
+
+    private void ShowExport()
+    {
+        var win = new ExportWindow(_recordPath, _prefs, Notify);
+        win.Show();
+        win.Activate();
+    }
+
+    private void RunPrintScreenCommand() =>
+        DispatchCaptureAction(() =>
+        {
+            // Print Screen again while a session is open = undo the activation: cancel the toolbox.
+            if (_router.IsBusy) { _router.Cancel(); return; }
+            _ = _prefs.QuickMode ? _router.RunInstantFullScreenAsync(overrideDelay: 0) : _router.RunSessionAsync();
+        });
+
+    private Task CaptureSessionAsync() => DispatchCaptureActionAsync(() => _router.RunSessionAsync());
+    private Task CaptureTextAsync() => DispatchCaptureActionAsync(() => _router.RunSessionAsync(text: true));
+    private Task CaptureScrollingAsync() => DispatchCaptureActionAsync(() => _router.RunSessionAsync(scroll: true));
+    private Task CaptureColorAsync() => DispatchCaptureActionAsync(() => _router.RunColorPickAsync());
+    private Task CaptureFullScreenAsync() => DispatchCaptureActionAsync(() => _router.RunInstantFullScreenAsync());
+    private Task CaptureAllScreensAsync() => DispatchCaptureActionAsync(() => _router.RunInstantFullScreenAsync(FullScreenTarget.All));
+    private Task CaptureRepeatLastAsync() => DispatchCaptureActionAsync(() => _router.RunRepeatLastAsync());
+    private Task CapturePresetAsync() => DispatchCaptureActionAsync(() => _router.RunPresetAsync());
+    private Task ToggleIntervalCommandAsync() => DispatchCaptureActionAsync(ToggleIntervalAsync);
+    private Task StopRecordingCommandAsync() => StopRecordingAsync();
 
     private void ShowCaptureLauncher()
     {
@@ -194,11 +252,11 @@ internal sealed class AppHost : IDisposable
         var monitor = VirtualDesktop.MonitorAt(monitors, x, y) ?? monitors.FirstOrDefault();
         if (monitor is null) return;
         var launcher = new CaptureLauncherWindow(monitor, DispatchCaptureAction,
-            ("Capture…", "\uE722", () => _ = _router.RunSessionAsync()),
-            ("All screens", "\uE7F4", CaptureAllScreens),
-            ("Record screen…", "\uE7C8", ShowRecorder),
-            ("Open image…", "\uE8B7", OpenImage),
-            ("Settings…", "\uE713", ShowSettings));
+            ("Capture…", "\uE722", () => _commands.Run(CommandIds.CaptureToolbox)),
+            ("All screens", "\uE7F4", () => _commands.Run(CommandIds.CaptureAllScreens)),
+            ("Record screen…", "\uE7C8", () => _commands.Run(CommandIds.RecordScreen)),
+            ("Open image…", "\uE8B7", () => _commands.Run(CommandIds.LibraryOpenImage)),
+            ("Settings…", "\uE713", () => _commands.Run(CommandIds.AppSettings)));
         _captureLauncher = launcher;
         launcher.Closed += (_, _) =>
         {
@@ -208,22 +266,24 @@ internal sealed class AppHost : IDisposable
         launcher.Show();
     }
 
-    private void CaptureAllScreens() => _ = _router.RunInstantFullScreenAsync(FullScreenTarget.All);
-
-    private void DispatchCaptureAction(Action action)
+    /// <summary>Runs a capture action after (optionally) dismissing the launcher, keeping UI-thread affinity, and returns the work's task so failures can be observed.</summary>
+    private async Task DispatchCaptureActionAsync(Func<Task> action)
     {
         if (_captureLauncher is null && !_launcherNeedsFlush)
         {
-            action();
+            await action();
             return;
         }
         _captureLauncher?.Close();
-        _ = Application.Current.Dispatcher.InvokeAsync(() =>
+        await Application.Current.Dispatcher.InvokeAsync(async () =>
         {
             DismissCaptureLauncher();
-            action();
+            await action();
         }, System.Windows.Threading.DispatcherPriority.Background);
     }
+
+    private void DispatchCaptureAction(Action action) =>
+        _ = DispatchCaptureActionAsync(() => { action(); return Task.CompletedTask; });
 
     private void DismissCaptureLauncher()
     {
@@ -371,7 +431,6 @@ internal sealed class AppHost : IDisposable
         _prefs.RecordingSizeName = RecordingSize.Sanitize(req.SizeName);
         _prefs.RecordWebcam = req.Webcam; _prefs.WebcamCorner = PipLayout.ParseCorner(req.WebcamCorner).ToString();
         _prefs.RecordMaxMinutes = Math.Clamp(req.MaxMinutes, 0, 1440); _prefs.RecordMaxMb = Math.Clamp(req.MaxMb, 0, 102400); SavePrefs();
-        if (_stopRecordItem is not null) _stopRecordItem.Enabled = true;
         Log.Info($"Recording started: {path}");
         return null;
     }
@@ -451,7 +510,6 @@ internal sealed class AppHost : IDisposable
         var rec = _recorder;
         if (rec is null) return;
         _recorder = null;
-        if (_stopRecordItem is not null) _stopRecordItem.Enabled = false;
         if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041)) return; // unreachable: a recorder can only exist on 19041+
         string path = rec.OutputPath;
         try { await rec.StopAsync(); }
@@ -529,7 +587,6 @@ internal sealed class AppHost : IDisposable
         string folder = Path.Combine(Exporter.OutputFolder(prefs), IntervalPlan.FolderName(DateTime.Now));
         _interval = new CancellationTokenSource();
         var ct = _interval.Token;
-        if (_intervalItem is not null) _intervalItem.Text = "Stop interval capture";
         Notify("Interval capture started", $"Every {seconds} s into {folder}. Stop it from the tray menu.", folder);
 
         int shots = 0, failures = 0;
@@ -578,7 +635,6 @@ internal sealed class AppHost : IDisposable
             apng?.Dispose();
             _interval.Dispose();
             _interval = null;
-            if (_intervalItem is not null) _intervalItem.Text = "Start interval capture";
             string? animPath = gif is not null && gif.Frames > 0 ? gif.FinalPath : apng is not null && apng.Frames > 0 ? apng.FinalPath : null;
             Notify("Interval capture finished",
                    animPath is not null ? $"{shots} frame(s) animated in {animPath}" : $"{shots} frame(s) in {folder}",

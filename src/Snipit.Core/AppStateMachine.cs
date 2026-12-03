@@ -34,14 +34,47 @@ public sealed class AppStateMachine
 
     public AppState State { get; private set; } = AppState.Idle;
 
+    /// <summary>Raised after every accepted transition, on the caller's thread. Observers must be quick.</summary>
+    public event Action<AppState>? StateChanged;
+
+    private readonly Queue<(AppState From, AppState To, DateTime At)> _history = new();
+    private const int HistoryCapacity = 32;
+
     public bool TryTransition(AppState to)
     {
         if (!Allowed[State].Contains(to)) return false;
+        var from = State;
         State = to;
+        Record(from, to);
+        StateChanged?.Invoke(to);
         return true;
     }
 
-    public void ForceIdle() => State = AppState.Idle;
+    public void ForceIdle()
+    {
+        if (State == AppState.Idle) return;
+        var from = State;
+        State = AppState.Idle;
+        Record(from, AppState.Idle);
+        StateChanged?.Invoke(AppState.Idle);
+    }
+
+    private void Record(AppState from, AppState to)
+    {
+        _history.Enqueue((from, to, DateTime.Now));
+        while (_history.Count > HistoryCapacity) _history.Dequeue();
+    }
+
+    /// <summary>The most recent accepted transitions, oldest first — the structured snapshot that makes a stuck or crashed session reproducible.</summary>
+    public IReadOnlyList<(AppState From, AppState To, DateTime At)> RecentTransitions(int max = HistoryCapacity)
+    {
+        max = Math.Max(1, max);
+        return [.. _history.Skip(Math.Max(0, _history.Count - max))];
+    }
+
+    /// <summary>One-line diagnostic summary of where the machine is and how it got there.</summary>
+    public string Describe() =>
+        $"state={State}; transitions={string.Join(" -> ", _history.Select(t => t.To))}";
 
     public static AppState ForMode(PickMode mode) => mode switch
     {
