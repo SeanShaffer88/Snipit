@@ -44,6 +44,12 @@ Installer-only release: the app is unchanged from 0.29.2. The setup is re-packed
 ### Added
 
 - Press Print Screen again while the capture toolbox is open to cancel the activation (it discards the pick and closes the toolbox, like an undo; no capture is taken). The same key while a countdown is running cancels the countdown.
+- Open the top-edge, half-honeycomb capture launcher from the tray. Its shortcuts cover capture, all screens, recording, opening an image, and Settings.
+
+### Changed
+
+- Settings use a left navigation rail with General, Capture, Hotkeys, Editor, Output, and Workflows. Save and Cancel stay visible when switching sections.
+- The tray menu groups capture, recording, and app commands and adds direct **Capture all screens** and **Open image…** actions.
 
 ### Fixed
 
