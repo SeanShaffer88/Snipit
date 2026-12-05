@@ -2,6 +2,15 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [SemVer](https://semver.org/).
 
+## [0.30.1] - 2026-12-05
+
+### Changed
+
+- **Log integrity.** Log lines are sanitized before they are written (CR/LF escaped, other control characters spaced), so a multi-line exception message can no longer forge extra log entries. Covered by self-tests.
+- **One quoting standard for external program arguments.** The external-editor launch now quotes its file argument with the same `WorkflowPlan.QuoteArg` used by workflow steps.
+- **CI.** Superseded runs on the same ref are cancelled automatically.
+- **Repo hygiene.** `.gitattributes` normalizes text line endings and keeps image assets binary; `AUDIT.md` opens with a current-state snapshot; the reference-only `installer.iss` version is synced; release proof artifacts are no longer tracked.
+
 ## [0.30.0] - 2026-12-03
 
 ### Added
