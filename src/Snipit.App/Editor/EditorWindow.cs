@@ -472,7 +472,7 @@ internal sealed class EditorWindow : Window
         if (_savedPath is null) return;
         try
         {
-            Process.Start(new ProcessStartInfo(_prefs.ExternalEditorPath.Trim()) { Arguments = "\"" + _savedPath + "\"", UseShellExecute = true });
+            Process.Start(new ProcessStartInfo(_prefs.ExternalEditorPath.Trim()) { Arguments = WorkflowPlan.QuoteArg(_savedPath), UseShellExecute = true });
             _status.Text = "Opened in the external editor.";
         }
         catch (Exception ex) { Log.Error("External editor failed", ex); _status.Text = "Could not start the external editor: " + ex.Message; }
