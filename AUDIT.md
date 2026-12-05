@@ -1,3 +1,9 @@
+# Audit — current state v0.30.0
+
+Snapshot 2026-12-05, repo at v0.30.0: solution builds clean (Release, warnings-as-errors) and the full self-test suite passes in CI on every push/PR (`.github/workflows/ci.yml`); the Windows application layer is field-verified by the owner. The sections below are the historical per-version records (they start at v0.2.0) and are kept as-is.
+
+---
+
 # Audit — v0.2.0 (blueprint v2 + roadmap phase 1 slice)
 
 Evidence labels: **Verified** (run and checked), **Partial** (compiled, reviewed, not run), **Unverified** (not run, depends on real Windows), **Not implemented**.
