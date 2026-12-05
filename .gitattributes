@@ -1,0 +1,7 @@
+* text=auto
+
+# Binary assets must never be line-ending normalized.
+*.png binary
+*.ico binary
+*.jpg binary
+*.jpeg binary
