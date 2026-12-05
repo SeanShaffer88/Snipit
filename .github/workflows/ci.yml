@@ -18,9 +18,6 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: '10.0.x'
-          # Caches the NuGet packages folder (incl. the win-x64 runtime packs the
-          # self-contained publish pulls even with zero PackageReferences).
-          cache: true
       - name: Build (Release, warnings as errors)
         run: dotnet build Snipit.sln -c Release
       - name: Self-test (pure logic)
