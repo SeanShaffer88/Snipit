@@ -51,6 +51,8 @@ static partial class Tests
         Check(noKeyThrown, "an empty key is rejected");
         Check(WorkflowTrust.Launches("run") && WorkflowTrust.Launches("editor") && !WorkflowTrust.Launches("copy"), "which steps launch programs");
         Check(!LogPolicy.ShouldRoll(LogPolicy.MaxFileBytes - 1) && LogPolicy.ShouldRoll(LogPolicy.MaxFileBytes), "log roll threshold");
+        Check(LogPolicy.Sanitize("a\r\nb\0c") == "a\\r\\nb c", "log lines: CR/LF escaped, other control chars spaced");
+        Check(LogPolicy.Sanitize("") == "" && LogPolicy.Sanitize(null) == "" && LogPolicy.Sanitize("plain") == "plain", "log sanitize: empty/null/plain unchanged");
         var tj = System.Text.Json.JsonSerializer.Serialize(new Preferences { WorkflowsLocked = true });
         Check(!tj.Contains("WorkflowsLocked") && tj.Contains("WorkflowTrust"), "lock flag is never written to settings");
 

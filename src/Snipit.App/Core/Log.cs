@@ -54,7 +54,7 @@ internal static class Log
                     if (fi.Exists && LogPolicy.ShouldRoll(fi.Length)) File.Move(file, file + ".1", overwrite: true);
                 }
                 catch (IOException) { /* in use: keep appending */ }
-                File.AppendAllText(file, $"{DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture)} [{level}] {msg}{Environment.NewLine}");
+                File.AppendAllText(file, $"{DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture)} [{level}] {LogPolicy.Sanitize(msg)}{Environment.NewLine}");
             }
         }
         catch (Exception) { /* logging must never break capture */ }
