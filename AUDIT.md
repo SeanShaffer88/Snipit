@@ -1,6 +1,12 @@
-# Audit — current state v0.30.0
+# Audit — current state v0.30.1 (verified)
 
-Snapshot 2026-12-05, repo at v0.30.0: solution builds clean (Release, warnings-as-errors) and the full self-test suite passes in CI on every push/PR (`.github/workflows/ci.yml`); the Windows application layer is field-verified by the owner. The sections below are the historical per-version records (they start at v0.2.0) and are kept as-is.
+Snapshot 2026-12-05, repo at v0.30.1:
+
+- **CI:** green on the release commit — build (Release, warnings-as-errors), full self-test suite and CLI smoke checks (run 47509693668); release workflow succeeded end-to-end (run 47509860762).
+- **Release v0.30.1 published** 2026-12-05T10:33:52Z with `Snipit-v0.30.1-x64-Setup.exe` (193.9 MB), `Snipit-v0.30.1-x64-Portable.zip` (155.3 MB) and `SHA256SUMS.txt`.
+- **Field verification:** the owner ran the shipped v0.30.1 build on Windows and reports it verified, 2026-12-05.
+
+The sections below are the historical per-version records (they start at v0.2.0) and are kept as-is.
 
 ---
 
