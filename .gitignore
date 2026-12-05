@@ -6,3 +6,4 @@ obj/
 publish/
 artifacts/
 packaging/.tools/
+packaging/proof/
