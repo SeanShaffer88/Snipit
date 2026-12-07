@@ -8,6 +8,8 @@ internal static class NativeMethods
 {
     public const int WH_KEYBOARD_LL = 13, WH_MOUSE_LL = 14;
     public const int WM_HOTKEY = 0x0312, WM_DISPLAYCHANGE = 0x007E;
+    /// <summary>Posted by another process to ask a window to close; an installer uses it to close a running copy.</summary>
+    public const int WM_CLOSE = 0x0010;
     public const int WM_KEYDOWN = 0x100, WM_KEYUP = 0x101, WM_SYSKEYDOWN = 0x104, WM_SYSKEYUP = 0x105;
     public const int WM_MOUSEMOVE = 0x200, WM_LBUTTONDOWN = 0x201, WM_LBUTTONUP = 0x202, WM_MOUSEWHEEL = 0x20A, WM_RBUTTONDOWN = 0x204, WM_RBUTTONUP = 0x205;
     public const uint LLKHF_INJECTED = 0x10, LLMHF_INJECTED = 0x01;

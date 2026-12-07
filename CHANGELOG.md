@@ -10,7 +10,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [S
 
 ### Fixed
 
-- **An upgrade can close a running Snipit.** `packaging/installer.toml` now sets `close_running = true`, so installing over — or uninstalling — a copy that is already running closes it instead of failing on a locked `Snipit.exe`. Unattended installs (`Setup.exe --install --silent`) close it without a prompt; the installer window asks first. Nothing changes for the running app itself: it is a tray process with no window to close by hand, so this is the only way an upgrade could get past it.
+- **An upgrade closes a running Snipit, and Snipit lets it.** `packaging/installer.toml` now sets `close_running = true`, so installing over — or uninstalling — a copy that is already running closes it instead of failing on a locked `Snipit.exe`. Unattended installs (`Setup.exe --install --silent`) close it without a prompt; the installer window asks first. The app had to meet that halfway: at rest a tray app owns no visible window, and the installer's close request is aimed at top-level windows, so every upgrade would have ended in its five-second forced kill — losing a recording in flight and skipping the Print Screen hand-back. Snipit now keeps one hidden, zero-size top-level window (`ShutdownSignal`) whose only job is to receive that request and shut down through the normal path, so the tray icon goes, the recording is stopped and muxed, and Print Screen is restored before the setup replaces the files.
 
 ## [0.33.1] - 2026-12-07
 
