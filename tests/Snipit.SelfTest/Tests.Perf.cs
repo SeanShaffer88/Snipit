@@ -55,7 +55,7 @@ static partial class Tests
         var frame = new byte[srcW * srcH * bpp];
         var target = new byte[800 * 600 * bpp];
         var blit = Bench.Measure("PixelBlit.Copy 800x600 out of 2560x1440", 5, 200,
-            () => PixelBlit.Copy(frame, srcW * bpp, 200, 150, target, 800 * bpp, 800, 600));
+            () => PixelBlit.Copy(frame, srcW * bpp, 200, 150, target, 800 * bpp, 0, 0, 800, 600));
         Report("block copy", blit);
 
         // Undo accounting runs on every gesture (once per gesture, and per snapshot again for

@@ -96,10 +96,10 @@ static partial class Tests
             Check(history.UndoCount == 3 && history.UndoBytes == 900_000, "undo budget: states under budget are all kept");
             history.Push("d", 300_000);
             Check(history.UndoCount == 3 && history.UndoBytes == 900_000, "undo budget: the oldest state is evicted at the ceiling");
-            Check(history.TryUndo(() => "live", 0, out var first) && first == "d", "undo budget: undo returns the newest state first");
-            Check(history.TryUndo(() => "live", 0, out var second) && second == "c", "undo budget: then the one before it");
+            Check(history.TryUndo(() => "live", out var first, 0) && first == "d", "undo budget: undo returns the newest state first");
+            Check(history.TryUndo(() => "live", out var second, 0) && second == "c", "undo budget: then the one before it");
             Check(history.RedoCount == 2 && history.CanRedo, "undo budget: undone states move to redo");
-            Check(history.TryRedo(() => "live", 0, out var again) && again == "c", "undo budget: redo walks back forward");
+            Check(history.TryRedo(() => "live", out var again, 0) && again == "c", "undo budget: redo walks back forward");
             Check(!history.CanRedo && history.UndoCount == 3, "undo budget: redo is consumed");
 
             var fresh = new UndoBudget<string>(100);
