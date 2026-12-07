@@ -7,7 +7,7 @@ static partial class Tests
 {
     internal static void Settings()
     {
-        Console.WriteLine("Preferences");
+        Tests.Area("Preferences");
         var p = new Preferences { ImageFormat = "webp", DefaultDelaySeconds = 4, DimmerOpacity = 5, MatteColor = "Pink", FullScreenTarget = "Monitor:3", EditorBounds = new[] { 1, 2 } }.Sanitize();
         Check(p.ImageFormat == "png" && p.DefaultDelaySeconds == 0, "sanitize format/delay");
         Check(p.DimmerOpacity == 0.9 && p.MatteColor == "Transparent" && p.EditorBounds is null, "sanitize opacity/matte/bounds");
@@ -65,7 +65,7 @@ static partial class Tests
         }
         finally { try { Directory.Delete(dir, true); } catch (IOException) { } }
 
-        Console.WriteLine("Print Screen override record");
+        Tests.Area("Print Screen override record");
         var defs = new Preferences();
         Check(!defs.PrintScreenPriorRecorded && defs.PrintScreenSnippingPrior == -1, "override record starts unrecorded, prior -1");
         string oldFile = Path.Combine(Path.GetTempPath(), "snipit-v01-" + Guid.NewGuid().ToString("N") + ".json");
@@ -83,7 +83,7 @@ static partial class Tests
         Check(recBack.PrintScreenPriorRecorded && recBack.PrintScreenSnippingPrior == 1, "override record round-trips through save/load");
         File.Delete(recFile);
 
-        Console.WriteLine("FixedRegion");
+        Tests.Area("FixedRegion");
         var desk = new RectPx(0, -300, 4480, 1440);
         Check(FixedRegion.Place(1280, 720, 2000, 400, desk) == new RectPx(1360, 40, 1280, 720), "centred on cursor");
         Check(FixedRegion.Place(1280, 720, 0, -300, desk) == new RectPx(0, -300, 1280, 720), "clamped to top-left corner");
@@ -91,7 +91,7 @@ static partial class Tests
         Check(FixedRegion.Place(9000, 9000, 10, 10, desk) == desk, "oversized request shrinks to the desktop");
         Check(FixedRegion.ClampSize(1) == 16 && FixedRegion.ClampSize(99999) == 16384 && FixedRegion.ClampSize(800) == 800, "size clamp");
 
-        Console.WriteLine("IntervalPlan");
+        Tests.Area("IntervalPlan");
         Check(IntervalPlan.SanitizeSeconds(0) == 1 && IntervalPlan.SanitizeSeconds(999999) == 86400 && IntervalPlan.SanitizeSeconds(30) == 30, "seconds clamp");
         Check(IntervalPlan.FolderName(new DateTime(2026, 11, 12, 9, 8, 7)) == "Interval-20261112-090807", "folder name");
         Check(IntervalPlan.FrameName(7, ".png") == "frame-00007.png", "frame name");
@@ -101,7 +101,7 @@ static partial class Tests
         Check(pk.FixedWidth == 16 && pk.FixedHeight == 16384 && pk.IntervalSeconds == 1, "sanitize new fields");
         Check(AppStateMachine.ForMode(PickMode.FixedRegion) == AppState.RegionPicking, "fixed region counts as region picking");
 
-        Console.WriteLine("ImageFormats");
+        Tests.Area("ImageFormats");
         Check(ImageFormats.Normalize("PNG") == "png" && ImageFormats.Normalize(".Jpg") == "jpg", "normalize case and leading dot");
         Check(ImageFormats.Normalize("jpeg") == "jpg" && ImageFormats.Normalize(".JPEG") == "jpg", "jpeg alias canonicalises to jpg");
         Check(ImageFormats.Normalize("TIFF") == "tif" && ImageFormats.Normalize(".tiff") == "tif", "tiff alias canonicalises to tif");
@@ -124,11 +124,11 @@ static partial class Tests
               && OutputNaming.FileName(new DateTime(2026, 11, 12, 9, 8, 7, 6), "bogus") == "20261112-090807-006.png", "file names use canonical extension");
         Check(IntervalPlan.FrameName(3, "tiff") == "frame-00003.tif", "interval frame name canonicalises extension");
 
-        Console.WriteLine("OutputNaming");
+        Tests.Area("OutputNaming");
         Check(OutputNaming.FileName(new DateTime(2026, 11, 12, 9, 8, 7, 6), "png") == "20261112-090807-006.png", "timestamp name");
         Check(OutputNaming.ResolveFolder("", @"C:\Users\x\Pictures") == @"C:\Users\x\Pictures" && OutputNaming.ResolveFolder("  ", @"C:\Users\x\Pictures") == @"C:\Users\x\Pictures" && OutputNaming.ResolveFolder("D:\\shots", "x") == "D:\\shots", "output folder resolution: unset = Pictures, set wins");
 
-        Console.WriteLine("GifPlan");
+        Tests.Area("GifPlan");
         Check(GifPlan.DelayHundredths(5) == 500 && GifPlan.DelayHundredths(1) == 100, "delay seconds -> hundredths");
         Check(GifPlan.DelayHundredths(0) == GifPlan.MinDelayHundredths && GifPlan.DelayHundredths(10_000) == 65_535, "delay clamped to GIF field range");
         Check(GifPlan.FileName == "animation.gif" && GifPlan.IsAnimatedFormat("gif") && !GifPlan.IsAnimatedFormat("png"), "animated run only for gif");

@@ -7,7 +7,7 @@ static partial class Tests
 {
     internal static void Commands()
     {
-        Console.WriteLine("Command registry");
+        Tests.Area("Command registry");
         var reg = new CommandRegistry();
         Check(reg.Register(new CommandDef("a.one", "One", "Cat")), "first registration wins");
         Check(!reg.Register(new CommandDef("a.one", "One again", "Other")), "duplicate id is refused");
@@ -21,7 +21,7 @@ static partial class Tests
               "category filter");
         Check(reg.ForCategory("Nope").Count == 0, "empty category is empty");
 
-        Console.WriteLine("CommandIds catalog");
+        Tests.Area("CommandIds catalog");
         var ids = new[]
         {
             CommandIds.ShowLauncher, CommandIds.CaptureToolbox, CommandIds.CaptureQuickModeToggle, CommandIds.CaptureText,
@@ -34,7 +34,7 @@ static partial class Tests
         Check(ids.Distinct().Count() == ids.Length, $"all {ids.Length} command ids are unique");
         Check(ids.All(id => id.Contains('.')), "ids are namespaced");
 
-        Console.WriteLine("TrayOverlayLayout");
+        Tests.Area("TrayOverlayLayout");
         {
             var tiles = TrayOverlayLayout.Tiles;
             Check(tiles.Select(t => t.Id).Distinct().Count() == tiles.Count, "overlay: no command gets two tiles");
@@ -71,7 +71,7 @@ static partial class Tests
                   "overlay: a wide card is three tile rows tall for eight tiles");
         }
 
-        Console.WriteLine("DiagnosticLog");
+        Tests.Area("DiagnosticLog");
         var log = new DiagnosticLog();
         var seen = new List<DiagEvent>();
         using (log.Subscribe(seen.Add))
@@ -102,7 +102,7 @@ static partial class Tests
         log.Clear();
         Check(log.Snapshot().Count == 0, "clear empties the tail");
 
-        Console.WriteLine("Failure model");
+        Tests.Area("Failure model");
         var f = Failure.Of("capture", "engine.failed", "The capture failed.", new InvalidOperationException("no source"), "Try again");
         Check(f.Module == "capture" && f.Code == "engine.failed", "failure carries module and code");
         Check(f.Detail == "no source", "detail carries the underlying cause message");
@@ -111,7 +111,7 @@ static partial class Tests
         Check(bare.Detail is null && bare.Hint is null && bare.ToString().Contains("[library/io.failed]", StringComparison.Ordinal),
               "a failure without cause or hint still formats");
 
-        Console.WriteLine("AppStateMachine snapshots");
+        Tests.Area("AppStateMachine snapshots");
         var sm = new AppStateMachine();
         var states = new List<AppState>();
         sm.StateChanged += states.Add;

@@ -7,7 +7,7 @@ static partial class Tests
 {
     internal static void Effects()
     {
-        Console.WriteLine("AreaMask");
+        Tests.Area("AreaMask");
         {
             var a1 = new RectPx(10, 10, 4, 4); var a2 = new RectPx(30, 20, 5, 5);
             Check(AreaMask.Bounds(new[] { a1, a2 }) == new RectPx(10, 10, 25, 15), "areas: bounds hold every area");

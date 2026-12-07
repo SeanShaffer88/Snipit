@@ -10,7 +10,7 @@ static partial class Tests
 {
     internal static void Perf()
     {
-        Console.WriteLine("Perf: scroll stitching, redaction, text assembly, block copy, undo accounting");
+        Tests.Area("Perf: scroll stitching, redaction, text assembly, block copy, undo accounting");
 
         // A 1200x4000 page walked through a 900 px viewport. Compose copies ~19 MB; the check
         // that matters is that it is a row-block copy, not a per-pixel loop.
@@ -66,7 +66,7 @@ static partial class Tests
             () => { for (int i = 0; i < 100; i++) budget.Push(snapshot); });
         Report("undo accounting", push);
 
-        Console.WriteLine("Perf: covered (ceilings are regression guards, not targets)");
+        Tests.Area("Perf: covered (ceilings are regression guards, not targets)");
     }
 
     private static void Report(string label, Bench.Result r)

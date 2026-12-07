@@ -7,7 +7,7 @@ static partial class Tests
 {
     internal static void Encoders()
     {
-        Console.WriteLine("GifWriter");
+        Tests.Area("GifWriter");
         // Test-side GIF LZW decoder (written from the GIF89a spec, independent of the encoder).
         static byte[] GifLzwDecode(byte[] packed, int minCodeSize)
         {
@@ -128,7 +128,7 @@ static partial class Tests
         try { var ms = new MemoryStream(); using var gw = new GifWriter(ms, 0, 4, palette); } catch (ArgumentException) { threw = true; }
         Check(threw, "zero width rejected");
 
-        Console.WriteLine("LastCaptureRect");
+        Tests.Area("LastCaptureRect");
         Check(new Preferences { LastCaptureRect = new[] { -1920, 0, 1920, 1080 } }.Sanitize().LastCaptureRect!.SequenceEqual(new[] { -1920, 0, 1920, 1080 }), "valid last rect kept (negative origin ok)");
         Check(new Preferences { LastCaptureRect = new[] { 0, 0, 0, 100 } }.Sanitize().LastCaptureRect is null, "zero-size last rect dropped");
         Check(new Preferences { LastCaptureRect = new[] { 1, 2, 3 } }.Sanitize().LastCaptureRect is null, "wrong-length last rect dropped");
@@ -138,13 +138,13 @@ static partial class Tests
         Check(PrefsStore.Load(lrFile, out _).LastCaptureRect!.SequenceEqual(new[] { 10, 20, 300, 200 }), "last rect survives save/load");
         File.Delete(lrFile);
 
-        Console.WriteLine("UniquePath");
+        Tests.Area("UniquePath");
         var existing = new HashSet<string> { @"C:\shots\a.png", @"C:\shots\a-2.png" };
         Check(OutputNaming.UniquePath(@"C:\shots\b.png", existing.Contains) == @"C:\shots\b.png", "free name unchanged");
         Check(OutputNaming.UniquePath(@"C:\shots\a.png", existing.Contains) == @"C:\shots\a-3.png", "collisions bump -2, -3 until free");
         Check(OutputNaming.UniquePath("a.png", _ => false) == "a.png", "bare name unchanged when free");
 
-        Console.WriteLine("CapturePixels");
+        Tests.Area("CapturePixels");
         {
             // 4x2 canvas (BGRA bytes). No gaps: only the alpha byte of each pixel changes.
             byte[] px = { 1, 2, 3, 0, 5, 6, 7, 0, 9, 10, 11, 0, 13, 14, 15, 0, 17, 18, 19, 0, 21, 22, 23, 0, 25, 26, 27, 0, 29, 30, 31, 0 };
@@ -171,13 +171,13 @@ static partial class Tests
             Check(CapturePixels.MatteBytes(0x80112233).SequenceEqual(new byte[] { 0x33, 0x22, 0x11, 0x80 }), "matte argb -> bgra byte order");
         }
 
-        Console.WriteLine("LogRetention");
+        Tests.Area("LogRetention");
         Check(LogRetention.IsExpired("sharpsnip-20260101.log", new DateOnly(2026, 2, 15), 30), "45-day-old log expired at 30-day retention");
         Check(!LogRetention.IsExpired("sharpsnip-20260201.log", new DateOnly(2026, 2, 15), 30), "14-day-old log kept");
         Check(!LogRetention.IsExpired("sharpsnip-20260215.log", new DateOnly(2026, 2, 15), 30), "today's log kept");
         Check(!LogRetention.IsExpired("notes.txt", new DateOnly(2026, 2, 15), 30) && !LogRetention.IsExpired("sharpsnip-junk.log", new DateOnly(2026, 2, 15), 30), "foreign/unparseable files never expire");
 
-        Console.WriteLine("PdfWriter");
+        Tests.Area("PdfWriter");
         {
             var rgb = new byte[] { 255, 0, 0, 0, 255, 0, 0, 0, 255, 255, 255, 0, 0, 0, 0, 255, 0, 255, 255, 255, 255, 128, 128, 128 }; // 4x2
             byte[] pdf = PdfWriter.Build(rgb, 4, 2, "Test (one) \\ capture");
@@ -226,7 +226,7 @@ static partial class Tests
             Check(new Preferences { ImageFormat = "pdf" }.Sanitize().Extension == "pdf" && ImageFormats.FlattensAlpha("pdf"), "pdf is a save format and flattens alpha");
         }
 
-        Console.WriteLine("ScrollStitch");
+        Tests.Area("ScrollStitch");
         {
             Check(ScrollStitch.Plan(100, 100).SequenceEqual(new[] { 0 }), "plan: content fits viewport -> single strip");
             Check(ScrollStitch.Plan(100, 90).SequenceEqual(new[] { 0 }), "plan: short content -> single strip");
@@ -270,7 +270,7 @@ static partial class Tests
             Check(ScrollStitch.FindOverlap(acc, 6, Slice(full, 3, 0, 6), 6, 3) == 6, "overlap: a repeated strip reports full overlap (zero new rows) — the caller's stop signal");
         }
 
-        Console.WriteLine("OcrText");
+        Tests.Area("OcrText");
         {
             OcrWord W(string t, int x, int y, int w = 30, int h = 10) => new(t, new RectPx(x, y, w, h));
             Check(OcrText.Assemble(Array.Empty<OcrWord>()) == "", "ocr: no words -> empty text");

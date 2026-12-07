@@ -10,7 +10,7 @@ static partial class Tests
 {
     public static void Canvas()
     {
-        Console.WriteLine("ZoomPlan");
+        Tests.Area("ZoomPlan");
         {
             Check(Math.Abs(ZoomPlan.Fit(800, 600, 800, 600) - 1) < 0.0001, "zoom: a capture that fits keeps its real size (never enlarges)");
             Check(Math.Abs(ZoomPlan.Fit(1600, 1200, 800, 600) - 0.5) < 0.0001, "zoom: a larger capture is halved to fit");
@@ -29,7 +29,7 @@ static partial class Tests
             Check(Math.Abs(ZoomPlan.DipPerImage(1, 2) - 0.5) < 0.0001, "zoom: 100% on a 200% display halves each image pixel");
         }
 
-        Console.WriteLine("ShapeTransform hit testing");
+        Tests.Area("ShapeTransform hit testing");
         {
             var rect = new EditShape(EditShapeKind.Rectangle, 100, 100, 200, 160, "#E5484D", 4);
             var line = new EditShape(EditShapeKind.Line, 0, 0, 50, 50, "#E5484D", 2);
@@ -49,7 +49,7 @@ static partial class Tests
             Check(ShapeTransform.HitTest(new[] { pen }, 10, 5, 2) == 0, "hit: a pen stroke is picked along its path");
         }
 
-        Console.WriteLine("ShapeTransform grips and edits");
+        Tests.Area("ShapeTransform grips and edits");
         {
             var box = new EditShape(EditShapeKind.Rectangle, 100, 100, 200, 160, "#E5484D", 4);
             Check(ShapeTransform.GripAt(box, 100, 100, 6) == HandleGrip.TopLeft, "grip: top-left corner");
@@ -86,7 +86,7 @@ static partial class Tests
             Check(pen.Points![0] == 0, "move: the original shape is not mutated");
         }
 
-        Console.WriteLine("UndoBudget");
+        Tests.Area("UndoBudget");
         {
             // Memento semantics: Push is called with the state that existed *before* the edit,
             // so the stack top is always what an undo returns to and `current` (the model's
@@ -142,7 +142,7 @@ static partial class Tests
             Check(weighed.UndoCount == 0 && weighed.TotalBytes == 0 && !weighed.CanUndo, "undo budget: clear releases everything");
         }
 
-        Console.WriteLine("EditShape bounds");
+        Tests.Area("EditShape bounds");
         Check(new EditShape(EditShapeKind.Line, 20, 40, 10, 5, "#FFF", 1).Bounds() == new RectPx(10, 5, 10, 35), "bounds: normalised from either drag direction");
     }
 }

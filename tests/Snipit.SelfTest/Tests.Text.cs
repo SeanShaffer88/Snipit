@@ -8,7 +8,7 @@ static partial class Tests
 {
     internal static void Text()
     {
-        Console.WriteLine("TextSelection");
+        Tests.Area("TextSelection");
         {
             var t = "hello world\nsecond line";
             Check(TextSelection.Clamp(new TextRange(6, 5), t.Length) == new TextRange(6, 5), "range inside the text is unchanged");
@@ -43,7 +43,7 @@ static partial class Tests
             Check(TextSelection.Describe(0, 0) == "No text was recognised.", "describe empty text");
         }
 
-        Console.WriteLine("TextRead");
+        Tests.Area("TextRead");
         {
             OcrWord W(string s, int x, int y, int w = 30, int h = 10) => new(s, new RectPx(x, y, w, h));
             var two = new[] { W("second", 0, 30), W("line", 40, 30), W("first", 0, 0), W("row", 40, 1) };
@@ -68,7 +68,7 @@ static partial class Tests
             Check(TextRead.TooSmall(new RectPx(0, 0, 3, 10)) && !TextRead.TooSmall(new RectPx(0, 0, 40, 10)), "read: tiny boxes are refused up front");
         }
 
-        Console.WriteLine("TextRegion");
+        Tests.Area("TextRegion");
         {
             OcrWord W(string s, int x, int y, int w = 30, int h = 10) => new(s, new RectPx(x, y, w, h));
             var bounds = new RectPx(0, 0, 1920, 1080);
@@ -90,7 +90,7 @@ static partial class Tests
                   !TextRegion.WorthReading(new RectPx(0, 0, 40, 3)), "worth reading: tiny or sliver boxes are not");
         }
 
-        Console.WriteLine("OcrScale");
+        Tests.Area("OcrScale");
         {
             Check(OcrScale.Factor(60, 20) == 4, "scale: tiny text is enlarged 4x");
             Check(OcrScale.Factor(450, 100) == 2, "scale: medium text 2x");
