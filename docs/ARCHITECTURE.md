@@ -83,8 +83,12 @@ between modules, and the trade-offs where a strict reading of the rules was rela
   enabling it fails at publish rather than at runtime. Trimming is likewise left off
   because WPF's XAML/BAML loading is reflection-based and not trim-safe; the supported
   size path is compression plus the single-file bundle. CI has a separate `publish` job
-  that builds the self-contained single file and fails if it grows past 160 MB, so a
-  packaging regression is caught on the PR instead of at release time.
+  that builds the self-contained single file, records its size as a notice on the run and
+  fails past 260 MB, so a packaging regression (a stray dependency, a duplicated runtime)
+  is caught on the PR instead of at release time. Single-file publishes are ~40% larger
+  than the equivalent folder publish, hence the ceiling. Trim analysis
+  (`-p:EnableTrimAnalyzer=true`) is *not* enabled either: without trim it only produces
+  noise about XAML. If trimming is ever attempted, that analyzer is the first step.
 - **JSON is source-generated** (`PrefsJson` in `Preferences.cs`): the settings file, its
   deep copy and the `--list-monitors` document are all mapped by a
   `JsonSerializerContext` instead of reflection. This keeps the written format unchanged
