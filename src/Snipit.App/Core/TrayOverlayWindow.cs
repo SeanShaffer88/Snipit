@@ -86,11 +86,10 @@ internal sealed class TrayOverlayWindow : Window
             cards.Children.Add(frame);
         }
 
-        var quick = HeaderChip("Quick Mode", "Capture the full-screen target straight away: no toolbox, no countdown.");
-        quick.IsCheckable = true;
+        var quick = HeaderChip("Quick Mode", "Capture the full-screen target straight away: no toolbox, no countdown.", checkable: true);
         quick.IsChecked = quickMode();
         quick.Click += (_, _) => { toggleQuickMode(); quick.IsChecked = quickMode(); };
-        var menu = HeaderChip("Tray menu…", "Open the compact tray menu, with Recent captures (right-clicking the tray icon does the same).");
+        var menu = HeaderChip("Tray menu…", "Open the compact tray menu, with Recent captures (right-clicking the tray icon does the same).", checkable: false);
         menu.Click += (_, _) => { TileRan?.Invoke(); openMenu(); };
 
         var header = new DockPanel { Margin = new Thickness(4, 0, 4, 8) };
@@ -173,16 +172,23 @@ internal sealed class TrayOverlayWindow : Window
         return button;
     }
 
-    /// <summary>A short pill for the header row (Quick Mode, the compact menu).</summary>
-    private Button HeaderChip(string label, string tip) => new()
+    /// <summary>
+    /// A short pill for the header row. Quick Mode is a toggle (it has an on/off state) and the
+    /// menu opener is a plain button; both are focusable so Tab reaches them.
+    /// </summary>
+    private Button HeaderChip(string label, string tip, bool checkable)
     {
-        Content = label, Height = 24, Padding = new Thickness(9, 0, 9, 0), Margin = new Thickness(6, 2, 0, 2), FontSize = 11,
-        Tag = EditorChrome.Keep, ToolTip = tip, Focusable = true,
-        Foreground = _highContrast ? SystemColors.WindowTextBrush : TesselTheme.Muted,
-        Background = Brushes.Transparent,
-        BorderBrush = _highContrast ? SystemColors.WindowTextBrush : TesselTheme.Edge,
-        BorderThickness = new Thickness(1),
-    };
+        Button chip = checkable
+            ? new ToggleButton { Content = label, Height = 24, Padding = new Thickness(9, 0, 9, 0), Margin = new Thickness(6, 2, 0, 2), Tag = EditorChrome.Keep, FontSize = 11 }
+            : new Button { Content = label, Height = 24, Padding = new Thickness(9, 0, 9, 0), Margin = new Thickness(6, 2, 0, 2), Tag = EditorChrome.Keep, FontSize = 11 };
+        chip.ToolTip = tip;
+        chip.Focusable = true;
+        chip.Foreground = _highContrast ? SystemColors.WindowTextBrush : TesselTheme.Muted;
+        chip.Background = Brushes.Transparent;
+        chip.BorderBrush = _highContrast ? SystemColors.WindowTextBrush : TesselTheme.Edge;
+        chip.BorderThickness = new Thickness(1);
+        return chip;
+    }
 
     /// <summary>Arrow keys and Tab walk the tiles in reading order; Esc closes.</summary>
     private void OnKey(object sender, KeyEventArgs e)

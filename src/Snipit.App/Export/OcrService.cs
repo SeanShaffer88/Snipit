@@ -2,7 +2,6 @@ using System.IO;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Snipit.Core;
-using Windows.Graphics.Imaging;
 using Windows.Media.Ocr;
 using Windows.Storage.Streams;
 
@@ -30,7 +29,7 @@ internal static class OcrService
 
     private static readonly object Gate = new();
     private static OcrEngine? _engine;
-    private static Timer? _idleTimer;
+    private static System.Threading.Timer? _idleTimer;
 
     /// <summary>Whether an engine is currently alive (for tests and diagnostics).</summary>
     public static bool EngineAlive
@@ -60,7 +59,7 @@ internal static class OcrService
             if (_engine is not null)
             {
                 var timeout = IdleTimeout;
-                _idleTimer = new Timer(_ => ReleaseEngine(), null, timeout, Timeout.InfiniteTimeSpan);
+                _idleTimer = new System.Threading.Timer(_ => ReleaseEngine(), null, timeout, Timeout.InfiniteTimeSpan);
             }
             return _engine;
         }
@@ -95,7 +94,7 @@ internal static class OcrService
         }
         stream.Seek(0);
         var decoder = await Windows.Graphics.Imaging.BitmapDecoder.CreateAsync(stream);
-        using var software = await decoder.GetSoftwareBitmapAsync();
+        using Windows.Graphics.Imaging.SoftwareBitmap software = await decoder.GetSoftwareBitmapAsync();
         var result = await engine.RecognizeAsync(software);
 
         var words = OcrScale.Unscale(result.Lines
@@ -135,7 +134,7 @@ internal static class OcrService
     private static byte[] EncodePng(BitmapSource image)
     {
         var enc = new PngBitmapEncoder();
-        enc.Frames.Add(BitmapFrame.Create(image));
+        enc.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(image));
         using var ms = new MemoryStream();
         enc.Save(ms);
         return ms.ToArray();
