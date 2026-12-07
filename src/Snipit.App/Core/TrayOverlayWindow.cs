@@ -161,13 +161,13 @@ internal sealed class TrayOverlayWindow : Window
             Width = TrayOverlayLayout.TileWidth, Height = TrayOverlayLayout.TileHeight,
             Margin = new Thickness(TrayOverlayLayout.Gap / 2 - 1),
             Padding = new Thickness(4), Tag = EditorChrome.Keep,
-            IsEnabled = enabled, ToolTip = label,
+            IsEnabled = enabled, ToolTip = tile.Description,
             Background = _highContrast ? SystemColors.WindowBrush : TesselTheme.Surface,
             BorderBrush = _highContrast ? SystemColors.WindowTextBrush : (checkedOn ? TesselTheme.Focus : TesselTheme.Edge),
             BorderThickness = new Thickness(checkedOn ? 2 : 1),
         };
         AutomationProperties.SetName(button, label);
-        if (checkedOn) AutomationProperties.SetHelpText(button, "On");
+        AutomationProperties.SetHelpText(button, checkedOn ? tile.Description + " On." : tile.Description);
         button.Click += (_, _) => { TileRan?.Invoke(); Close(); _run(tile.Id); };
         return button;
     }

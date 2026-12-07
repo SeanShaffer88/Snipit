@@ -2,11 +2,16 @@ namespace Snipit.Core;
 
 /// <summary>One tile in the tray overlay: a command id, its label, its icon glyph and how it is placed.</summary>
 /// <param name="Id">The stable command id the tile runs (see <see cref="CommandIds"/>).</param>
-/// <param name="Label">The short label under the icon.</param>
+/// <param name="Label">The short label under the icon (keep to 14 characters so it fits a tile).</param>
+/// <param name="Tooltip">The full description, shown on hover and spoken by Narrator.</param>
 /// <param name="Glyph">A Segoe MDL2 Assets character.</param>
 /// <param name="Section">The card the tile belongs to ("Capture", "Record", …).</param>
 /// <param name="Quick">Also offered in the tray menu (the few most-used actions).</param>
-public sealed record TrayTile(string Id, string Label, string Glyph, string Section, bool Quick = false);
+public sealed record TrayTile(string Id, string Label, string Glyph, string Section, bool Quick = false, string? Tooltip = null)
+{
+    /// <summary>What hover and assistive tech announce: the tooltip, or the label when a tile has none.</summary>
+    public string Description => string.IsNullOrWhiteSpace(Tooltip) ? Label : Tooltip;
+}
 
 /// <summary>
 /// The tray overlay's content and geometry (Core, no Windows): which commands the panel
@@ -26,31 +31,31 @@ public static class TrayOverlayLayout
     public static IReadOnlyList<TrayTile> Tiles { get; } = new TrayTile[]
     {
         // Capture
-        new(CommandIds.CaptureToolbox, "Capture", "\uE722", "Capture", Quick: true),
-        new(CommandIds.CaptureFullScreen, "This screen", "\uE7F4", "Capture"),
-        new(CommandIds.CaptureAllScreens, "All screens", "\uE7F8", "Capture", Quick: true),
-        new(CommandIds.CaptureRepeatLast, "Repeat last", "\uE72C", "Capture"),
-        new(CommandIds.CapturePresetRegion, "Preset area", "\uE7C4", "Capture"),
-        new(CommandIds.CaptureText, "Copy text", "\uE8D2", "Capture"),
-        new(CommandIds.CaptureScrolling, "Scrolling", "\uE74A", "Capture"),
-        new(CommandIds.CaptureColor, "Colour", "\uE790", "Capture"),
+        new(CommandIds.CaptureToolbox, "Capture", "\uE722", "Capture", Quick: true, Tooltip: "Open the capture toolbox on this screen (Print Screen does the same)."),
+        new(CommandIds.CaptureFullScreen, "This screen", "\uE7F4", "Capture", Tooltip: "Capture the monitor the pointer is on, straight away."),
+        new(CommandIds.CaptureAllScreens, "All screens", "\uE7F8", "Capture", Quick: true, Tooltip: "Capture every monitor as one image."),
+        new(CommandIds.CaptureRepeatLast, "Repeat last", "\uE72C", "Capture", Tooltip: "Capture the same rectangle as last time."),
+        new(CommandIds.CapturePresetRegion, "Preset area", "\uE7C4", "Capture", Tooltip: "Capture the saved preset rectangle."),
+        new(CommandIds.CaptureText, "Copy text", "\uE8D2", "Capture", Tooltip: "Pick a region and copy the text recognised in it."),
+        new(CommandIds.CaptureScrolling, "Scrolling", "\uE74A", "Capture", Tooltip: "Capture a scrolling window or page as one tall image."),
+        new(CommandIds.CaptureColor, "Colour", "\uE790", "Capture", Tooltip: "Pick a colour from the screen and copy its code."),
 
         // Record
-        new(CommandIds.RecordScreen, "Record", "\uE7C8", "Record", Quick: true),
-        new(CommandIds.RecordIntervalToggle, "Interval", "\uE916", "Record"),
-        new(CommandIds.RecordExport, "Convert", "\uE8B5", "Record"),
+        new(CommandIds.RecordScreen, "Record", "\uE7C8", "Record", Quick: true, Tooltip: "Record this screen to a video."),
+        new(CommandIds.RecordIntervalToggle, "Interval", "\uE916", "Record", Tooltip: "Start or stop interval capture (a frame every few seconds)."),
+        new(CommandIds.RecordExport, "Convert", "\uE8B5", "Record", Tooltip: "Convert or export a finished recording."),
 
         // Library
-        new(CommandIds.LibraryOpenImage, "Open image", "\uE8B7", "Library"),
-        new(CommandIds.LibraryOpenOutput, "Output folder", "\uE838", "Library"),
-        new(CommandIds.LibraryOpenLog, "Log folder", "\uE9D9", "Library"),
-        new(CommandIds.LibraryImagesPdf, "Make a PDF", "\uE8A5", "Library"),
+        new(CommandIds.LibraryOpenImage, "Open image", "\uE8B7", "Library", Tooltip: "Open an image file from disk in the editor."),
+        new(CommandIds.LibraryOpenOutput, "Output folder", "\uE838", "Library", Tooltip: "Open the folder captures are saved to."),
+        new(CommandIds.LibraryOpenLog, "Log folder", "\uE9D9", "Library", Tooltip: "Open the folder Snipit writes its log to."),
+        new(CommandIds.LibraryImagesPdf, "Make a PDF", "\uE8A5", "Library", Tooltip: "Combine several images into one PDF."),
 
         // App (the menu item that opens this panel is the way back to it, so it is menu-only)
-        new(CommandIds.AppSettings, "Settings", "\uE713", "App", Quick: true),
-        new(CommandIds.AppPrintScreenBack, "Print Screen back", "\uE76D", "App"),
-        new(CommandIds.AppHideTray, "Hide tray icon", "\uE890", "App"),
-        new(CommandIds.AppExit, "Exit", "\uE711", "App"),
+        new(CommandIds.AppSettings, "Settings", "\uE713", "App", Quick: true, Tooltip: "Change output, recording, workflow and privacy settings."),
+        new(CommandIds.AppPrintScreenBack, "Print Screen", "\uE76D", "App", Tooltip: "Hand Print Screen back to Windows (run this before uninstalling)."),
+        new(CommandIds.AppHideTray, "Hide tray icon", "\uE890", "App", Tooltip: "Hide the tray icon; run Snipit again to bring it back."),
+        new(CommandIds.AppExit, "Exit", "\uE711", "App", Tooltip: "Quit Snipit and release Print Screen."),
     };
 
     /// <summary>

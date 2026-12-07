@@ -29,6 +29,7 @@ static partial class Tests
             CommandIds.CaptureRepeatLast, CommandIds.CapturePresetRegion, CommandIds.CapturePrintScreen,
             CommandIds.RecordScreen, CommandIds.RecordIntervalToggle, CommandIds.RecordStop, CommandIds.RecordExport,
             CommandIds.LibraryRecent, CommandIds.LibraryOpenImage, CommandIds.LibraryOpenOutput, CommandIds.LibraryOpenLog,
+            CommandIds.LibraryImagesPdf,
             CommandIds.AppSettings, CommandIds.AppHideTray, CommandIds.AppPrintScreenBack, CommandIds.AppExit,
         };
         Check(ids.Distinct().Count() == ids.Length, $"all {ids.Length} command ids are unique");
@@ -42,7 +43,10 @@ static partial class Tests
             Check(tiles.Select(t => t.Glyph).Distinct().Count() == tiles.Count, "overlay: every tile has its own glyph");
             Check(TrayOverlayLayout.Sections().SequenceEqual(new[] { "Capture", "Record", "Library", "App" }),
                   "overlay: cards are Capture, Record, Library, App");
+            // TileWidth is 96 with 4 px padding; at 11 px the longest label that fits without
+            // trimming is 14 characters ("Output folder" is the longest real one).
             Check(tiles.All(t => t.Label.Length is > 0 and <= 14), "overlay: labels fit a tile");
+            Check(tiles.All(t => t.Description.Length > t.Label.Length), "overlay: every tile explains itself beyond its label");
             Check(TrayOverlayLayout.Section("Capture").Count == 8 && TrayOverlayLayout.Section("App").Count == 4,
                   "overlay: every action is on a card");
 
