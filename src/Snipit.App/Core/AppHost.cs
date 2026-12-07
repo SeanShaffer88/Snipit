@@ -138,7 +138,7 @@ internal sealed class AppHost : IDisposable
             // The tray menu is decoupled from the panel: it keeps only the quick actions (the
             // overlay shows the rest), so the long menu that hid the common ones is gone.
             var rows = _commands.Rows(category)
-                .Where(r => TrayOverlayLayout.StaysInTrayMenu(r.Def.Id))
+                .Where(r => TrayOverlayLayout.StaysInTrayMenu(r.Def.Id) && !TrayOverlayLayout.IsMenuFooter(r.Def.Id))
                 .ToList();
             if (rows.Count == 0) continue;
             if (!first) m.Items.Add(new WinForms.ToolStripSeparator());
@@ -162,6 +162,17 @@ internal sealed class AppHost : IDisposable
                 item.Click += (_, _) => _commands.Run(def.Id);
                 m.Items.Add(item);
             }
+        }
+
+        // The footer: Exit, below a separator, so it is the last row of the menu whatever the
+        // categories hold and is never buried among the settings entries.
+        foreach (string id in TrayOverlayLayout.MenuFooter)
+        {
+            if (_commands.Row(id) is not { } row) continue;
+            m.Items.Add(new WinForms.ToolStripSeparator());
+            var item = new WinForms.ToolStripMenuItem(row.Title) { ToolTipText = row.Def.Description, Enabled = row.Enabled };
+            item.Click += (_, _) => _commands.Run(row.Def.Id);
+            m.Items.Add(item);
         }
     }
 

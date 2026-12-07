@@ -47,7 +47,7 @@ static partial class Tests
             // trimming is 14 characters ("Output folder" is the longest real one).
             Check(tiles.All(t => t.Label.Length is > 0 and <= 14), "overlay: labels fit a tile");
             Check(tiles.All(t => t.Description.Length > t.Label.Length), "overlay: every tile explains itself beyond its label");
-            Check(TrayOverlayLayout.Section("Capture").Count == 8 && TrayOverlayLayout.Section("App").Count == 4,
+            Check(TrayOverlayLayout.Section("Capture").Count == 8 && TrayOverlayLayout.Section("App").Count == 3,
                   "overlay: every action is on a card");
 
             // The two surfaces are decoupled: the overlay carries the long tail, the menu the short one.
@@ -57,10 +57,23 @@ static partial class Tests
                   }), "menu: only the quick actions stay there");
             Check(ids.Where(id => TrayOverlayLayout.StaysInTrayMenu(id)).All(id =>
                       TrayOverlayLayout.HasTile(id) || id is CommandIds.ShowLauncher or CommandIds.CapturePrintScreen
-                         or CommandIds.CaptureQuickModeToggle or CommandIds.LibraryRecent or CommandIds.RecordStop),
-                  "menu: what stays is the quick set plus the five menu-only entries");
-            Check(ids.Where(id => TrayOverlayLayout.StaysInTrayMenu(id)).Count() == 9,
-                  "menu: nine rows left in the menu");
+                         or CommandIds.CaptureQuickModeToggle or CommandIds.LibraryRecent or CommandIds.RecordStop
+                         or CommandIds.AppExit),
+                  "menu: what stays is the quick set plus the six menu-only entries");
+            Check(ids.Where(id => TrayOverlayLayout.StaysInTrayMenu(id)).Count() == 10,
+                  "menu: ten rows left in the menu");
+
+            // Exit is the menu's own last row: reachable with the tray alone, and not a panel tile.
+            Check(!TrayOverlayLayout.HasTile(CommandIds.AppExit), "overlay: Exit is not a tile");
+            Check(TrayOverlayLayout.StaysInTrayMenu(CommandIds.AppExit), "menu: Exit stays in the tray menu");
+            Check(TrayOverlayLayout.MenuFooter.SequenceEqual(new[] { CommandIds.AppExit }),
+                  "menu: Exit is the footer row, drawn last");
+            Check(TrayOverlayLayout.IsMenuFooter(CommandIds.AppExit) && !TrayOverlayLayout.IsMenuFooter(CommandIds.AppSettings),
+                  "menu: only the footer commands are lifted out of their category");
+            Check(TrayOverlayLayout.QuickTiles().All(t => !TrayOverlayLayout.IsMenuFooter(t.Id)),
+                  "menu: the footer is not part of the quick set (no duplicate rows)");
+            Check(TrayOverlayLayout.Tiles.All(t => t.Section != "App" || t.Id != CommandIds.AppExit),
+                  "overlay: the App card has no Exit tile to duplicate");
             Check(!TrayOverlayLayout.HasTile(CommandIds.ShowLauncher) && !TrayOverlayLayout.HasTile(CommandIds.CapturePrintScreen),
                   "overlay: the panel opener and the hotkey are not tiles");
             Check(TrayOverlayLayout.Tiles.Count(t => t.Quick) == 4, "overlay: four tiles are also in the menu");

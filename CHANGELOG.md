@@ -4,6 +4,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [S
 
 ## [Unreleased]
 
+### Added
+
+- **Exit in the tray menu.** The right-click menu now ends with **Exit**, below a separator, so quitting no longer needs the panel: the tray icon alone is enough even when the panel will not open. Exit had existed only as a tile in the panel's App card, which is the wrong place for the one action a user looks for in a tray menu. It is now menu-only, drawn as the menu's footer (`TrayOverlayLayout.MenuFooter`) rather than as one more row under "App", and self-tests assert it stays reachable from the tray and is not duplicated as a tile.
+
 ## [0.33.2] - 2026-12-07
 
 ### Changed

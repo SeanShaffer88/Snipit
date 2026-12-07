@@ -85,18 +85,29 @@ public static class TrayOverlayLayout
         new(CommandIds.AppSettings, "Settings", "\uE713", "App", Quick: true, Tooltip: "Change output, recording, workflow and privacy settings."),
         new(CommandIds.AppPrintScreenBack, "Print Screen", "\uE76D", "App", Tooltip: "Hand Print Screen back to Windows (run this before uninstalling)."),
         new(CommandIds.AppHideTray, "Hide tray icon", "\uE890", "App", Tooltip: "Hide the tray icon; run Snipit again to bring it back."),
-        new(CommandIds.AppExit, "Exit", "\uE711", "App", Tooltip: "Quit Snipit and release Print Screen."),
     };
 
     /// <summary>
     /// Menu-only entries: the panel opener, the Print Screen behaviour, the Quick Mode toggle,
-    /// Recent captures and Stop (a live state). Everything else moved to the panel.
+    /// Recent captures, Stop (a live state) and Exit. Everything else moved to the panel. Exit
+    /// stays here because it is the one action a user looks for in a tray menu even when the
+    /// panel will not open — a hidden or missing tray icon must never be the reason they cannot
+    /// leave the app.
     /// </summary>
     private static readonly string[] NotTiles =
     {
         CommandIds.ShowLauncher, CommandIds.CapturePrintScreen, CommandIds.CaptureQuickModeToggle,
-        CommandIds.LibraryRecent, CommandIds.RecordStop,
+        CommandIds.LibraryRecent, CommandIds.RecordStop, CommandIds.AppExit,
     };
+
+    /// <summary>
+    /// Menu rows that come last, in this order, after the categorized commands: leaving is a
+    /// footer, not one more entry under "App".
+    /// </summary>
+    public static IReadOnlyList<string> MenuFooter { get; } = new[] { CommandIds.AppExit };
+
+    /// <summary>Whether a menu-only command is drawn in the footer rather than in its category.</summary>
+    public static bool IsMenuFooter(string commandId) => MenuFooter.Contains(commandId);
 
     /// <summary>The tiles of one card, in catalog order.</summary>
     public static IReadOnlyList<TrayTile> Section(string section) =>
