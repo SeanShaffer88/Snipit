@@ -31,5 +31,12 @@ default_autostart = true
 # The self-contained .NET payload is large; deflate keeps Setup.exe
 # close to the old Inno/portable download sizes.
 compression = "deflate"
+# Close a running Snipit before installing over it or uninstalling it
+# (CrimsonInstall v0.10.0+, so the v0.13.0 packager pinned in
+# build-setup.ps1). Snipit is a tray app: it has no visible window, so a
+# "still running" refusal would leave the user with nothing to click.
+# Unattended installs (Setup.exe --install --silent) close it without a
+# prompt; the window asks first and then closes it.
+close_running = true
 # No [[file_association]] sections: installer.iss declared none, and
 # Snipit registers no file types or protocol handlers at install time.

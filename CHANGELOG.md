@@ -4,6 +4,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [S
 
 ## [Unreleased]
 
+### Changed
+
+- **The setup is packed with the current CrimsonInstall.** The packager pin in `packaging/build-setup.ps1` had stayed on **v0.7.1** while the installer itself reached **v0.13.0**, so the 0.33.x setups were built by a packager seven releases old and without any of the install-time fixes since: closing a running copy before an upgrade, the one-installer lock, all-or-nothing registry rollback on a failed uninstall, atomic install rollback, `--verify --repair-if-needed`, components, task phases, high contrast and the time-remaining progress line. The pin is now **v0.13.0**, hash-verified as before, and a new CI step (`tests/Test-Packaging.ps1`, in both CI and the release workflow) fails the build if the pin ever falls behind the latest CrimsonInstall release or the manifest drifts from what the shipped installer depends on.
+
+### Fixed
+
+- **An upgrade can close a running Snipit.** `packaging/installer.toml` now sets `close_running = true`, so installing over — or uninstalling — a copy that is already running closes it instead of failing on a locked `Snipit.exe`. Unattended installs (`Setup.exe --install --silent`) close it without a prompt; the installer window asks first. Nothing changes for the running app itself: it is a tray process with no window to close by hand, so this is the only way an upgrade could get past it.
+
 ## [0.33.1] - 2026-12-07
 
 ### Fixed

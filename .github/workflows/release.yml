@@ -45,6 +45,12 @@ jobs:
           Copy-Item ffmpeg-bundle/*/LICENSE.txt dist/files/ffmpeg/
           Copy-Item THIRD-PARTY-NOTICES.md dist/files/
 
+      - name: Packaging check (packager pin + manifest)
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./tests/Test-Packaging.ps1
+
       - name: Build the installer (CrimsonInstall)
         shell: pwsh
         # Downloads the hash-pinned CrimsonInstall packager, packs
