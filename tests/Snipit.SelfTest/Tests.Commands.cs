@@ -64,15 +64,45 @@ static partial class Tests
             Check(!TrayOverlayLayout.HasTile(CommandIds.ShowLauncher) && !TrayOverlayLayout.HasTile(CommandIds.CapturePrintScreen),
                   "overlay: the panel opener and the hotkey are not tiles");
             Check(TrayOverlayLayout.Tiles.Count(t => t.Quick) == 4, "overlay: four tiles are also in the menu");
-            Check(TrayOverlayLayout.Columns(3 * TrayOverlayLayout.TileWidth + 2 * TrayOverlayLayout.Gap + 2 * TrayOverlayLayout.CardPadding + 2) == 3,
-                  "overlay: a card fits three tiles across");
+            // Geometry: a tile's footprint includes its margin, the card includes its padding and
+            // border. Getting any of these wrong is what made the shipped panel report one more
+            // column than it could draw and size the body shorter than the cards.
+            Check(TrayOverlayLayout.Columns(TrayOverlayLayout.CardWidthFor(3)) == 3
+                  && TrayOverlayLayout.Columns(TrayOverlayLayout.CardWidthFor(4)) == 4,
+                  "overlay: a card fits exactly the columns it was built for");
             Check(TrayOverlayLayout.Columns(0) == 1, "overlay: a narrow card still fits one tile");
-            Check(Math.Abs(TrayOverlayLayout.CardSize(8, 320).Height - (TrayOverlayLayout.CardTitle + 4 * TrayOverlayLayout.TileHeight + 3 * TrayOverlayLayout.Gap + 2 * TrayOverlayLayout.CardPadding)) < 0.001,
-                  "overlay: eight tiles at two columns make a four-row card");
-            Check(TrayOverlayLayout.PanelHeight(320, 2) > TrayOverlayLayout.CardSize(8, 320).Height,
-                  "overlay: two card rows make a taller panel");
-            Check(Math.Abs(TrayOverlayLayout.CardSize(8, 330).Height - (TrayOverlayLayout.CardTitle + 3 * TrayOverlayLayout.TileHeight + 2 * TrayOverlayLayout.Gap + 2 * TrayOverlayLayout.CardPadding)) < 0.001,
-                  "overlay: a wide card is three tile rows tall for eight tiles");
+            double tileSlot = TrayOverlayLayout.TileWidth + 2 * TrayOverlayLayout.TileMargin;
+            Check(TrayOverlayLayout.Columns(2 * tileSlot + 2 * TrayOverlayLayout.CardPadding + 2) == 2,
+                  "overlay: the tile margin counts toward the width");
+
+            // A card's height covers its tile rows at the real row step (tile + margins).
+            double cardW = TrayOverlayLayout.CardWidthFor(4);
+            double cardBase = TrayOverlayLayout.CardBorder + TrayOverlayLayout.CardTitle + 2 * TrayOverlayLayout.CardPadding;
+            Check(Math.Abs(TrayOverlayLayout.CardSize(8, cardW).Height - (cardBase + 2 * TrayOverlayLayout.TileStepY)) < 0.001,
+                  "overlay: eight tiles at four columns make a two-row card");
+            Check(Math.Abs(TrayOverlayLayout.CardSize(4, cardW).Height - (cardBase + TrayOverlayLayout.TileStepY)) < 0.001,
+                  "overlay: four tiles at four columns make one row");
+
+            // The panel is one column of cards: its height is the sum of the cards, never a
+            // "row of cards" height that the stack then overflows.
+            double sum = TrayOverlayLayout.Sections().Sum(sec => TrayOverlayLayout.CardSize(TrayOverlayLayout.Section(sec).Count, cardW).Height)
+                         + (TrayOverlayLayout.Sections().Count - 1) * TrayOverlayLayout.CardGap;
+            Check(Math.Abs(TrayOverlayLayout.PanelHeight(cardW) - sum) < 0.001,
+                  "overlay: panel height is every card stacked, plus the gaps");
+            Check(TrayOverlayLayout.PanelHeight(cardW) > 4 * TrayOverlayLayout.TileHeight,
+                  "overlay: the panel is taller than one card (cards stack vertically)");
+            Check(Math.Abs(TrayOverlayLayout.PanelWidth(cardW)
+                           - (cardW + 2 * (TrayOverlayLayout.Gap + 2) + TrayOverlayLayout.CardBorder)) < 0.001,
+                  "overlay: the panel is only slightly wider than its one card column");
+
+            // The whole panel must fit above the taskbar on a 768-px screen (the smallest
+            // common laptop) without a scrollbar: 768 − 40 taskbar − 58 window chrome − 16 margins.
+            Check(TrayOverlayLayout.PanelHeight(cardW) <= 768 - 40 - 58 - 16,
+                  "overlay: every card fits on a 1366x768 screen without scrolling");
+            Check(TrayOverlayLayout.PanelWidth(cardW) <= 480,
+                  "overlay: the panel is a narrow column, not a wide grid");
+            Check(TrayOverlayLayout.CardWidthFor(4) > TrayOverlayLayout.CardWidthFor(3),
+                  "overlay: four tiles across need a wider card than three");
         }
 
         Tests.Area("DiagnosticLog");

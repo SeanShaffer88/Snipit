@@ -26,15 +26,33 @@ namespace Snipit;
 /// </remarks>
 internal sealed class TrayOverlayWindow : Window
 {
-    private const double CardWidth = 3 * TrayOverlayLayout.TileWidth + 2 * TrayOverlayLayout.Gap
-                                   + 2 * TrayOverlayLayout.CardPadding + 2;
+    /// <summary>
+    /// Tiles across each card. Four makes every card one or two rows, which keeps the panel a
+    /// narrow column (~456 DIP) and its whole length in view above the taskbar on a 768-px
+    /// screen. Three was three rows and 946 DIP tall — taller than such a screen, which is why
+    /// the bottom of the panel used to be cut off.
+    /// </summary>
+    private const int Columns = 4;
 
     private readonly bool _highContrast;
     private readonly List<Button> _tiles = new();
+    private readonly ScrollViewer _body;
+    private readonly StackPanel _cards;
     private readonly Action<string> _run;
+    private readonly double _cardWidth;
+    private readonly Func<string, bool> _enabled;
+    private readonly Func<string, bool> _isChecked;
+    private readonly Func<string, string> _title;
+
+    /// <summary>
+    /// Everything above and around the card column, in DIPs: the header row, its margin, the
+    /// panel's padding and its border. One number, so the height cap and the window height
+    /// cannot disagree about how much room the chrome takes.
+    /// </summary>
+    private const double Chrome = 28 + 8 + 2 * (TrayOverlayLayout.Gap + 2) + 2;
 
 
-    public TrayOverlayWindow(IReadOnlyList<TrayTile> tiles, IReadOnlyList<string> sections,
+    public TrayOverlayWindow(
         Func<string, bool> enabled, Func<string, bool> isChecked, Func<string, string> title,
         Action<string> run, Action openMenu, Func<bool> quickMode, Action toggleQuickMode)
     {
@@ -50,41 +68,11 @@ internal sealed class TrayOverlayWindow : Window
         Background = Brushes.Transparent;
         AutomationProperties.SetName(this, "Snipit panel");
 
-        int cardsPerRow = Math.Min(Math.Max(1, sections.Count), 2);
-        double contentWidth = cardsPerRow * (CardWidth + TrayOverlayLayout.CardGap) - TrayOverlayLayout.CardGap;
-        double contentHeight = TrayOverlayLayout.PanelHeight(CardWidth, cardsPerRow);
+        _cardWidth = TrayOverlayLayout.CardWidthFor(Columns);
+        _enabled = enabled; _isChecked = isChecked; _title = title;
 
-        var cards = new WrapPanel { Orientation = Orientation.Horizontal, Width = contentWidth };
-        foreach (string section in sections)
-        {
-            var cardTiles = new WrapPanel();
-            foreach (var tile in tiles.Where(t => t.Section == section))
-            {
-                var button = MakeTile(tile, enabled(tile.Id), isChecked(tile.Id), title(tile.Id));
-                _tiles.Add(button);
-                cardTiles.Children.Add(button);
-            }
-            var card = new StackPanel { Margin = new Thickness(0, 0, TrayOverlayLayout.CardGap, TrayOverlayLayout.CardGap) };
-            card.Children.Add(new TextBlock
-            {
-                Text = section.ToUpperInvariant(), FontSize = 10.5, FontWeight = FontWeights.SemiBold,
-                Foreground = _highContrast ? SystemColors.GrayTextBrush : TesselTheme.Muted,
-                Margin = new Thickness(3, 0, 0, 6),
-            });
-            card.Children.Add(cardTiles);
-            var frame = new Border
-            {
-                Background = _highContrast ? SystemColors.WindowBrush : TesselTheme.Raised,
-                BorderBrush = _highContrast ? SystemColors.WindowTextBrush : TesselTheme.Edge,
-                BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(10),
-                Padding = new Thickness(TrayOverlayLayout.CardPadding, 10, TrayOverlayLayout.CardPadding, 4),
-                Child = card,
-            };
-            if (!_highContrast)
-                frame.Effect = new DropShadowEffect { BlurRadius = 16, ShadowDepth = 2, Opacity = 0.35, Color = Colors.Black };
-            cards.Children.Add(frame);
-        }
+        // Cards stack in one column: the panel opens beside the tray and grows upwards.
+        _cards = new StackPanel { Orientation = Orientation.Vertical, Width = _cardWidth };
 
         var quick = CheckChip("Quick Mode", "Capture the full-screen target straight away: no toolbox, no countdown.");
         quick.IsChecked = quickMode();
@@ -103,8 +91,16 @@ internal sealed class TrayOverlayWindow : Window
             Foreground = _highContrast ? SystemColors.WindowTextBrush : TesselTheme.Foreground, Margin = new Thickness(4, 0, 0, 0),
         });
 
-        var body = new DockPanel { Width = contentWidth, Height = contentHeight };
-        body.Children.Add(cards);
+        // Size to content: a fixed body height is what clipped the last card. The body is a
+        // maximum, not a height, and only scrolls when the work area cannot hold every card.
+        _body = new ScrollViewer
+        {
+            Width = _cardWidth,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            Content = _cards,
+            Focusable = false,
+        };
 
         var root = new Border
         {
@@ -121,12 +117,21 @@ internal sealed class TrayOverlayWindow : Window
         var layout = (DockPanel)root.Child;
         DockPanel.SetDock(header, Dock.Top);
         layout.Children.Add(header);
-        layout.Children.Add(body);
+        layout.Children.Add(_body);
         Content = root;
+
+        // Build and size before the first frame: Show() would otherwise paint the panel at the
+        // default window size for a moment.
+        BuildCards();
+        Place(IntPtr.Zero);
 
         PreviewKeyDown += OnKey;
         Deactivated += (_, _) => Dispatcher.BeginInvoke(() => { if (IsVisible && !IsActive) Close(); });
-        Loaded += (_, _) => { Place(); _tiles.FirstOrDefault(t => t.IsEnabled)?.Focus(); };
+        Loaded += (_, _) =>
+        {
+            Place(new WindowInteropHelper(this).Handle);
+            _tiles.FirstOrDefault(t => t.IsEnabled)?.Focus();
+        };
         SourceInitialized += (_, _) =>
         {
             IntPtr handle = new WindowInteropHelper(this).Handle;
@@ -159,7 +164,7 @@ internal sealed class TrayOverlayWindow : Window
         {
             Content = content,
             Width = TrayOverlayLayout.TileWidth, Height = TrayOverlayLayout.TileHeight,
-            Margin = new Thickness(TrayOverlayLayout.Gap / 2 - 1),
+            Margin = new Thickness(TrayOverlayLayout.TileMargin),
             Padding = new Thickness(4), Tag = EditorChrome.Keep,
             IsEnabled = enabled, ToolTip = tile.Description,
             Background = _highContrast ? SystemColors.WindowBrush : TesselTheme.Surface,
@@ -218,20 +223,104 @@ internal sealed class TrayOverlayWindow : Window
         e.Handled = true;
     }
 
-    /// <summary>Places the panel above the tray, on the monitor the pointer (and tray) is on.</summary>
-    private void Place()
+    /// <summary>
+    /// Builds the card column: each card is its section's tiles in a <see cref="WrapPanel"/>,
+    /// the cards stacked vertically, so the panel is one narrow column that grows upwards beside
+    /// the tray instead of a wide grid of cards.
+    /// </summary>
+    private void BuildCards()
     {
-        IntPtr handle = new WindowInteropHelper(this).Handle;
-        if (handle == IntPtr.Zero) return;
+        var sections = TrayOverlayLayout.Sections();
+        for (int i = 0; i < sections.Count; i++)
+        {
+            string section = sections[i];
+            var cardTiles = new WrapPanel { Width = TrayOverlayLayout.TilesWidth(Columns) };
+            foreach (var tile in TrayOverlayLayout.Section(section))
+            {
+                var button = MakeTile(tile, _enabled(tile.Id), _isChecked(tile.Id), _title(tile.Id));
+                _tiles.Add(button);
+                cardTiles.Children.Add(button);
+            }
+            var card = new StackPanel();
+            card.Children.Add(new TextBlock
+            {
+                Text = section.ToUpperInvariant(), FontSize = 10.5, FontWeight = FontWeights.SemiBold,
+                Foreground = _highContrast ? SystemColors.GrayTextBrush : TesselTheme.Muted,
+                // The title row is CardTitle tall including its 6 px gap to the tiles, so the
+                // card's height is exactly what TrayOverlayLayout.CardSize reports.
+                Height = TrayOverlayLayout.CardTitle - 6,
+                Margin = new Thickness(3, 0, 0, 6),
+                VerticalAlignment = VerticalAlignment.Center,
+            });
+            card.Children.Add(cardTiles);
+            var frame = new Border
+            {
+                Background = _highContrast ? SystemColors.WindowBrush : TesselTheme.Raised,
+                BorderBrush = _highContrast ? SystemColors.WindowTextBrush : TesselTheme.Edge,
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(10),
+                Padding = new Thickness(TrayOverlayLayout.CardPadding),
+                Child = card,
+                // The gap belongs between cards, not under the last one: PanelHeight counts
+                // exactly (cards − 1) gaps, and the window is sized from that number.
+                Margin = new Thickness(0, 0, 0, i == sections.Count - 1 ? 0 : TrayOverlayLayout.CardGap),
+            };
+            if (!_highContrast)
+                // Kept inside the panel's 10 DIP padding, so the shadow is not cut off by the window edge.
+                frame.Effect = new DropShadowEffect { BlurRadius = 8, ShadowDepth = 2, Opacity = 0.3, Color = Colors.Black };
+            _cards.Children.Add(frame);
+        }
+    }
+
+    /// <summary>
+    /// Sizes and places the panel beside the tray, on the monitor the pointer (and tray) is on,
+    /// inside that monitor's work area (the screen minus the taskbar). The panel is one card
+    /// column wide and grows upwards from the tray; on a work area too short to hold every card
+    /// the column scrolls, which is the only case where anything can be off-screen — and then
+    /// its own scrollbar keeps it reachable.
+    /// </summary>
+    /// <param name="handle">The window handle when there is one, so the pixel rectangle can be applied.</param>
+    private void Place(IntPtr handle)
+    {
         var monitors = MonitorEnumerator.Refresh();
-        var (x, y) = MonitorEnumerator.CursorPos();
-        var monitor = VirtualDesktop.MonitorAt(monitors, x, y) ?? monitors.FirstOrDefault();
-        var bounds = monitor?.Bounds ?? new RectPx(0, 0, 1920, 1080);
+        var (cursorX, cursorY) = MonitorEnumerator.CursorPos();
+        var monitor = VirtualDesktop.MonitorAt(monitors, cursorX, cursorY) ?? monitors.FirstOrDefault();
+        var bounds = NativeMethods.WorkArea(monitor?.Bounds ?? new RectPx(0, 0, 1920, 1080));
         double scale = monitor?.Scale is > 0 and var s ? s : 1;
-        int width = (int)Math.Round(ActualWidth * scale), height = (int)Math.Round(ActualHeight * scale);
-        int left = Math.Clamp(x - width / 2, bounds.X + 8, Math.Max(bounds.X + 8, bounds.Right - width - 8));
+
+        // Room for cards: the work area, minus the panel's own chrome and 8 px top and bottom.
+        double availableDip = Math.Max(120, bounds.Height / scale - Chrome - 16);
+        double contentHeight = TrayOverlayLayout.PanelHeight(_cardWidth);
+        bool scroll = contentHeight > availableDip;
+
+        // The column is a fixed width. When it has to scroll, widen the body by the scrollbar
+        // so the scrollbar does not squeeze the tiles underneath it.
+        double bodyWidth = _cardWidth + (scroll ? SystemParameters.VerticalScrollBarWidth : 0);
+        _body.Width = bodyWidth;
+        _body.VerticalScrollBarVisibility = scroll ? ScrollBarVisibility.Auto : ScrollBarVisibility.Disabled;
+        double visibleHeight = Math.Min(contentHeight, availableDip);
+        // A fixed body height would clip the cards (the bug this panel shipped with); a maximum
+        // lets it be exactly as tall as its content when there is room, and scroll when not.
+        _body.MaxHeight = availableDip;
+
+        double widthDip = Math.Ceiling(bodyWidth + 2 * (TrayOverlayLayout.Gap + 2) + TrayOverlayLayout.CardBorder);
+        double heightDip = Math.Ceiling(Chrome + visibleHeight);
+        if (widthDip <= 0 || heightDip <= 0) return;
+
+        // Set the WPF size too, so the panel is right on its first frame (Show() would otherwise
+        // paint at the default size) and stays right if it is shown again.
+        Width = widthDip;
+        Height = heightDip;
+
+        int width = (int)Math.Round(widthDip * scale), height = (int)Math.Round(heightDip * scale);
+        if (width <= 0 || height <= 0) return;
+        int left = Math.Clamp(cursorX - width / 2, bounds.X + 8, Math.Max(bounds.X + 8, bounds.Right - width - 8));
         int top = Math.Max(bounds.Y + 8, bounds.Bottom - height - 8);
-        NativeMethods.SetWindowPos(handle, IntPtr.Zero, left, top, width, height,
-            NativeMethods.SWP_NOZORDER | NativeMethods.SWP_NOACTIVATE);
+        Left = left / scale;
+        Top = top / scale;
+
+        if (handle != IntPtr.Zero)
+            NativeMethods.SetWindowPos(handle, IntPtr.Zero, left, top, width, height,
+                NativeMethods.SWP_NOZORDER | NativeMethods.SWP_NOACTIVATE);
     }
 }

@@ -2,6 +2,12 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [SemVer](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+
+- **The tray panel fits the screen.** It was 330 DIP wide, laid its cards out in rows and gave its body a fixed 550 DIP height, so the last card and a half — 378 DIP of tiles — were cut off at the bottom with no way to reach them. The panel is now one narrow vertical column of cards (456 × 698 DIP with four tiles across), its height is the sum of its cards rather than an assumed number, it is placed inside the monitor's work area so it never runs under the taskbar, and a screen too short for it scrolls instead of clipping. The column arithmetic in `TrayOverlayLayout` now counts each tile's margin and the card's border, so the card really holds the number of tiles it was measured for, and self-tests cover the panel fitting a 1366 × 768 screen.
+
 ## [0.33.0] - 2026-12-07
 
 ### Added

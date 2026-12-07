@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using System.Text;
+using Snipit.Core;
 
 namespace Snipit.Native;
 
@@ -64,6 +65,26 @@ internal static class NativeMethods
     // Monitors / DPI
     [DllImport("user32.dll")] public static extern bool EnumDisplayMonitors(IntPtr hdc, IntPtr clip, MonitorEnumProc proc, IntPtr data);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern bool GetMonitorInfo(IntPtr hMonitor, ref MONITORINFOEX info);
+    [DllImport("user32.dll")] public static extern IntPtr MonitorFromRect(ref RECT rect, uint flags);
+    /// <summary>MONITOR_DEFAULTTONEAREST: the monitor closest to a rect, even one just off-screen.</summary>
+    public const uint MONITOR_DEFAULTTONEAREST = 2;
+
+    /// <summary>
+    /// The work area of the display named by <paramref name="monitor"/>: its screen rectangle
+    /// minus the taskbar and any app bars, in physical pixels. Falls back to the monitor's own
+    /// rectangle when its info cannot be read, which is still better than drawing over the taskbar.
+    /// </summary>
+    public static RectPx WorkArea(RectPx monitor)
+    {
+        var rc = new RECT { Left = monitor.X, Top = monitor.Y, Right = monitor.Right, Bottom = monitor.Bottom };
+        IntPtr hmon = MonitorFromRect(ref rc, MONITOR_DEFAULTTONEAREST);
+        if (hmon == IntPtr.Zero) return monitor;
+        var info = new MONITORINFOEX { cbSize = Marshal.SizeOf<MONITORINFOEX>() };
+        if (!GetMonitorInfo(hmon, ref info)) return monitor;
+        var work = info.rcWork;
+        if (work.Right - work.Left < 1 || work.Bottom - work.Top < 1) return monitor;
+        return RectPx.FromLtrb(work.Left, work.Top, work.Right, work.Bottom);
+    }
     [DllImport("shcore.dll")] public static extern int GetDpiForMonitor(IntPtr hMonitor, int dpiType, out uint dpiX, out uint dpiY);
     [DllImport("user32.dll")] public static extern bool SetProcessDpiAwarenessContext(IntPtr value);
 

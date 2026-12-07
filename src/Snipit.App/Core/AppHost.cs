@@ -281,7 +281,6 @@ internal sealed class AppHost : IDisposable
             return (row.Enabled, row.IsToggle && row.Checked, row.Title);
         }
         var overlay = new TrayOverlayWindow(
-            TrayOverlayLayout.Tiles, TrayOverlayLayout.Sections(),
             id => Row(id).Enabled,
             id => Row(id).Checked,
             id => Row(id).Title,
