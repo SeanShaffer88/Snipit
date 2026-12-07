@@ -4,6 +4,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [S
 
 ## [Unreleased]
 
+### Changed
+
+- **The setup is packed with the current CrimsonInstall.** The packager pin in `packaging/build-setup.ps1` had stayed on **v0.7.1** while the installer itself reached **v0.13.0**, so the 0.33.x setups were built by a packager seven releases old and without any of the install-time fixes since: closing a running copy before an upgrade, the one-installer lock, all-or-nothing registry rollback on a failed uninstall, atomic install rollback, `--verify --repair-if-needed`, components, task phases, high contrast and the time-remaining progress line. The pin is now **v0.13.0**, hash-verified as before, and a new CI step (`tests/Test-Packaging.ps1`, in both CI and the release workflow) fails the build if the pin ever falls behind the latest CrimsonInstall release or the manifest drifts from what the shipped installer depends on.
+
+### Fixed
+
+- **An upgrade closes a running Snipit, and Snipit lets it.** `packaging/installer.toml` now sets `close_running = true`, so installing over — or uninstalling — a copy that is already running closes it instead of failing on a locked `Snipit.exe`. Unattended installs (`Setup.exe --install --silent`) close it without a prompt; the installer window asks first. The app had to meet that halfway: at rest a tray app owns no visible window, and the installer's close request is aimed at top-level windows, so every upgrade would have ended in its five-second forced kill — losing a recording in flight and skipping the Print Screen hand-back. Snipit now keeps one hidden, zero-size top-level window (`ShutdownSignal`) whose only job is to receive that request and shut down through the normal path, so the tray icon goes, the recording is stopped and muxed, and Print Screen is restored before the setup replaces the files.
+
 ## [0.33.1] - 2026-12-07
 
 ### Fixed

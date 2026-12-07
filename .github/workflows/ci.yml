@@ -25,6 +25,14 @@ jobs:
       - name: Command-line smoke checks (no capture)
         run: pwsh -File tests/Test-Cli.ps1
 
+      # Fails if the CrimsonInstall pin falls behind the latest release, or if the
+      # manifest drifts from what the shipped installer depends on (close_running,
+      # program/exe names, compression, license).
+      - name: Packaging check (packager pin + manifest)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: pwsh -File tests/Test-Packaging.ps1
+
   # Trimming and single-file publishing are supported on WPF; native AOT is not, so the
   # publish check proves the supported modes still work and records the output size. It is a
   # separate job so a publish regression does not hide the build/self-test result.

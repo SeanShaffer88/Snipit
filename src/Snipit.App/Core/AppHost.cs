@@ -38,6 +38,7 @@ internal sealed class AppHost : IDisposable
     private CancellationTokenSource? _interval;
     private readonly EventWaitHandle _showSignal = new(false, EventResetMode.AutoReset, Program.ShowEventName);
     private readonly RegisteredWaitHandle _showWait;
+    private readonly ShutdownSignal? _closeSignal;
 
     public AppHost()
     {
@@ -96,6 +97,13 @@ internal sealed class AppHost : IDisposable
             _commands.Run(CommandIds.CapturePrintScreen);
         };
         _hotkeys.RegisterPrintScreen();
+        // Let an installer upgrade over us: it closes a running copy with WM_CLOSE and then waits
+        // five seconds, and a tray app with no window would hear nothing and be killed.
+        _closeSignal = ShutdownSignal.TryCreate(() => Application.Current?.Dispatcher.BeginInvoke(() =>
+        {
+            if (_disposed) return;
+            Application.Current?.Shutdown();
+        }));
         if (warn is not null) Notify("Snipit", warn, null);
         MonitorEnumerator.Refresh();
         Log.Info("Snipit started");
@@ -892,6 +900,7 @@ internal sealed class AppHost : IDisposable
         _tray.Visible = false;
         _tray.Dispose();
         _hotkeys.Dispose();
+        _closeSignal?.Dispose();
         // Give Print Screen back (owner direction, 2026-11-13): restore the Windows
         // switch to the state recorded before the override, and clear the record so
         // the next start records fresh. A crash skips this — the record survives, so

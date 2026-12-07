@@ -1,0 +1,91 @@
+# Packaging guard: the packager pin must be the latest CrimsonInstall release, and the
+# manifest must say the things the shipped installer depends on.
+#
+# Why this exists: the pin sat on CrimsonInstall v0.7.1 through eleven releases (v0.13.0
+# was current), so the 0.33.x setups shipped without close-running, the one-installer
+# lock, atomic uninstall and high contrast. A comment cannot drift-check itself; this can.
+#
+# The manifest checks need no network, so they run on every CI pass. The latest-release
+# check needs the GitHub API and only runs when it can reach it (CI supplies a token);
+# otherwise it reports that it skipped instead of failing.
+param(
+    [string]$Manifest = (Join-Path $PSScriptRoot '..\packaging\installer.toml'),
+    [string]$BuildScript = (Join-Path $PSScriptRoot '..\packaging\build-setup.ps1'),
+    [string]$Repo = 'SeanShaffer88/CrimsonInstall',
+    [switch]$SkipLatest
+)
+
+$ErrorActionPreference = 'Stop'
+$problems = New-Object System.Collections.Generic.List[string]
+$manifestPath = (Resolve-Path -LiteralPath $Manifest).Path
+$scriptPath = (Resolve-Path -LiteralPath $BuildScript).Path
+$manifestText = Get-Content -LiteralPath $manifestPath -Raw
+$scriptText = Get-Content -LiteralPath $scriptPath -Raw
+
+# --- The pin in build-setup.ps1 ---
+$pinVersion = [regex]::Match($scriptText, '\$CrimsonVersion\s*=\s*"([^"]+)"').Groups[1].Value
+$pinSha = [regex]::Match($scriptText, '\$CrimsonSha256\s*=\s*"([^"]+)"').Groups[1].Value
+# The asset name is written with $CrimsonVersion interpolated inside the string, so expand
+# it here before comparing: a regex reads the literal text, not the evaluated value.
+$pinAsset = [regex]::Match($scriptText, '\$CrimsonAsset\s*=\s*"([^"]+)"').Groups[1].Value.Replace('$CrimsonVersion', $pinVersion)
+
+if (-not $pinVersion) { $problems.Add('build-setup.ps1 has no $CrimsonVersion pin') }
+if ($pinSha -notmatch '^[0-9a-f]{64}$') { $problems.Add("build-setup.ps1 `$CrimsonSha256 is not a sha256 hex digest ('$pinSha')") }
+if ($pinAsset -ne "CrimsonInstall-v$pinVersion-x64-Setup.exe") {
+    $problems.Add("packager asset name '$pinAsset' does not match the pinned version $pinVersion")
+}
+
+# --- The manifest fields the shipped installer relies on ---
+if ($manifestText -notmatch '(?m)^\s*program_name\s*=\s*"Snipit"') { $problems.Add('installer.toml: program_name is not "Snipit"') }
+if ($manifestText -notmatch '(?m)^\s*exe_name\s*=\s*"Snipit\.exe"') { $problems.Add('installer.toml: exe_name is not "Snipit.exe"') }
+if ($manifestText -notmatch '(?m)^\s*close_running\s*=\s*true') { $problems.Add('installer.toml: close_running must be true (a tray app cannot be closed by hand mid-upgrade)') }
+if ($manifestText -notmatch '(?m)^\s*compression\s*=\s*"(deflate|store)"') { $problems.Add('installer.toml: compression is missing') }
+if ($manifestText -notmatch '(?m)^\s*license_file\s*=') { $problems.Add('installer.toml: no license_file (the installer would show no license)') }
+if ($manifestText -notmatch '(?m)^\s*default_scope\s*=\s*"user"') { $problems.Add('installer.toml: default_scope should stay "user" (per-user, no UAC)') }
+
+# Numeric dotted-version comparison, no PowerShell 7 requirement.
+function Compare-Version([string]$a, [string]$b) {
+    $pa = $a.Split('.') | ForEach-Object { [int]$_ }
+    $pb = $b.Split('.') | ForEach-Object { [int]$_ }
+    for ($i = 0; $i -lt [Math]::Max($pa.Count, $pb.Count); $i++) {
+        $x = if ($i -lt $pa.Count) { $pa[$i] } else { 0 }
+        $y = if ($i -lt $pb.Count) { $pb[$i] } else { 0 }
+        if ($x -ne $y) { return [Math]::Sign($x - $y) }
+    }
+    return 0
+}
+
+# --- Latest release (network, best effort by design) ---
+if (-not $SkipLatest) {
+    $headers = @{ 'User-Agent' = 'snipit-packaging-check'; 'Accept' = 'application/vnd.github+json' }
+    if ($env:GH_TOKEN) { $headers['Authorization'] = "Bearer $env:GH_TOKEN" }
+    try {
+        $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/$Repo/releases/latest" -Headers $headers -TimeoutSec 30
+        $latest = $rel.tag_name -replace '^v', ''
+        if ($pinVersion -and (Compare-Version $pinVersion $latest) -lt 0) {
+            $problems.Add("packager pin is CrimsonInstall v$pinVersion but v$latest is released; bump `$CrimsonVersion and `$CrimsonSha256 together")
+        }
+        $asset = $rel.assets | Where-Object { $_.name -eq "CrimsonInstall-v$latest-x64-Setup.exe" } | Select-Object -First 1
+        if ($asset -and $asset.digest -and $pinVersion -eq $latest) {
+            $digest = ($asset.digest -replace '^sha256:', '').ToLower()
+            if ($digest -ne $pinSha) { $problems.Add("packager sha256 pin is $pinSha but v$latest's asset digest is $digest") }
+            else {
+                # A notice (not just a console line) so the run page shows the check really
+                # compared against the live release, and which version that was.
+                Write-Host "::notice title=CrimsonInstall pin::pinned v$pinVersion is the latest release; asset sha256 matches the pin."
+                Write-Host "Latest CrimsonInstall release is v$latest and its asset digest matches the pin."
+            }
+        } else {
+            Write-Host "::notice title=CrimsonInstall pin::pinned v$pinVersion (latest release: v$latest)."
+            Write-Host "Pinned CrimsonInstall v$pinVersion (latest release: v$latest)."
+        }
+    } catch {
+        Write-Host "::notice title=CrimsonInstall pin::Latest-release check skipped ($($_.Exception.Message))."
+    }
+}
+
+if ($problems.Count) {
+    $problems | ForEach-Object { Write-Host "::error title=Packaging check::$_" }
+    throw "Packaging check failed: $($problems -join '; ')."
+}
+Write-Host "Packaging check passed: CrimsonInstall v$pinVersion, sha256 $pinSha, close_running on."
