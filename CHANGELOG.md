@@ -2,7 +2,7 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [SemVer](https://semver.org/).
 
-## [Unreleased]
+## [0.33.0] - 2026-12-07
 
 ### Added
 
@@ -19,6 +19,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [S
 
 ### Changed
 
+- **Text mode is a real text surface.** A text capture now opens a selectable box over the recognised text instead of a transcript: drag to select, `Ctrl`+`C` copies the selection, `Ctrl`+`A` takes everything, and the words on screen are used as a starting point so the read does not begin from nothing. Small selections are read at an integer upscale and the boxes mapped back, so a caption or a line of a table can be picked out of a screenshot.
 - **The tray menu and the tray panel are decoupled.** The menu keeps only the most-used actions (Capture, All screens, Record, Settings), the live Stop recording, Quick Mode and Recent captures; everything else moved to the panel. Both are rebuilt from the same command registry at open time, so titles, enablement and check marks cannot disagree, and a command appears in exactly the surface its tests expect.
 - **Freehand pen and highlighter are gone from the editor toolbar.** The six annotation tools named in the product brief — arrow, line, rectangle, ellipse and text, with numbered steps kept alongside — are what the editor now offers as objects; a pen stroke is not resizable, which made the freehand and highlight strokes the one thing on the canvas that could not be edited like the rest. Blur and Mosaic stay as privacy tools and still bake into the pixels.
 - **The editor no longer stretches the capture to fit.** It opened in a `Viewbox`, which scaled every capture up or down to the window and made annotation coordinates depend on the window size; the canvas is now shown at its real size and scaled only by the zoom.
