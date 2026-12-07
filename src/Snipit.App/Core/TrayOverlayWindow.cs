@@ -86,10 +86,10 @@ internal sealed class TrayOverlayWindow : Window
             cards.Children.Add(frame);
         }
 
-        var quick = HeaderChip("Quick Mode", "Capture the full-screen target straight away: no toolbox, no countdown.", checkable: true);
+        var quick = CheckChip("Quick Mode", "Capture the full-screen target straight away: no toolbox, no countdown.");
         quick.IsChecked = quickMode();
         quick.Click += (_, _) => { toggleQuickMode(); quick.IsChecked = quickMode(); };
-        var menu = HeaderChip("Tray menu…", "Open the compact tray menu, with Recent captures (right-clicking the tray icon does the same).", checkable: false);
+        var menu = PlainChip("Tray menu…", "Open the compact tray menu, with Recent captures (right-clicking the tray icon does the same).");
         menu.Click += (_, _) => { TileRan?.Invoke(); openMenu(); };
 
         var header = new DockPanel { Margin = new Thickness(4, 0, 4, 8) };
@@ -172,22 +172,36 @@ internal sealed class TrayOverlayWindow : Window
         return button;
     }
 
-    /// <summary>
-    /// A short pill for the header row. Quick Mode is a toggle (it has an on/off state) and the
-    /// menu opener is a plain button; both are focusable so Tab reaches them.
-    /// </summary>
-    private Button HeaderChip(string label, string tip, bool checkable)
+    /// <summary>A header pill with an on/off state (Quick Mode).</summary>
+    private ToggleButton CheckChip(string label, string tip)
     {
-        Button chip = checkable
-            ? new ToggleButton { Content = label, Height = 24, Padding = new Thickness(9, 0, 9, 0), Margin = new Thickness(6, 2, 0, 2), Tag = EditorChrome.Keep, FontSize = 11 }
-            : new Button { Content = label, Height = 24, Padding = new Thickness(9, 0, 9, 0), Margin = new Thickness(6, 2, 0, 2), Tag = EditorChrome.Keep, FontSize = 11 };
+        var chip = new ToggleButton { Content = label };
+        StyleChip(chip, tip);
+        return chip;
+    }
+
+    /// <summary>A header pill that just runs something (the compact menu opener).</summary>
+    private Button PlainChip(string label, string tip)
+    {
+        var chip = new Button { Content = label };
+        StyleChip(chip, tip);
+        return chip;
+    }
+
+    /// <summary>The shared look of a header pill: small, quiet, bordered, and focusable for Tab.</summary>
+    private void StyleChip(ButtonBase chip, string tip)
+    {
+        chip.Height = 24;
+        chip.Padding = new Thickness(9, 0, 9, 0);
+        chip.Margin = new Thickness(6, 2, 0, 2);
+        chip.FontSize = 11;
+        chip.Tag = EditorChrome.Keep;
         chip.ToolTip = tip;
         chip.Focusable = true;
         chip.Foreground = _highContrast ? SystemColors.WindowTextBrush : TesselTheme.Muted;
         chip.Background = Brushes.Transparent;
         chip.BorderBrush = _highContrast ? SystemColors.WindowTextBrush : TesselTheme.Edge;
         chip.BorderThickness = new Thickness(1);
-        return chip;
     }
 
     /// <summary>Arrow keys and Tab walk the tiles in reading order; Esc closes.</summary>
