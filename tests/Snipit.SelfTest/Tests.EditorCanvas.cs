@@ -88,19 +88,32 @@ static partial class Tests
 
         Console.WriteLine("UndoBudget");
         {
-            // A 1 MB budget makes eviction observable with tiny states.
+            // Memento semantics: Push is called with the state that existed *before* the edit,
+            // so the stack top is always what an undo returns to and `current` (the model's
+            // live state) is what gets handed to the redo stack. A 1 MB budget makes eviction
+            // observable with 300 KB states.
             var history = new UndoBudget<string>(1024 * 1024);
-            history.Push("a", 300_000);
-            history.Push("b", 300_000);
-            history.Push("c", 300_000);
+            string current = "s1";
+            history.Push("s0", 300_000);           // edit 1 applied, model now s1
+            current = "s2"; history.Push("s1", 300_000);
+            current = "s3"; history.Push("s2", 300_000);
             Check(history.UndoCount == 3 && history.UndoBytes == 900_000, "undo budget: states under budget are all kept");
-            history.Push("d", 300_000);
+
+            current = "s4";
+            history.Push("s3", 300_000);           // the 4th state pushes the total over the ceiling
             Check(history.UndoCount == 3 && history.UndoBytes == 900_000, "undo budget: the oldest state is evicted at the ceiling");
-            Check(history.TryUndo(() => "live", out var first, 0) && first == "d", "undo budget: undo returns the newest state first");
-            Check(history.TryUndo(() => "live", out var second, 0) && second == "c", "undo budget: then the one before it");
+
+            Check(history.TryUndo(() => current, out var u1, 0) && u1 == "s3", "undo budget: undo returns the newest state first");
+            current = u1;
+            Check(history.TryUndo(() => current, out var u2, 0) && u2 == "s2", "undo budget: then the one before it");
+            current = u2;
             Check(history.RedoCount == 2 && history.CanRedo, "undo budget: undone states move to redo");
-            Check(history.TryRedo(() => "live", out var again, 0) && again == "c", "undo budget: redo walks back forward");
-            Check(!history.CanRedo && history.UndoCount == 3, "undo budget: redo is consumed");
+
+            Check(history.TryRedo(() => current, out var r1, 0) && r1 == "s3", "undo budget: redo walks back forward");
+            current = r1;
+            Check(history.TryRedo(() => current, out var r2) && r2 == "s4", "undo budget: the state the first undo left behind comes back last");
+            current = r2;
+            Check(!history.CanRedo && history.UndoCount == 3, "undo budget: redo stops at the branch's end");
 
             var fresh = new UndoBudget<string>(100);
             fresh.Push("only", 10_000);
@@ -111,8 +124,9 @@ static partial class Tests
             watched.Push("old", 600);
             watched.Push("new", 600);
             Check(evicted.SequenceEqual(new[] { "old" }), "undo budget: eviction reports the state it dropped");
-            watched.Push("newer", 100);
-            Check(evicted.Contains("new") && evicted.Contains("old"), "undo budget: a new edit drops the redo branch and reports it");
+            Check(watched.TryUndo(() => "live", out var undone) && undone == "new" && watched.RedoCount == 1, "undo budget: undoing moves the live state to redo");
+            watched.Push("newer", 100);   // the only state in redo is the "live" one TryUndo just pushed
+            Check(watched.RedoCount == 0 && evicted.Contains("live"), "undo budget: a new edit drops the redo branch and reports it");
 
             var noop = new UndoBudget<string>(1000);
             noop.Push("gesture", 10);
