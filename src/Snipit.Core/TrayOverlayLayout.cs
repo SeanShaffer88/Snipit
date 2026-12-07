@@ -21,8 +21,38 @@ public sealed record TrayTile(string Id, string Label, string Glyph, string Sect
 /// </summary>
 public static class TrayOverlayLayout
 {
-    /// <summary>Column and gap metrics, in device-independent units, shared with the window's styling.</summary>
-    public const double TileWidth = 96, TileHeight = 84, Gap = 8, CardPadding = 12, CardGap = 14, CardTitle = 22;
+    /// <summary>
+    /// Column and gap metrics, in device-independent units, shared with the window's styling.
+    /// <see cref="CardTitle"/> is the whole title row, including the gap under it; a card's
+    /// height is its border (2) + padding (<see cref="CardPadding"/> a side) + this + its rows.
+    /// The tile is 78 tall rather than 84 so the whole panel — four cards, five tile rows —
+    /// fits above the taskbar on a 768-px screen without scrolling.
+    /// </summary>
+    public const double TileWidth = 96, TileHeight = 78, Gap = 8, CardPadding = 12, CardGap = 12, CardTitle = 20;
+
+    /// <summary>
+    /// The margin the window puts on each side of a tile (<see cref="Gap"/> / 2 − 1). It is part
+    /// of a tile's footprint: measuring tiles at <see cref="TileWidth"/> alone made the column
+    /// count one too high and the cards too short, which is what clipped the bottom row.
+    /// </summary>
+    public const double TileMargin = Gap / 2 - 1;
+
+    /// <summary>Horizontal distance between two tile origins inside a card.</summary>
+    public const double TileStepX = TileWidth + 2 * TileMargin;
+
+    /// <summary>
+    /// The inner width a card needs for its column count: the tiles' full footprints and
+    /// nothing else. The window sizes each card's tile panel to exactly this, so the wrap can
+    /// never put one tile fewer on a row than <see cref="Columns"/> says.
+    /// </summary>
+    public static double TilesWidth(int columns) => Math.Max(1, columns) * TileStepX;
+
+    /// <summary>Vertical distance between two tile rows inside a card.</summary>
+    public const double TileStepY = TileHeight + 2 * TileMargin;
+
+    /// <summary>The width of a card holding <paramref name="columns"/> tiles across (border included).</summary>
+    public static double CardWidthFor(int columns) =>
+        Math.Max(1, columns) * TileStepX + 2 * CardPadding + 2;
 
     /// <summary>
     /// The overlay's catalog. One tile per user-facing action, grouped into cards; the last
@@ -90,35 +120,45 @@ public static class TrayOverlayLayout
     public static bool StaysInTrayMenu(string commandId) =>
         HasTile(commandId) ? Tiles.First(t => t.Id == commandId).Quick : NotTiles.Contains(commandId);
 
-    /// <summary>Columns of tiles that fit a card of the given width (at least one).</summary>
-    public static int Columns(double cardWidth) =>
-        Math.Max(1, (int)Math.Floor((Math.Max(0, cardWidth) - 2 * CardPadding + Gap) / (TileWidth + Gap)));
+    /// <summary>Columns of tiles that fit inside a card of the given width (at least one).</summary>
+    public static int Columns(double cardWidth)
+    {
+        double inner = Math.Max(0, cardWidth) - 2 * CardPadding - 2;   // minus the card's border
+        return Math.Max(1, (int)Math.Floor((inner + 2 * TileMargin) / TileStepX));
+    }
 
-    /// <summary>The size of one card: enough for its tiles at the card's column count.</summary>
+    /// <summary>
+    /// The size of one card: its border, its padding, its title row and the rows of tiles it
+    /// needs at its column count. The window uses the same border, padding and title height, so
+    /// this is the card's real height and the panel is never padded with empty space.
+    /// </summary>
     public static (double Width, double Height) CardSize(int tileCount, double width)
     {
         int columns = Columns(width);
         int rows = Math.Max(1, (int)Math.Ceiling(Math.Max(0, tileCount) / (double)columns));
-        return (width, CardTitle + rows * TileHeight + Math.Max(0, rows - 1) * Gap + 2 * CardPadding);
+        return (width, CardBorder + CardTitle + rows * TileStepY + 2 * CardPadding);
+    }
+
+    /// <summary>A card's 1 px border on both sides.</summary>
+    public const double CardBorder = 2;
+
+    /// <summary>
+    /// The whole panel's height: the cards are one vertical column (the panel opens beside the
+    /// tray and grows upwards), so the height is the sum of every card plus the gaps between
+    /// them. Nothing is ever measured as "one row of cards" and then drawn as four.
+    /// </summary>
+    public static double PanelHeight(double cardWidth)
+    {
+        var sections = Sections();
+        double total = 0;
+        foreach (string section in sections) total += CardSize(Section(section).Count, cardWidth).Height;
+        return total + Math.Max(0, sections.Count - 1) * CardGap;
     }
 
     /// <summary>
-    /// The whole panel's height for a card grid: every section is one horizontal row of cards,
-    /// so the height is the tallest card per row plus the gaps between rows.
+    /// The window width one card column needs. The card already carries its own border and
+    /// padding; the extra is the panel's outer padding (<see cref="Gap"/> + 2 a side) and its
+    /// border, nothing else — the panel is a narrow strip, not a grid.
     /// </summary>
-    public static double PanelHeight(double cardWidth, int maxCardsPerRow = 3)
-    {
-        int columns = Math.Max(1, maxCardsPerRow);
-        double total = 0;
-        var sections = Sections();
-        for (int start = 0; start < sections.Count; start += columns)
-        {
-            double tallest = 0;
-            for (int i = start; i < Math.Min(sections.Count, start + columns); i++)
-                tallest = Math.Max(tallest, CardSize(Section(sections[i]).Count, cardWidth).Height);
-            total += tallest;
-        }
-        int rows = (int)Math.Ceiling(sections.Count / (double)columns);
-        return total + Math.Max(0, rows - 1) * CardGap;
-    }
+    public static double PanelWidth(double cardWidth) => cardWidth + 2 * (Gap + 2) + 2;
 }
