@@ -2,6 +2,21 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [SemVer](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- **The editor's annotations are objects now.** Click one to select it (a dash outline with eight grips, or two ends for a line and arrow), drag it to move, drag a grip to resize, press `Delete` to remove it, double-click a text label to retype it, nudge with the arrow keys (Shift for 10 px) and step through objects with `Tab`. Alt is not needed for anything: a tool draws, the pointer edits. Everything is undoable as one step per gesture; the undo stack is bounded by both a step count and the bytes its pixel snapshots hold.
+- **Zoom, pan and scrolling in the editor.** `Ctrl`+wheel or `Ctrl`+`+`/`-` zooms 10–800% around the pointer (a plain wheel still scrolls, so a capture taller than the window stays browsable), middle-drag pans, `Ctrl+0` fits the capture in the window, `Ctrl+1` shows it at 100%. A capture larger than the window scrolls; the capture's own DPI is kept, so a 200% display shows it at its real size, and moving the window to another display re-fits it. Zoom and the "keep the point under the pointer" arithmetic live in headless Core (`ZoomPlan`) with self-tests.
+- **Flattening happens off the UI thread.** Save, Copy and Pin snapshot the frozen base image plus the shape list and compose on a worker thread, so a large capture no longer freezes the window while it is written. The composition path (`EditSession.Compose`) is one function shared by all three.
+- **A tray panel instead of the long menu.** A single click on the tray icon opens a card grid of every action — Capture (eight tiles), Record, Library and App — each with its icon, label and tooltip, plus Quick Mode and a compact-menu chip on its header row. The panel is excluded from screen captures, closes on focus loss or `Esc`, and walks with the arrow keys and `Tab`. Its catalog and card geometry are headless Core (`TrayOverlayLayout`) with self-tests over the whole command set.
+
+### Changed
+
+- **The tray menu and the tray panel are decoupled.** The menu keeps only the most-used actions (Capture, All screens, Record, Settings), the live Stop recording, Quick Mode and Recent captures; everything else moved to the panel. Both are rebuilt from the same command registry at open time, so titles, enablement and check marks cannot disagree, and a command appears in exactly the surface its tests expect.
+- **Freehand pen and highlighter are gone from the editor toolbar.** The six annotation tools named in the product brief — arrow, line, rectangle, ellipse and text, with numbered steps kept alongside — are what the editor now offers as objects; a pen stroke is not resizable, which made the freehand and highlight strokes the one thing on the canvas that could not be edited like the rest. Blur and Mosaic stay as privacy tools and still bake into the pixels.
+- **The editor no longer stretches the capture to fit.** It opened in a `Viewbox`, which scaled every capture up or down to the window and made annotation coordinates depend on the window size; the canvas is now shown at its real size and scaled only by the zoom.
+
 ## [0.30.1] - 2026-12-05
 
 ### Changed

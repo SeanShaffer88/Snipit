@@ -12,5 +12,7 @@ Tests.Hardening();
 Tests.Effects();
 Tests.Commands();
 Tests.Editor();
+Tests.Text();
+Tests.Canvas();
 Console.WriteLine($"\n{Tests.Passed} passed, {Tests.Failed} failed");
 return Tests.Failed == 0 ? 0 : 1;

@@ -49,6 +49,9 @@ internal sealed class WorkflowWindow : Window
         okBtn.Click += (_, _) => { StoreCurrent(); DialogResult = true; Close(); };
         cancelBtn.Click += (_, _) => { DialogResult = false; Close(); };
         _list.SelectionChanged += (_, _) => { StoreCurrent(); LoadSelected(); };
+        // A name typed but never committed (no other field touched, no OK) must still be kept:
+        // dialog buttons never take keyboard focus, so the text box never loses focus.
+        _name.TextChanged += (_, _) => { if (_selected >= 0 && _selected < _items.Count) _list.Items[_selected] = _name.Text.Trim(); };
 
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 10, 0, 0) };
         buttons.Children.Add(newBtn); buttons.Children.Add(delBtn); buttons.Children.Add(okBtn); buttons.Children.Add(cancelBtn);
@@ -131,7 +134,9 @@ internal sealed class WorkflowWindow : Window
         var raw = _steps.Text.Split('\n').Select(s => s.Trim()).Where(s => s.Length > 0).ToList();
         var kept = WorkflowPlan.SanitizeSteps(raw);
         w.Steps = kept;
-        if (kept.Count != raw.Count) _status.Text = $"{raw.Count - kept.Count} step line(s) didn't parse and were dropped.";
+        _status.Text = kept.Count != raw.Count
+            ? $"{raw.Count - kept.Count} step line(s) didn't parse and were dropped."
+            : $"{kept.Count} step(s) valid.";
         _list.Items[_selected] = w.Name;
     }
 }

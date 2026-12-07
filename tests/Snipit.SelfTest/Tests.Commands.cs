@@ -34,6 +34,43 @@ static partial class Tests
         Check(ids.Distinct().Count() == ids.Length, $"all {ids.Length} command ids are unique");
         Check(ids.All(id => id.Contains('.')), "ids are namespaced");
 
+        Console.WriteLine("TrayOverlayLayout");
+        {
+            var tiles = TrayOverlayLayout.Tiles;
+            Check(tiles.Select(t => t.Id).Distinct().Count() == tiles.Count, "overlay: no command gets two tiles");
+            Check(tiles.All(t => ids.Contains(t.Id)), "overlay: every tile is a registered command");
+            Check(tiles.Select(t => t.Glyph).Distinct().Count() == tiles.Count, "overlay: every tile has its own glyph");
+            Check(TrayOverlayLayout.Sections().SequenceEqual(new[] { "Capture", "Record", "Library", "App" }),
+                  "overlay: cards are Capture, Record, Library, App");
+            Check(tiles.All(t => t.Label.Length is > 0 and <= 14), "overlay: labels fit a tile");
+            Check(TrayOverlayLayout.Section("Capture").Count == 8 && TrayOverlayLayout.Section("App").Count == 4,
+                  "overlay: every action is on a card");
+
+            // The two surfaces are decoupled: the overlay carries the long tail, the menu the short one.
+            Check(TrayOverlayLayout.QuickTiles().Select(t => t.Id).SequenceEqual(new[]
+                  {
+                      CommandIds.CaptureToolbox, CommandIds.CaptureAllScreens, CommandIds.RecordScreen, CommandIds.AppSettings,
+                  }), "menu: only the quick actions stay there");
+            Check(ids.Where(id => TrayOverlayLayout.StaysInTrayMenu(id)).All(id =>
+                      TrayOverlayLayout.HasTile(id) || id is CommandIds.ShowLauncher or CommandIds.CapturePrintScreen
+                         or CommandIds.CaptureQuickModeToggle or CommandIds.LibraryRecent or CommandIds.RecordStop),
+                  "menu: what stays is the quick set plus the five menu-only entries");
+            Check(ids.Where(id => TrayOverlayLayout.StaysInTrayMenu(id)).Count() == 9,
+                  "menu: nine rows left in the menu");
+            Check(!TrayOverlayLayout.HasTile(CommandIds.ShowLauncher) && !TrayOverlayLayout.HasTile(CommandIds.CapturePrintScreen),
+                  "overlay: the panel opener and the hotkey are not tiles");
+            Check(TrayOverlayLayout.Tiles.Count(t => t.Quick) == 4, "overlay: four tiles are also in the menu");
+            Check(TrayOverlayLayout.Columns(3 * TrayOverlayLayout.TileWidth + 2 * TrayOverlayLayout.Gap + 2 * TrayOverlayLayout.CardPadding + 2) == 3,
+                  "overlay: a card fits three tiles across");
+            Check(TrayOverlayLayout.Columns(0) == 1, "overlay: a narrow card still fits one tile");
+            Check(Math.Abs(TrayOverlayLayout.CardSize(8, 320).Height - (TrayOverlayLayout.CardTitle + 4 * TrayOverlayLayout.TileHeight + 3 * TrayOverlayLayout.Gap + 2 * TrayOverlayLayout.CardPadding)) < 0.001,
+                  "overlay: eight tiles at two columns make a four-row card");
+            Check(TrayOverlayLayout.PanelHeight(320, 2) > TrayOverlayLayout.CardSize(8, 320).Height,
+                  "overlay: two card rows make a taller panel");
+            Check(Math.Abs(TrayOverlayLayout.CardSize(8, 330).Height - (TrayOverlayLayout.CardTitle + 3 * TrayOverlayLayout.TileHeight + 2 * TrayOverlayLayout.Gap + 2 * TrayOverlayLayout.CardPadding)) < 0.001,
+                  "overlay: a wide card is three tile rows tall for eight tiles");
+        }
+
         Console.WriteLine("DiagnosticLog");
         var log = new DiagnosticLog();
         var seen = new List<DiagEvent>();

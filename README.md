@@ -36,7 +36,7 @@ The installer enables **Start at login** by default. To turn it off, clear **Sta
 | One-shot full screen | From the command line (`--fullscreen`, also `--all` / `--monitor N`): capture straight to clipboard and file, no UI. |
 | Active window | The foreground window, from the menu's Window mode. |
 | Delay | 0 / 3 / 5 / 10 / 30 s countdown for menus and tooltips. `Esc` cancels. The countdown chip never appears in the image. |
-| Capture editor | Shows a recent capture from the tray menu (or the one just taken), its metadata and capture details, and edits it: annotation tools (pen, arrow, line, rectangle, ellipse, highlighter, text, numbered steps, callouts), privacy tools (blur, mosaic) and bounded undo/redo. Copy and save flatten the annotations in; pin keeps the result on screen; the external editor and Explorer buttons are still there. |
+| Capture editor | Shows a recent capture from the tray menu (or the one just taken), its metadata and capture details, and edits it: arrow, line, rectangle, ellipse, text and numbered steps as separate objects, plus privacy tools (blur, mosaic) that bake in. **Click any annotation to select it, drag to move, drag a handle to resize, Delete to remove, double-click a label to retype it**, nudge with the arrow keys and step through objects with Tab. `Ctrl`+wheel or `Ctrl`+`+`/`-` zooms (10–800%) around the pointer, middle-drag pans, `Ctrl+0` fits and `Ctrl+1` shows 100%; captures larger than the window scroll. Bounded undo/redo (`Ctrl+Z`/`Ctrl+Y`). Copy and Save flatten the objects into pixels off the UI thread; pin keeps the result on screen. |
 | Auto-effect | Optional Border or Grayscale applied to every still capture (baked in, at capture time). |
 | Copy text | Optional: recognise the text in a capture with the built-in Windows OCR and copy it to the clipboard alongside the image. |
 | Redact | Optional: scan the capture's text for emails, cards, IPs, phone numbers and key-shaped tokens, and cover every match with a black box before it is saved. |
@@ -50,15 +50,20 @@ Paste a capture into an image-aware app as PNG or bitmap, or paste into a File E
 
 | Action | Default |
 |---|---|
-| Open capture toolbox | Left-click the tray icon, choose **Capture…**, or press Print Screen with Quick Mode off |
+| Open capture toolbox | **Capture** in the tray panel (left-click the tray icon), or press Print Screen with Quick Mode off |
 | Cancel the toolbox | Press Print Screen again while it is open (it cancels the capture session; Esc backs out one step) |
 | Full screen | `D` for the current monitor, `F` for all monitors, or `1`–`9` for a numbered monitor in the mode bar |
 | Active window | Window mode in the mode bar |
 | Repeat last capture | Tray menu |
 | Fixed-size region | `S` in the menu |
 | Interval capture | tray menu, or `--interval N --count M` (in GIF format the run becomes one looping `animation.gif`) |
+| Tray panel | left-click the tray icon (right-click keeps the short menu) |
+| Select an annotation | click it — a dash outline and grips appear |
+| Move / resize / delete an annotation | drag the object, drag a grip, `Delete` (arrow keys nudge, `Tab` steps through objects) |
+| Zoom / pan the editor canvas | `Ctrl`+wheel or `Ctrl` `+`/`-`, middle-drag; `Ctrl+0` fits, `Ctrl+1` is 100% |
+| Retype a text label | double-click it |
 
-Right-click the tray icon and select **Show capture launcher** to open the half-honeycomb panel at the top of your screen. It gives you shortcuts to the capture toolbox, all-screen capture, recording, on-screen drawing, opening an image in the editor, and Settings.
+**Click the tray icon once** to open the tray panel: a card grid of every action (Capture, Record, Library, App), with Quick Mode and the compact menu on its header row. The tray menu itself is now short — the four most-used actions, Stop recording, Quick Mode and Recent captures — and stays on a right-click. Choose **Show capture launcher** from that menu (or the panel) to open the half-honeycomb panel at the top of your screen. It gives you shortcuts to the capture toolbox, all-screen capture, recording, on-screen drawing, opening an image in the editor, and Settings.
 
 The capture toolbox is a bar that slides down from the top of the screen. Click a mode, or use its key: `E` element, `R` region, `W` window, `S` fixed-size region, `H` freehand, `T` text, `F` all monitors, `D` this monitor, `1`..`9` monitor N, `Space` cycles delay, `Esc` cancels. Right-click acts as `Esc`. A preset region can be captured from the tray menu.
 

@@ -6,9 +6,12 @@ internal sealed record CaptureMeta(string Mode, string? App = null, string? Elem
                                    string? AutomationId = null, string? ClassName = null, string? UiaPath = null);
 
 /// <summary>A confirmed selection. <see cref="Resolve"/> re-computes the rect after a countdown (display may change).</summary>
+/// <param name="Words">For Text mode: the words already recognised on screen over the selection, so the
+/// read does not start from nothing (empty when OCR was unavailable or found nothing).</param>
 internal sealed record PickResult(RectPx Rect, CaptureMeta Meta, Func<IReadOnlyList<MonitorInfo>, RectPx?>? Resolve = null,
                                   IReadOnlyList<(int X, int Y)>? Polygon = null,
-                                  IReadOnlyList<RectPx>? Areas = null);
+                                  IReadOnlyList<RectPx>? Areas = null,
+                                  IReadOnlyList<OcrWord>? Words = null);
 
 internal enum PickKind { Cancel, Switch, Picked }
 
@@ -29,8 +32,6 @@ internal sealed class PickerContext
     public Action? SavePrefs { get; init; }
     public int DelaySeconds { get; set; }
     public FullScreenTarget FullTarget { get; set; } = FullScreenTarget.Current;
-    /// <summary>When true, the picked rectangle feeds the Text mode's OCR step instead of an image capture.</summary>
-    public bool TextCapture { get; set; }
     /// <summary>When true, an element pick means "scrolling capture of this element".</summary>
     public bool ScrollCapture { get; set; }
     /// <summary>The live element chosen for a scrolling capture, set by the element picker on confirm.</summary>

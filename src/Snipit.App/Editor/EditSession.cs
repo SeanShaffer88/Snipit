@@ -16,6 +16,10 @@ internal sealed class EditSession
     private sealed record Memento(byte[] Base, IReadOnlyList<EditShape> Shapes, int NextStep);
 
     private const int MaxUndo = 12;
+    // Count alone is not a bound: each pixel effect keeps a full copy of the base image, so
+    // twelve mementos of a 4K capture would hold ~400 MB. The stack is also capped by bytes
+    // (mementos that share one base array count once).
+    private const long MaxUndoBytes = 192L * 1024 * 1024;
     private byte[] _base;
     private readonly int _w, _h;
     private readonly List<EditShape> _shapes = new();
@@ -39,13 +43,80 @@ internal sealed class EditSession
     public bool CanUndo => _undo.Count > 0;
     public bool CanRedo => _redo.Count > 0;
 
+    /// <summary>Raised when the base pixels or the shape list changed: the view rebuilds from <see cref="Snapshot"/>.</summary>
     public event Action? Changed;
+
+    /// <summary>
+    /// An immutable view for the composition step: the frozen base bitmap and a copy of the
+    /// shape list, safe to hand to a worker thread while the user keeps editing.
+    /// </summary>
+    public (BitmapSource Base, IReadOnlyList<EditShape> Shapes, int Width, int Height) Snapshot() =>
+        (BaseBitmap, _shapes.ToArray(), _w, _h);
+
+    /// <summary>
+    /// Raised when only the shape list changed (a move, a resize, a delete). The window redraws
+    /// the overlay without rebuilding the base bitmap, which is what keeps dragging smooth.
+    /// </summary>
+    public event Action? ShapesChanged;
 
     public void Add(EditShape shape)
     {
         Push();
         _shapes.Add(shape);
         if (shape.Kind == EditShapeKind.Step) _nextStep++;
+        Changed?.Invoke();
+    }
+
+    /// <summary>
+    /// Replaces one shape in place, as one undo step. Moving and resizing call this on every
+    /// pointer step; the caller decides where a drag becomes an undo entry (see
+    /// <see cref="BeginGesture"/> and <see cref="CommitGesture"/>).
+    /// </summary>
+    public void Replace(int index, EditShape shape, bool recordUndo = true)
+    {
+        if (index < 0 || index >= _shapes.Count) return;
+        if (recordUndo) Push();
+        _shapes[index] = shape;
+        if (recordUndo) Changed?.Invoke(); else ShapesChanged?.Invoke();
+    }
+
+    /// <summary>Removes a shape; returns false when the index is not a shape.</summary>
+    public bool Delete(int index)
+    {
+        if (index < 0 || index >= _shapes.Count) return false;
+        Push();
+        _shapes.RemoveAt(index);
+        Changed?.Invoke();
+        return true;
+    }
+
+    /// <summary>
+    /// Opens one undo step for a gesture that follows: the snapshot is taken now, and the
+    /// gesture's live updates are not recorded separately (see <see cref="LiveReplace"/>).
+    /// </summary>
+    public void BeginGesture() => Push();
+
+    /// <summary>Applies a gesture update without adding an undo step of its own.</summary>
+    public void LiveReplace(int index, EditShape shape)
+    {
+        if (index < 0 || index >= _shapes.Count) return;
+        _shapes[index] = shape;
+        ShapesChanged?.Invoke();
+    }
+
+    /// <summary>
+    /// Ends a gesture: keeps the step opened by <see cref="BeginGesture"/> when anything
+    /// changed, and drops it (restoring the redo stack) when the gesture was a no-op click.
+    /// </summary>
+    public void CommitGesture(bool changed)
+    {
+        // Push() cleared the redo stack when the gesture opened, so a committed drag leaves the
+        // redo stack empty and an undone drag cannot be redone into a half-open gesture.
+        if (!changed && _undo.Count > 0)
+        {
+            _undo.RemoveAt(_undo.Count - 1);
+            _redo.Clear();
+        }
         Changed?.Invoke();
     }
 
@@ -59,6 +130,7 @@ internal sealed class EditSession
         var m = _undo[^1];
         _undo.RemoveAt(_undo.Count - 1);
         _redo.Add(new Memento(_base, _shapes.ToList(), _nextStep));
+        Trim(_redo);
         Restore(m);
         Changed?.Invoke();
         return true;
@@ -70,22 +142,31 @@ internal sealed class EditSession
         var m = _redo[^1];
         _redo.RemoveAt(_redo.Count - 1);
         _undo.Add(new Memento(_base, _shapes.ToList(), _nextStep));
+        Trim(_undo);
         Restore(m);
         Changed?.Invoke();
         return true;
     }
 
     /// <summary>The composed image: base pixels with every annotation drawn on top, at native resolution.</summary>
-    public BitmapSource Flatten()
+    public BitmapSource Flatten() => Compose(BaseBitmap, _shapes, _w, _h);
+
+    /// <summary>
+    /// The one flattening path, shared by save, copy, pin and the background export. Pure with
+    /// respect to the session (frozen bitmap in, frozen bitmap out), so a caller can run it on
+    /// a worker thread while the user keeps editing.
+    /// </summary>
+    public static BitmapSource Compose(BitmapSource baseImage, IReadOnlyList<EditShape> shapes, int width, int height)
     {
-        var rtb = new RenderTargetBitmap(_w, _h, 96, 96, PixelFormats.Pbgra32);
+        var rtb = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
         var dv = new DrawingVisual();
         using (var dc = dv.RenderOpen())
         {
-            dc.DrawImage(BaseBitmap, new Rect(0, 0, _w, _h));
-            AnnotationRenderer.Draw(dc, _shapes);
+            dc.DrawImage(baseImage, new Rect(0, 0, width, height));
+            AnnotationRenderer.Draw(dc, shapes);
         }
         rtb.Render(dv);
+        rtb.Freeze();
         return rtb;
     }
 
@@ -102,8 +183,25 @@ internal sealed class EditSession
     private void Push()
     {
         _undo.Add(new Memento(_base, _shapes.ToList(), _nextStep));
-        if (_undo.Count > MaxUndo) _undo.RemoveAt(0);
+        Trim(_undo);
         _redo.Clear();
+    }
+
+    /// <summary>Drops the oldest mementos beyond the count cap, then beyond the byte cap (keeping at least one).</summary>
+    private static void Trim(List<Memento> stack)
+    {
+        while (stack.Count > MaxUndo) stack.RemoveAt(0);
+        while (stack.Count > 1 && HeldBytes(stack) > MaxUndoBytes) stack.RemoveAt(0);
+    }
+
+    /// <summary>Bytes held by the pixel snapshots in a stack; snapshots sharing one array count once.</summary>
+    private static long HeldBytes(List<Memento> stack)
+    {
+        var seen = new HashSet<byte[]>(ReferenceEqualityComparer.Instance);
+        long total = 0;
+        foreach (var m in stack)
+            if (seen.Add(m.Base)) total += m.Base.Length;
+        return total;
     }
 
     private void Restore(Memento m)

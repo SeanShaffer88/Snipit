@@ -281,6 +281,9 @@ static partial class Tests
             Check(OcrText.Assemble(new[] { W("a", 0, 0), W("b", 0, 14, 30, 10) }) == "a\nb", "ocr: a gap beyond half the line height starts a new line");
             Check(OcrText.Assemble(new[] { W("  ", 0, 0), W("kept", 40, 0), W("", 80, 0) }) == "kept", "ocr: blank words dropped");
             Check(OcrText.Assemble(new[] { W("one", 0, 0), W("two", 0, 100), W("three", 0, 200) }) == "one\ntwo\nthree", "ocr: three separated lines");
+            // Two short lines whose boxes touch must stay two lines: a centre-based tolerance
+            // alone merges them when the gap between line boxes is small.
+            Check(OcrText.Assemble(new[] { W("a", 0, 0), W("b", 0, 10) }) == "a\nb", "ocr: touching line boxes are still two lines");
         }
 
     }
