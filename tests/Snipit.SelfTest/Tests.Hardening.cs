@@ -53,8 +53,14 @@ static partial class Tests
         Check(!LogPolicy.ShouldRoll(LogPolicy.MaxFileBytes - 1) && LogPolicy.ShouldRoll(LogPolicy.MaxFileBytes), "log roll threshold");
         Check(LogPolicy.Sanitize("a\r\nb\0c") == "a\\r\\nb c", "log lines: CR/LF escaped, other control chars spaced");
         Check(LogPolicy.Sanitize("") == "" && LogPolicy.Sanitize(null) == "" && LogPolicy.Sanitize("plain") == "plain", "log sanitize: empty/null/plain unchanged");
-        var tj = System.Text.Json.JsonSerializer.Serialize(new Preferences { WorkflowsLocked = true });
-        Check(!tj.Contains("WorkflowsLocked") && tj.Contains("WorkflowTrust"), "lock flag is never written to settings");
+        string lockFile = Path.Combine(Path.GetTempPath(), "snipit-lock-" + Guid.NewGuid().ToString("N") + ".json");
+        try
+        {
+            PrefsStore.Save(lockFile, new Preferences { WorkflowsLocked = true });
+            string tj = File.ReadAllText(lockFile);
+            Check(!tj.Contains("WorkflowsLocked") && tj.Contains("WorkflowTrust"), "lock flag is never written to settings");
+        }
+        finally { try { File.Delete(lockFile); } catch (IOException) { } }
 
         Console.WriteLine("v0.12: colour formats");
         Check(ColorFormat.Format("HEX", 255, 128, 0) == "FF8000" && ColorFormat.Format("RGB", 255, 128, 0) == "rgb(255, 128, 0)" && ColorFormat.Format("HTML", 255, 128, 0) == "#FF8000", "colour hex/rgb/html");

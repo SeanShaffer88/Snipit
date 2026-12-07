@@ -900,6 +900,8 @@ internal sealed class AppHost : IDisposable
         try { if (PrintScreenKey.Restore(_prefs)) SavePrefs(); }
         catch (Exception ex) { Log.Error("Could not restore the Print Screen switch on exit", ex); }
         _uia.Dispose();
+        // Release the WinRT OCR engine: the tray process may outlive its last read by hours.
+        OcrService.ReleaseEngine();
         Log.Info("Snipit stopped");
     }
 }

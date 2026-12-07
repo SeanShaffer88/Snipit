@@ -31,6 +31,36 @@ static partial class Tests
                   && Directory.GetFiles(dir, "prefs.json.bad-*").Length == 1, "corrupt file quarantined, defaults loaded");
             File.WriteAllText(file, "{ \"ImageFormat\": \"jpg\", // comment\n \"Unknown\": 1, }");
             Check(PrefsStore.Load(file, out var w3).ImageFormat == "jpg" && w3 is null, "comments, trailing commas, unknown keys tolerated");
+
+            // The settings file is written by the source-generated serializer, so these
+            // checks cover the generated mapping rather than reflection.
+            var rich = new Preferences
+            {
+                Workflows = new() { new WorkflowDef { Name = "  backup  ", Steps = new() { "copy: D:\\Backup" } } },
+                RecordingFps = 24,
+                EditorBounds = new[] { 10, 20, 800, 600 },
+            }.Sanitize();
+            PrefsStore.Save(file, rich);
+            var richBack = PrefsStore.Load(file, out _);
+            Check(richBack.Workflows.Count == 1 && richBack.Workflows[0].Name == "backup" && richBack.Workflows[0].Steps[0] == "copy: D:\\Backup",
+                "nested workflow list round-trips through the generated serializer");
+            Check(richBack.RecordingFps == 24 && richBack.EditorBounds!.SequenceEqual(new[] { 10, 20, 800, 600 }), "numbers and arrays round-trip");
+            string settingsText = File.ReadAllText(file);
+            Check(settingsText.Contains("\n") && settingsText.Contains("  \"ImageFormat\""), "settings stay indented and human-readable");
+
+            var original = new Preferences { Workflows = new() { new WorkflowDef { Name = "one" } } };
+            var deep = original.Clone();
+            deep.Workflows[0].Name = "two";
+            Check(original.Workflows[0].Name == "one" && deep.Workflows.Count == 1, "Clone is a deep copy");
+
+            string docJson = MonitorListJson.Serialize(new[]
+            {
+                new MonitorInfo(1, new RectPx(0, 0, 1920, 1080), 96, true, "DISPLAY1"),
+                new MonitorInfo(2, new RectPx(1920, 0, 2560, 1440), 144, false, "DISPLAY2"),
+            });
+            Check(docJson == "{\"monitors\":[{\"index\":1,\"x\":0,\"y\":0,\"width\":1920,\"height\":1080,\"dpi\":96,\"primary\":true},"
+                             + "{\"index\":2,\"x\":1920,\"y\":0,\"width\":2560,\"height\":1440,\"dpi\":144,\"primary\":false}]}",
+                "--list-monitors JSON keeps its shape and key order");
         }
         finally { try { Directory.Delete(dir, true); } catch (IOException) { } }
 

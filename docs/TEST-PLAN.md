@@ -4,7 +4,7 @@
 ```
 dotnet run --project tests/Snipit.SelfTest
 ```
-578 checks over geometry, monitor stitching, target resolution, delay cycle, region hit-testing/resize/snap, state machine, settings load/save/quarantine, file naming, image-format selection, GIF encoding, APNG writing, PDF writing, scroll stitching, OCR text assembly, redaction detection, pixel adjustments (incl. borders), the Print Screen override record, mode-bar layout, pixel blitting, recording planning, quality presets, recording output sizes and limits, WAV writing, PCM mixing/resampling, scaled blitting, webcam overlay layout, resize/watermark planning, OCR text-replace matching, polygon masking, the loupe colour readout format, workflow step parsing/expansion, workflow FFmpeg routing, the FFmpeg export plans, the click gate, recording-region resolution, pause timing and WAV segment joining, plus the text-capture pipeline (selection arithmetic, line spans, region fitting, OCR scaling), the editor's object model (zoom/pan arithmetic, hit-testing, grips, move/resize, bounds) and the tray panel's catalog (one tile per command, glyphs, card geometry, which actions stay in the menu). Last result: **578 passed, 0 failed**.
+597 checks over geometry, monitor stitching, target resolution, delay cycle, region hit-testing/resize/snap, state machine, settings load/save/quarantine, file naming, image-format selection, GIF encoding, APNG writing, PDF writing, scroll stitching, OCR text assembly, redaction detection, pixel adjustments (incl. borders), the Print Screen override record, mode-bar layout, pixel blitting, recording planning, quality presets, recording output sizes and limits, WAV writing, PCM mixing/resampling, scaled blitting, webcam overlay layout, resize/watermark planning, OCR text-replace matching, polygon masking, the loupe colour readout format, workflow step parsing/expansion, workflow FFmpeg routing, the FFmpeg export plans, the click gate, recording-region resolution, pause timing and WAV segment joining, plus the text-capture pipeline (selection arithmetic, line spans, region fitting, OCR scaling), the editor's object model (zoom/pan arithmetic, hit-testing, grips, move/resize, bounds) and the tray panel's catalog (one tile per command, glyphs, card geometry, which actions stay in the menu), the undo byte budget (eviction order, shared snapshots charged once, newest kept), source-generated settings JSON and five performance ceilings. Last result: **597 passed, 0 failed**.
 
 ## Manual (needs real Windows hardware)
 **v0.16.0 field pass (2026-11-14).** Sean verified live UI and Print Screen behavior, retained SharpSnip settings, and uninstall cleanup. See the [v0.16.0 field verification record](../CHANGELOG.md#0160---2026-11-13) for the tested builds.
@@ -209,7 +209,7 @@ Real runs on Windows only, saved to `docs/screenshots/`:
 
 ## v0.25.3 manual rows (deferred by owner)
 - [ ] Open a very large capture (e.g. 2 x 4K), apply Sharpen or Torn: the window stays responsive-looking (wait cursor), the edit lands, Undo restores it.
-- [ ] Apply enough large whole-image edits to exceed the 512 MB estimated undo budget. Verify that the oldest whole-image edits stop being undoable and the newest still undo.
+- [ ] Apply enough large whole-image edits to exceed the 512 MB undo budget. Verify that the oldest whole-image edits stop being undoable, the newest still undoes, and the process working set stays flat rather than growing per edit.
 - [ ] Close the editor while an edit runs: no crash.
 
 ## v0.25.4 manual rows (deferred by owner)

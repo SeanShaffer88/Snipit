@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace Snipit.Core;
 
@@ -98,7 +99,9 @@ public sealed class Preferences
     /// <summary>A deep copy (through JSON, so every stored setting is carried). Settings starts from this so a setting the dialog does not edit is never silently reset.</summary>
     public Preferences Clone()
     {
-        var copy = JsonSerializer.Deserialize<Preferences>(JsonSerializer.Serialize(this)) ?? new Preferences();
+        var copy = JsonSerializer.Deserialize(
+            JsonSerializer.Serialize(this, PrefsJson.Default.Preferences),
+            PrefsJson.Default.Preferences) ?? new Preferences();
         copy.WorkflowsLocked = WorkflowsLocked;   // runtime-only flag, never serialised
         return copy;
     }
@@ -147,23 +150,34 @@ public sealed class Preferences
     }
 }
 
+/// <summary>
+/// The source-generated serializer for everything the app writes as JSON: the settings file,
+/// its deep copy, and the <c>--list-monitors</c> document. Reflection-based JSON is avoided
+/// deliberately — it is the first thing to break under trimming, and the generator emits the
+/// mapping at build time instead.
+/// </summary>
+[JsonSourceGenerationOptions(
+    WriteIndented = true,
+    ReadCommentHandling = JsonCommentHandling.Skip,
+    AllowTrailingCommas = true)]
+[JsonSerializable(typeof(Preferences))]
+[JsonSerializable(typeof(WorkflowDef))]
+[JsonSerializable(typeof(MonitorListDocument))]
+[JsonSerializable(typeof(MonitorRow))]
+internal sealed partial class PrefsJson : JsonSerializerContext
+{
+}
+
 /// <summary>Load/save with quarantine of unparseable files and atomic writes.</summary>
 public static class PrefsStore
 {
-    private static readonly JsonSerializerOptions Options = new()
-    {
-        WriteIndented = true,
-        ReadCommentHandling = JsonCommentHandling.Skip,
-        AllowTrailingCommas = true,
-    };
-
     public static Preferences Load(string path, out string? warning)
     {
         warning = null;
         if (!File.Exists(path)) return new Preferences();
         try
         {
-            var prefs = JsonSerializer.Deserialize<Preferences>(File.ReadAllText(path), Options);
+            var prefs = JsonSerializer.Deserialize<Preferences>(File.ReadAllText(path), PrefsJson.Default.Preferences);
             if (prefs is null) throw new JsonException("empty document");
             return prefs.Sanitize();
         }
@@ -183,7 +197,7 @@ public static class PrefsStore
         string tmp = Path.Combine(dir, Path.GetFileName(path) + ".tmp");
         using (var fs = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None))
         {
-            JsonSerializer.Serialize(fs, prefs.Sanitize(), Options);
+            JsonSerializer.Serialize(fs, prefs.Sanitize(), PrefsJson.Default.Preferences);
             fs.Flush(true);
         }
         if (File.Exists(path)) File.Replace(tmp, path, null);

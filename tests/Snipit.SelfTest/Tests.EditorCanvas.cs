@@ -86,6 +86,48 @@ static partial class Tests
             Check(pen.Points![0] == 0, "move: the original shape is not mutated");
         }
 
+        Console.WriteLine("UndoBudget");
+        {
+            // A 1 MB budget makes eviction observable with tiny states.
+            var history = new UndoBudget<string>(1024 * 1024);
+            history.Push("a", 300_000);
+            history.Push("b", 300_000);
+            history.Push("c", 300_000);
+            Check(history.UndoCount == 3 && history.UndoBytes == 900_000, "undo budget: states under budget are all kept");
+            history.Push("d", 300_000);
+            Check(history.UndoCount == 3 && history.UndoBytes == 900_000, "undo budget: the oldest state is evicted at the ceiling");
+            Check(history.TryUndo(() => "live", 0, out var first) && first == "d", "undo budget: undo returns the newest state first");
+            Check(history.TryUndo(() => "live", 0, out var second) && second == "c", "undo budget: then the one before it");
+            Check(history.RedoCount == 2 && history.CanRedo, "undo budget: undone states move to redo");
+            Check(history.TryRedo(() => "live", 0, out var again) && again == "c", "undo budget: redo walks back forward");
+            Check(!history.CanRedo && history.UndoCount == 3, "undo budget: redo is consumed");
+
+            var fresh = new UndoBudget<string>(100);
+            fresh.Push("only", 10_000);
+            Check(fresh.UndoCount == 1, "undo budget: the newest state survives even when it alone exceeds the budget");
+
+            var evicted = new List<string>();
+            var watched = new UndoBudget<string>(1000) { Evicted = evicted.Add };
+            watched.Push("old", 600);
+            watched.Push("new", 600);
+            Check(evicted.SequenceEqual(new[] { "old" }), "undo budget: eviction reports the state it dropped");
+            watched.Push("newer", 100);
+            Check(evicted.Contains("new") && evicted.Contains("old"), "undo budget: a new edit drops the redo branch and reports it");
+
+            var noop = new UndoBudget<string>(1000);
+            noop.Push("gesture", 10);
+            Check(noop.DropNewestUndo() && noop.UndoCount == 0, "undo budget: a gesture that changed nothing is dropped");
+            Check(!noop.DropNewestUndo(), "undo budget: dropping from an empty history is harmless");
+
+            var weighed = new UndoBudget<string>(200) { Weigh = s => s.Length * 100 };
+            weighed.Push("abc");
+            weighed.Push("d");
+            weighed.Push("e");
+            Check(weighed.UndoBytes <= 200 && weighed.UndoCount == 2, "undo budget: an unpriced push is charged by the weigher");
+            weighed.Clear();
+            Check(weighed.UndoCount == 0 && weighed.TotalBytes == 0 && !weighed.CanUndo, "undo budget: clear releases everything");
+        }
+
         Console.WriteLine("EditShape bounds");
         Check(new EditShape(EditShapeKind.Line, 20, 40, 10, 5, "#FFF", 1).Bounds() == new RectPx(10, 5, 10, 35), "bounds: normalised from either drag direction");
     }

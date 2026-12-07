@@ -77,12 +77,29 @@ between modules, and the trade-offs where a strict reading of the rules was rela
 - No telemetry, no HTTP clients, no update pings: a search of the codebase finds no
   network API usage. All data stays in the user-chosen output folder and the local log
   folder.
+- **Publishing: single-file, self-contained, no native AOT.** The app ships as one
+  `Snipit.exe` (`--self-contained -p:PublishSingleFile=true`), which the installer packs
+  as-is. Native AOT (`PublishAot`) is *not* enabled: WPF is not AOT-compatible, and
+  enabling it fails at publish rather than at runtime. Trimming is likewise left off
+  because WPF's XAML/BAML loading is reflection-based and not trim-safe; the supported
+  size path is compression plus the single-file bundle. CI has a separate `publish` job
+  that builds the self-contained single file and fails if it grows past 160 MB, so a
+  packaging regression is caught on the PR instead of at release time.
+- **JSON is source-generated** (`PrefsJson` in `Preferences.cs`): the settings file, its
+  deep copy and the `--list-monitors` document are all mapped by a
+  `JsonSerializerContext` instead of reflection. This keeps the written format unchanged
+  while removing the reflection dependency that AOT/trim would break first; the shapes
+  for the CLI document are typed (`MonitorListDocument`) so nothing serialises an
+  anonymous object.
 
 ## Trade-offs (where strictness would hurt)
 
 - **No DI container.** Composition is manual in `AppHost`'s constructor. With two
   projects and one composition root, a container would add indirection without adding
-  testability \u2014 Core types are already constructed headlessly in the self-tests.
+  testability — Core types are already constructed headlessly in the self-tests. The
+  charter also rules out `Microsoft.Extensions.DependencyInjection`, so "extract an
+  interface" is applied where it earns something (`IRecording`, `IEngineOps`) rather than
+  mechanically for every class.
 - **WinForms tray + WPF windows coexist.** A pure-WPF tray (custom `HwndSource` and
   shell APIs) would replace a small, battle-tested WinForms surface with more FFI. The
   tray is themable (`TrayMenuTheme` renders it with the capture-toolbar palette), so the
@@ -96,6 +113,17 @@ between modules, and the trade-offs where a strict reading of the rules was rela
   without moving state ownership (AppHost still owns prefs; the editor reports back via
   callbacks).
 - **`Log` remains string-based** at the call sites for ergonomics; the typed structure
-  (`DiagEvent`/`Failure`) is applied where failures cross module boundaries \u2014 the
-  command host, engines and the diagnostic channel \u2014 rather than forcing every one-line
+  (`DiagEvent`/`Failure`) is applied where failures cross module boundaries — the
+  command host, engines and the diagnostic channel — rather than forcing every one-line
   debug message through a record constructor.
+- **The annotation layer is drawn, not blitted.** Annotations are objects rendered by WPF
+  into a retained element: a move invalidates that one element, and the capture bitmap
+  underneath is never re-uploaded. Composing into a `WriteableBitmap` on every pointer
+  move would upload megabytes per frame and would force Save/Copy/PDF to flatten from
+  pixels instead of vectors. `EditSession.Compose` stays vector-in, pixels-out, once per
+  save, on a worker thread.
+- **The undo budget is charged in bytes, not steps.** Steps said nothing about memory: a
+  whole-image effect costs a frame, an annotation edit costs a few hundred bytes, so a
+  step cap either kept too much or discarded cheap edits. The history charges what each
+  snapshot really holds, counts a shared base snapshot once, and drops the oldest entries
+  past 512 MB (the newest is always kept).

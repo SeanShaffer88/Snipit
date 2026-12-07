@@ -16,8 +16,56 @@ namespace Snipit;
 /// enlarging a small capture in <see cref="OcrScale"/>.
 /// Returns (null, reason) when no OCR language is installed.
 /// </summary>
+/// <remarks>
+/// The engine is created on the first read, never at startup, and released again after
+/// <see cref="IdleTimeout"/> without work: Snipit lives in the tray for days, and a WinRT OCR
+/// engine holds a language model and worker threads for as long as it exists. A read that
+/// arrives while the idle timer is running keeps the same engine, so the common case (capture,
+/// read, capture again) pays for creation once.
+/// </remarks>
 internal static class OcrService
 {
+    /// <summary>How long the engine is kept after its last read, before it is released.</summary>
+    public static TimeSpan IdleTimeout { get; set; } = TimeSpan.FromSeconds(5);
+
+    private static readonly object Gate = new();
+    private static OcrEngine? _engine;
+    private static Timer? _idleTimer;
+
+    /// <summary>Whether an engine is currently alive (for tests and diagnostics).</summary>
+    public static bool EngineAlive
+    {
+        get { lock (Gate) return _engine is not null; }
+    }
+
+    /// <summary>Releases the engine now (called on exit, and by the idle timer).</summary>
+    public static void ReleaseEngine()
+    {
+        lock (Gate)
+        {
+            _idleTimer?.Dispose();
+            _idleTimer = null;
+            _engine = null;
+        }
+    }
+
+    /// <summary>The lazily created engine, or null when no OCR language is installed.</summary>
+    private static OcrEngine? Engine()
+    {
+        lock (Gate)
+        {
+            _idleTimer?.Dispose();
+            _idleTimer = null;
+            _engine ??= OcrEngine.TryCreateFromUserProfileLanguages();
+            if (_engine is not null)
+            {
+                var timeout = IdleTimeout;
+                _idleTimer = new Timer(_ => ReleaseEngine(), null, timeout, Timeout.InfiniteTimeSpan);
+            }
+            return _engine;
+        }
+    }
+
     public static async Task<(string? Text, string? Error)> RecognizeAsync(BitmapSource image)
     {
         var (words, error) = await RecognizeWordsAsync(image);
@@ -31,7 +79,7 @@ internal static class OcrService
     /// </summary>
     public static async Task<(IReadOnlyList<Core.OcrWord>? Words, string? Error)> RecognizeWordsAsync(BitmapSource image)
     {
-        var engine = OcrEngine.TryCreateFromUserProfileLanguages();
+        var engine = Engine();
         if (engine is null)
             return (null, "No OCR language is installed. Add one under Windows Settings → Language, then try again.");
 

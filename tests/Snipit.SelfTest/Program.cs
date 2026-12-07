@@ -14,5 +14,6 @@ Tests.Commands();
 Tests.Editor();
 Tests.Text();
 Tests.Canvas();
+Tests.Perf();
 Console.WriteLine($"\n{Tests.Passed} passed, {Tests.Failed} failed");
 return Tests.Failed == 0 ? 0 : 1;
