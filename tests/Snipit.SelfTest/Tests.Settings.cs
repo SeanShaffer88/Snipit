@@ -7,7 +7,7 @@ static partial class Tests
 {
     internal static void Settings()
     {
-        Console.WriteLine("Preferences");
+        Tests.Area("Preferences");
         var p = new Preferences { ImageFormat = "webp", DefaultDelaySeconds = 4, DimmerOpacity = 5, MatteColor = "Pink", FullScreenTarget = "Monitor:3", EditorBounds = new[] { 1, 2 } }.Sanitize();
         Check(p.ImageFormat == "png" && p.DefaultDelaySeconds == 0, "sanitize format/delay");
         Check(p.DimmerOpacity == 0.9 && p.MatteColor == "Transparent" && p.EditorBounds is null, "sanitize opacity/matte/bounds");
@@ -31,10 +31,41 @@ static partial class Tests
                   && Directory.GetFiles(dir, "prefs.json.bad-*").Length == 1, "corrupt file quarantined, defaults loaded");
             File.WriteAllText(file, "{ \"ImageFormat\": \"jpg\", // comment\n \"Unknown\": 1, }");
             Check(PrefsStore.Load(file, out var w3).ImageFormat == "jpg" && w3 is null, "comments, trailing commas, unknown keys tolerated");
+
+            // The settings file is written by the source-generated serializer, so these
+            // checks cover the generated mapping rather than reflection.
+            var rich = new Preferences
+            {
+                Workflows = new() { new WorkflowDef { Name = "  backup  ", Steps = new() { "copy: D:\\Backup" } } },
+                RecordingFps = 24,
+                EditorBounds = new[] { 10, 20, 800, 600 },
+            }.Sanitize();
+            PrefsStore.Save(file, rich);
+            var richBack = PrefsStore.Load(file, out _);
+            Check(richBack.Workflows.Count == 1 && richBack.Workflows[0].Name == "backup" && richBack.Workflows[0].Steps[0] == "copy: D:\\Backup",
+                "nested workflow list round-trips through the generated serializer");
+            Check(richBack.RecordingFps == 24 && richBack.EditorBounds!.SequenceEqual(new[] { 10, 20, 800, 600 }), "numbers and arrays round-trip");
+            string settingsText = File.ReadAllText(file);
+            Check(settingsText.Contains("\n") && settingsText.Contains("  \"ImageFormat\""), "settings stay indented and human-readable");
+
+            var original = new Preferences { Workflows = new() { new WorkflowDef { Name = "one" } } };
+            var deep = original.Clone();
+            deep.Workflows[0].Name = "two";
+            Check(original.Workflows[0].Name == "one" && deep.Workflows.Count == 1, "Clone is a deep copy");
+
+            string docJson = MonitorListJson.Serialize(new[]
+            {
+                new MonitorInfo(1, new RectPx(0, 0, 1920, 1080), 96, true, "DISPLAY1"),
+                new MonitorInfo(2, new RectPx(1920, 0, 2560, 1440), 144, false, "DISPLAY2"),
+            });
+            Check(docJson == "{\"monitors\":[{\"index\":1,\"x\":0,\"y\":0,\"width\":1920,\"height\":1080,\"dpi\":96,\"primary\":true},"
+                             + "{\"index\":2,\"x\":1920,\"y\":0,\"width\":2560,\"height\":1440,\"dpi\":144,\"primary\":false}]}",
+                "--list-monitors JSON keeps its compact shape and key order");
+            Check(!docJson.Contains("\n") && !docJson.Contains(": "), "--list-monitors output stays one line (scripts parse it)");
         }
         finally { try { Directory.Delete(dir, true); } catch (IOException) { } }
 
-        Console.WriteLine("Print Screen override record");
+        Tests.Area("Print Screen override record");
         var defs = new Preferences();
         Check(!defs.PrintScreenPriorRecorded && defs.PrintScreenSnippingPrior == -1, "override record starts unrecorded, prior -1");
         string oldFile = Path.Combine(Path.GetTempPath(), "snipit-v01-" + Guid.NewGuid().ToString("N") + ".json");
@@ -52,7 +83,7 @@ static partial class Tests
         Check(recBack.PrintScreenPriorRecorded && recBack.PrintScreenSnippingPrior == 1, "override record round-trips through save/load");
         File.Delete(recFile);
 
-        Console.WriteLine("FixedRegion");
+        Tests.Area("FixedRegion");
         var desk = new RectPx(0, -300, 4480, 1440);
         Check(FixedRegion.Place(1280, 720, 2000, 400, desk) == new RectPx(1360, 40, 1280, 720), "centred on cursor");
         Check(FixedRegion.Place(1280, 720, 0, -300, desk) == new RectPx(0, -300, 1280, 720), "clamped to top-left corner");
@@ -60,7 +91,7 @@ static partial class Tests
         Check(FixedRegion.Place(9000, 9000, 10, 10, desk) == desk, "oversized request shrinks to the desktop");
         Check(FixedRegion.ClampSize(1) == 16 && FixedRegion.ClampSize(99999) == 16384 && FixedRegion.ClampSize(800) == 800, "size clamp");
 
-        Console.WriteLine("IntervalPlan");
+        Tests.Area("IntervalPlan");
         Check(IntervalPlan.SanitizeSeconds(0) == 1 && IntervalPlan.SanitizeSeconds(999999) == 86400 && IntervalPlan.SanitizeSeconds(30) == 30, "seconds clamp");
         Check(IntervalPlan.FolderName(new DateTime(2026, 11, 12, 9, 8, 7)) == "Interval-20261112-090807", "folder name");
         Check(IntervalPlan.FrameName(7, ".png") == "frame-00007.png", "frame name");
@@ -70,7 +101,7 @@ static partial class Tests
         Check(pk.FixedWidth == 16 && pk.FixedHeight == 16384 && pk.IntervalSeconds == 1, "sanitize new fields");
         Check(AppStateMachine.ForMode(PickMode.FixedRegion) == AppState.RegionPicking, "fixed region counts as region picking");
 
-        Console.WriteLine("ImageFormats");
+        Tests.Area("ImageFormats");
         Check(ImageFormats.Normalize("PNG") == "png" && ImageFormats.Normalize(".Jpg") == "jpg", "normalize case and leading dot");
         Check(ImageFormats.Normalize("jpeg") == "jpg" && ImageFormats.Normalize(".JPEG") == "jpg", "jpeg alias canonicalises to jpg");
         Check(ImageFormats.Normalize("TIFF") == "tif" && ImageFormats.Normalize(".tiff") == "tif", "tiff alias canonicalises to tif");
@@ -93,11 +124,11 @@ static partial class Tests
               && OutputNaming.FileName(new DateTime(2026, 11, 12, 9, 8, 7, 6), "bogus") == "20261112-090807-006.png", "file names use canonical extension");
         Check(IntervalPlan.FrameName(3, "tiff") == "frame-00003.tif", "interval frame name canonicalises extension");
 
-        Console.WriteLine("OutputNaming");
+        Tests.Area("OutputNaming");
         Check(OutputNaming.FileName(new DateTime(2026, 11, 12, 9, 8, 7, 6), "png") == "20261112-090807-006.png", "timestamp name");
         Check(OutputNaming.ResolveFolder("", @"C:\Users\x\Pictures") == @"C:\Users\x\Pictures" && OutputNaming.ResolveFolder("  ", @"C:\Users\x\Pictures") == @"C:\Users\x\Pictures" && OutputNaming.ResolveFolder("D:\\shots", "x") == "D:\\shots", "output folder resolution: unset = Pictures, set wins");
 
-        Console.WriteLine("GifPlan");
+        Tests.Area("GifPlan");
         Check(GifPlan.DelayHundredths(5) == 500 && GifPlan.DelayHundredths(1) == 100, "delay seconds -> hundredths");
         Check(GifPlan.DelayHundredths(0) == GifPlan.MinDelayHundredths && GifPlan.DelayHundredths(10_000) == 65_535, "delay clamped to GIF field range");
         Check(GifPlan.FileName == "animation.gif" && GifPlan.IsAnimatedFormat("gif") && !GifPlan.IsAnimatedFormat("png"), "animated run only for gif");

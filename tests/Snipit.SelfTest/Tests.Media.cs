@@ -7,7 +7,7 @@ static partial class Tests
 {
     internal static void Media()
     {
-        Console.WriteLine("Crc32 + ApngWriter");
+        Tests.Area("Crc32 + ApngWriter");
         {
             Check(Crc32.Compute("123456789"u8) == 0xCBF43926u, "crc32: standard check vector");
             byte[] TinyPng(int w, int h, byte fill)
@@ -60,7 +60,7 @@ static partial class Tests
             Check(ImageFormats.Normalize("apng") == "apng" && ImageFormats.Normalize(".APNG") == "apng", "apng: registered as a save format");
         }
 
-        Console.WriteLine("RecordingSize");
+        Tests.Area("RecordingSize");
         {
             Check(RecordingSize.Target(3840, 2160, "1080p") == (1920, 1080), "recsize: 4K caps to 1080p");
             Check(RecordingSize.Target(1920, 1080, "720p") == (1280, 720), "recsize: 1080p caps to 720p");
@@ -71,7 +71,7 @@ static partial class Tests
             Check(RecordingSize.Sanitize("720p") == "720p" && RecordingSize.Sanitize("4K") == "Original" && RecordingSize.Sanitize(null) == "Original", "recsize: sanitize falls back to Original");
         }
 
-        Console.WriteLine("FfmpegPlan");
+        Tests.Area("FfmpegPlan");
         {
             Check(FfmpegPlan.Presets.Select(p => p.Name).Distinct(StringComparer.OrdinalIgnoreCase).Count() == FfmpegPlan.Presets.Count, "ffmpeg: preset names are unique");
             Check(FfmpegPlan.Presets.All(p => p.Args.Contains("{in}") && p.Args.Contains("{out}")), "ffmpeg: every preset takes {in} and {out}");
@@ -92,7 +92,7 @@ static partial class Tests
             Check(WorkflowPlan.IsRecordingFile("a/b.MP4") && WorkflowPlan.IsRecordingFile("x.gif") && !WorkflowPlan.IsRecordingFile("x.png") && !WorkflowPlan.IsRecordingFile(null), "workflow: recording-file detection");
         }
 
-        Console.WriteLine("ClickGate (tool selection never captures)");
+        Tests.Area("ClickGate (tool selection never captures)");
         var gate = new ClickGate();
         gate.Arm(true);
         Check(!gate.Release(), "gate: the release ending the arming click is swallowed");
@@ -106,7 +106,7 @@ static partial class Tests
         gate3.Press();   // the inherited release was consumed by the old handler; a fresh press starts a fresh gesture
         Check(gate3.Release(), "gate: a fresh press before any release clears the wait");
 
-        Console.WriteLine("RegionCrop (recording region resolution)");
+        Tests.Area("RegionCrop (recording region resolution)");
         var rcMons = new[]
         {
             new MonitorInfo(1, new RectPx(0, 0, 1920, 1080), 96, true, "M1"),
@@ -119,7 +119,7 @@ static partial class Tests
         Check(new Preferences { RecordingRegion = new[] { 1, 2 } }.Sanitize().RecordingRegion is null
            && new Preferences { RecordingRegion = new[] { 0, 0, 640, 480 } }.Sanitize().RecordingRegion is { Length: 4 }, "preferences: recording region sanitized like the capture rect");
 
-        Console.WriteLine("Streaming audio (WavReader + PcmResampler)");
+        Tests.Area("Streaming audio (WavReader + PcmResampler)");
         {
             // Deterministic pseudo-random stereo samples.
             var src = new short[5000 * 2];
@@ -154,7 +154,7 @@ static partial class Tests
             }
         }
 
-        Console.WriteLine("Pause clock + WAV concatenation");
+        Tests.Area("Pause clock + WAV concatenation");
         {
             TimeSpan S(double s) => TimeSpan.FromSeconds(s);
             var clock = new PauseClock();

@@ -51,7 +51,7 @@ internal sealed class ModeRouter
         using var overlays = new OverlayHost(monitors, OverlayStyle.From(Prefs));
         using var hook = new InputHook();
         hook.PanicEscape = cts.Cancel;   // Esc three times quickly always ends the session, whatever the picker is doing
-        var ctx = new PickerContext { Overlays = overlays, Hook = hook, Prefs = Prefs, Uia = _uia, SavePrefs = _persistPrefs, DelaySeconds = Prefs.DefaultDelaySeconds, FullTarget = FullScreenTarget.Parse(Prefs.FullScreenTarget), ScrollCapture = scroll, TextCapture = text };
+        var ctx = new PickerContext { Overlays = overlays, Hook = hook, Prefs = Prefs, Uia = _uia, SavePrefs = _persistPrefs, DelaySeconds = Prefs.DefaultDelaySeconds, FullTarget = FullScreenTarget.Parse(Prefs.FullScreenTarget), ScrollCapture = scroll };
         if (text) ctx.DelaySeconds = 0;   // the box is drawn live; a countdown cannot help reading text
 
         // Watchdog (§11): a stuck overlay must never trap the user. 60 s without input ends the session.
@@ -82,7 +82,7 @@ internal sealed class ModeRouter
                     PickMode.Window => new WindowPicker(ctx),
                     PickMode.FullScreen => new FullScreenPicker(ctx),
                     PickMode.Freehand => new FreehandPicker(ctx),
-                    PickMode.Text => new RegionPicker(ctx, captureOnRelease: true),
+                    PickMode.Text => new TextRegionPicker(ctx),
                     _ => new MenuPicker(ctx),
                 };
                 picker.ArmedByMouse = viaMouse;
@@ -97,8 +97,7 @@ internal sealed class ModeRouter
                         break;
                     case PickKind.Switch:
                         if (outcome.Target is { } t) ctx.FullTarget = t;
-                        mode = outcome.Next;
-                        ctx.TextCapture = outcome.Next == PickMode.Text;   // switching away from Text goes back to capturing images
+                        mode = outcome.Next;   // Text is a picker mode: leaving it returns to capturing images
                         viaMouse = outcome.ViaMouse;
                         if (!_sm.TryTransition(AppStateMachine.ForMode(mode))) Log.Warn($"Illegal state transition to {mode}");
                         break;
@@ -109,7 +108,7 @@ internal sealed class ModeRouter
             }
 
             _sm.TryTransition(AppState.Captured);
-            if (ctx.TextCapture) { await FinishTextAsync(result, overlays, hook); return; }
+            if (mode == PickMode.Text) { await FinishTextAsync(result, overlays, hook); return; }
             await FinishCaptureAsync(result, ctx, overlays, hook, cts.Token);
         }
         catch (OperationCanceledException) when (cts.IsCancellationRequested)
@@ -245,7 +244,10 @@ internal sealed class ModeRouter
     /// Text mode: the picked box is read with the built-in OCR instead of being saved as an image.
     /// The interface is torn down first so the screen is back to normal, then the whole recognised
     /// text goes on the clipboard and the selectable panel opens over the box for narrowing it down.
-    /// A failure never produces an image — it is reported and the session just ends.
+    /// The picker has already read the screen while the box was drawn, so the read itself only has
+    /// to recognise the box: a box too small to hold text never gets here (the picker refuses it
+    /// in place), and an empty result is a normal outcome — the panel explains it rather than the
+    /// session failing. Only a missing OCR engine is an error, and it is reported, never silent.
     /// </summary>
     private async Task FinishTextAsync(PickResult result, OverlayHost overlays, InputHook hook)
     {
@@ -258,29 +260,39 @@ internal sealed class ModeRouter
         await overlays.CloseAndAwaitAsync();
         RememberRect(rect);
 
-        string text = "";
-        string? error = null;
+        TextReadResult read;
         try
         {
             var cap = CaptureEngine.Capture(rect, monitors, Prefs.MatteArgb);
             var (words, reason) = await OcrService.RecognizeWordsAsync(cap.Image);
-            if (words is null) error = reason ?? "the OCR engine is unavailable";
-            else text = OcrText.Assemble(words);
+            if (words is null)
+            {
+                // The picker's prescan already read this area of the screen; when only this read
+                // failed, those words are still a usable answer for the box the user drew.
+                var prescan = result.Words?.Where(w => w.Rect.IntersectsWith(rect)).ToList();
+                if (prescan is { Count: > 0 })
+                    read = TextRead.From(prescan.Select(w => w with { Rect = w.Rect.Offset(-rect.X, -rect.Y) }).ToList());
+                else read = TextReadResult.Failed(reason ?? "the OCR engine is unavailable");
+            }
+            else read = TextRead.From(words);   // already in the capture's own pixels
         }
         catch (Exception ex)
         {
             Log.Error("Text capture failed", ex);
-            error = ex.Message;
+            read = TextReadResult.Failed(ex.Message);
         }
-        if (error is not null)
+
+        if (read.Error is not null)
         {
-            _notify("Text capture", "No text could be read: " + error, null);
+            _notify("Text capture", "No text could be read: " + read.Error, null);
             return;
         }
 
-        bool copied = text.Length > 0 && ClipboardWriter.SetText(text);
+        bool copied = read.HasText && ClipboardWriter.SetText(read.Text);
         _sm.TryTransition(AppState.Exporting);
-        var win = new TextSelectWindow(text, rect, monitors, copied);
+        Diagnostics.Channel.Publish(DiagEvent.Now(DiagLevel.Info, "capture", "text.read",
+            $"{read.Text.Length} characters in {read.Lines.Count} line(s) from {rect}"));
+        var win = new TextSelectWindow(read, rect, monitors, copied);
         win.Show();
         win.Activate();
     }

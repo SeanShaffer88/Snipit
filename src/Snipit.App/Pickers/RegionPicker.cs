@@ -59,13 +59,6 @@ internal sealed class RegionPicker : PickerBase
 
     protected override void RefreshHint()
     {
-        if (Ctx.TextCapture)
-        {
-            Ctx.Overlays.HintAt(!_rect.IsEmpty && _drag == Drag.None
-                ? "Text · drag to adjust · click selection or [Enter] to read it · [Esc] back"
-                : "Text · drag a box around the text you want · release to read it · [Esc] back", _x, _y);
-            return;
-        }
         Ctx.Overlays.HintAt(_areas.Count > 0
             ? $"Region · {_areas.Count} saved · drag another or click selection to capture · [A] keep · [Backspace] remove · [Enter] capture"
             : !_rect.IsEmpty && _drag == Drag.None
@@ -193,9 +186,7 @@ internal sealed class RegionPicker : PickerBase
         var areas = new List<RectPx>(_areas);
         if (!_rect.IsEmpty) areas.Add(_rect);
         if (areas.Count == 0) return;
-        string label = Ctx.TextCapture ? "Text" : "Region";
-        if (areas.Count == 1) { Finish(PickOutcome.Picked(new PickResult(areas[0], new CaptureMeta(label)))); return; }
-        if (Ctx.TextCapture) { Finish(PickOutcome.Picked(new PickResult(AreaMask.Bounds(areas), new CaptureMeta(label)))); return; }
+        if (areas.Count == 1) { Finish(PickOutcome.Picked(new PickResult(areas[0], new CaptureMeta("Region")))); return; }
         Finish(PickOutcome.Picked(new PickResult(AreaMask.Bounds(areas), new CaptureMeta("Multi-area"), Areas: areas)));
     }
 }

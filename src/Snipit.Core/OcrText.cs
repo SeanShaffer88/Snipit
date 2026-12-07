@@ -34,8 +34,13 @@ public static class OcrText
         var lines = new List<List<OcrWord>>();
         foreach (var w in clean.OrderBy(w => CenterY(w)).ThenBy(w => w.Rect.X))
         {
-            if (lines.Count > 0 && Math.Abs(CenterY(w) - CenterY(lines[^1][0])) <= tolerance)
-                lines[^1].Add(w);
+            // The open line is the last one (lines are created in vertical order, so it is also
+            // the nearest). A word only joins it when the two overlap vertically: a centre-based
+            // tolerance alone merges neighbouring lines whenever the interline gap is small.
+            var last = lines.Count > 0 ? lines[^1] : null;
+            bool overlaps = last is not null && w.Rect.Y < last.Max(o => o.Rect.Bottom) && w.Rect.Bottom > last.Min(o => o.Rect.Y);
+            if (last is not null && overlaps && Math.Abs(CenterY(w) - CenterY(last[0])) <= tolerance)
+                last.Add(w);
             else
                 lines.Add(new List<OcrWord> { w });
         }

@@ -7,7 +7,7 @@ static partial class Tests
 {
     internal static void Hardening()
     {
-        Console.WriteLine("Theme contrast (TesselGUI r3 palette, copied from TesselTheme.cs)");
+        Tests.Area("Theme contrast (TesselGUI r3 palette, copied from TesselTheme.cs)");
         double Cr(string a, string b) { ContrastRatio.TryParse(a, out var ca); ContrastRatio.TryParse(b, out var cb); return ContrastRatio.Between(ca, cb); }
         Check(Math.Abs(Cr("#000000", "#FFFFFF") - 21.0) < 0.01, "contrast formula: black/white = 21");
         foreach (var surface in new[] { "#17171A", "#232326", "#1F1F22" })
@@ -20,7 +20,7 @@ static partial class Tests
         Check(Cr("#FFFFFF", "#960018") >= 4.5 && Cr("#FFFFFF", "#7E0014") >= 4.5, "white text on action fills >= 4.5");
         Check(Cr("#960018", "#1B1B1D") < 3.0, "old focus colour #960018 stays below 3:1 (why it was replaced)");
 
-        Console.WriteLine("Hardening: CLI args, workflow quoting and trust, log policy");
+        Tests.Area("Hardening: CLI args, workflow quoting and trust, log policy");
         var cargs = new[] { "--out", "--clean", "--fullscreen" };
         Check(!CliArgs.Has(cargs, "--clean") && CliArgs.Has(cargs, "--fullscreen") && CliArgs.Value(cargs, "--out") is null, "flag in a value slot is not a flag");
         Check(CliArgs.Value(new[] { "--out", @"C:\a b\x.png" }, "--out") == @"C:\a b\x.png" && CliArgs.Value(new[] { "--out" }, "--out") is null, "value lookup");
@@ -53,10 +53,16 @@ static partial class Tests
         Check(!LogPolicy.ShouldRoll(LogPolicy.MaxFileBytes - 1) && LogPolicy.ShouldRoll(LogPolicy.MaxFileBytes), "log roll threshold");
         Check(LogPolicy.Sanitize("a\r\nb\0c") == "a\\r\\nb c", "log lines: CR/LF escaped, other control chars spaced");
         Check(LogPolicy.Sanitize("") == "" && LogPolicy.Sanitize(null) == "" && LogPolicy.Sanitize("plain") == "plain", "log sanitize: empty/null/plain unchanged");
-        var tj = System.Text.Json.JsonSerializer.Serialize(new Preferences { WorkflowsLocked = true });
-        Check(!tj.Contains("WorkflowsLocked") && tj.Contains("WorkflowTrust"), "lock flag is never written to settings");
+        string lockFile = Path.Combine(Path.GetTempPath(), "snipit-lock-" + Guid.NewGuid().ToString("N") + ".json");
+        try
+        {
+            PrefsStore.Save(lockFile, new Preferences { WorkflowsLocked = true });
+            string tj = File.ReadAllText(lockFile);
+            Check(!tj.Contains("WorkflowsLocked") && tj.Contains("WorkflowTrust"), "lock flag is never written to settings");
+        }
+        finally { try { File.Delete(lockFile); } catch (IOException) { } }
 
-        Console.WriteLine("v0.12: colour formats");
+        Tests.Area("v0.12: colour formats");
         Check(ColorFormat.Format("HEX", 255, 128, 0) == "FF8000" && ColorFormat.Format("RGB", 255, 128, 0) == "rgb(255, 128, 0)" && ColorFormat.Format("HTML", 255, 128, 0) == "#FF8000", "colour hex/rgb/html");
         Check(ColorFormat.Format("C++", 0x11, 0x22, 0x33) == "0x332211" && ColorFormat.Format("Delphi", 0x11, 0x22, 0x33) == "$00332211", "colour C++/Delphi BGR order");
         Check(ColorFormat.Next("HEX") == "RGB" && ColorFormat.Next("Delphi") == "HEX" && ColorFormat.Next("bogus") == "RGB" && ColorFormat.Sanitize("x") == "HEX", "format cycling and sanitising");

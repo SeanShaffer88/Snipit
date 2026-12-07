@@ -29,15 +29,25 @@ internal static class TesselTheme
     public static readonly Brush Foreground = B("#E6E3E1");
     // Lightened from the standard's #89868A (about 4.3:1 on raised surfaces) to #A3A0A4 (about 5.6:1) so small muted text meets WCAG AA 4.5:1.
     public static readonly Brush Muted = B("#A3A0A4");
+    // Disabled controls: a step darker than Muted, so a disabled label reads as "off" but stays
+    // above 3:1 on the raised surface instead of nearly disappearing.
+    public static readonly Brush Disabled = B("#6E6B70");
     public static readonly Brush Edge = B("#43434A");
     public static readonly Brush Focus = B("#E8939F");
     public static readonly Brush Selection = B("#960018");
+    /// <summary>Text colour inside a selection (#960018 fill). White reaches ~12:1, so selected text stays readable.</summary>
+    public static readonly Brush SelectionText = B("#FFFFFF");
     public static readonly Brush AccentDeep = B("#33333A");
     public static readonly Brush Action = B("#960018");
     public static readonly Brush ActionHover = B("#A81226");
     public static readonly Brush ActionPressed = B("#7E0014");
     public static readonly Brush Danger = B("#E8939F");
 
+    /// <summary>
+    /// Restyles one window with the dark TesselGUI theme. The app uses one theme for every
+    /// surface, so the window styles its own content and sections that need a different
+    /// palette (the editor's chrome, Settings) tag their controls to keep their styling.
+    /// </summary>
     public static void Apply(Window window)
     {
         if (SystemParameters.HighContrast)
@@ -49,6 +59,14 @@ internal static class TesselTheme
             {
                 if (d is Control c) { c.ClearValue(Control.BackgroundProperty); c.ClearValue(Control.ForegroundProperty); c.ClearValue(Control.BorderBrushProperty); }
                 else if (d is TextBlock t) t.ClearValue(TextBlock.ForegroundProperty);
+                // Selections must stay visible with the system colours: a highlight brush and
+                // caret that vanish (dark on dark) make text unreadable and uncopyable.
+                if (d is TextBox box)
+                {
+                    box.SelectionBrush = SystemColors.HighlightBrush;
+                    box.SelectionTextBrush = SystemColors.HighlightTextBrush;
+                    box.CaretBrush = SystemColors.WindowTextBrush;
+                }
             }
             Name(window);
             return;
@@ -88,12 +106,33 @@ internal static class TesselTheme
 
     private static IEnumerable<DependencyObject> Descendants(DependencyObject root)
     {
-        foreach (var child in LogicalTreeHelper.GetChildren(root))
+        // Walk the visual tree as well as the logical one: children added in code through
+        // templates (scroll viewers around a text box, popup content) are not always in the
+        // logical tree, and those are exactly the parts that kept the stock light styling.
+        var seen = new HashSet<DependencyObject>();
+        IEnumerable<DependencyObject> Walk(DependencyObject node)
         {
-            if (child is not DependencyObject d) continue;
-            yield return d;
-            foreach (var sub in Descendants(d)) yield return sub;
+            if (node is null || !seen.Add(node)) yield break;
+            foreach (var child in LogicalTreeHelper.GetChildren(node))
+            {
+                if (child is not DependencyObject logical) continue;
+                yield return logical;
+                foreach (var sub in Walk(logical)) yield return sub;
+            }
+            if (node is Visual or System.Windows.Media.Media3D.Visual3D)
+            {
+                int count;
+                try { count = VisualTreeHelper.GetChildrenCount(node); }
+                catch (InvalidOperationException) { yield break; }
+                for (int i = 0; i < count; i++)
+                {
+                    var child = VisualTreeHelper.GetChild(node, i);
+                    yield return child;
+                    foreach (var sub in Walk(child)) yield return sub;
+                }
+            }
         }
+        return Walk(root);
     }
 
     private static void StyleOne(DependencyObject d)
@@ -110,7 +149,14 @@ internal static class TesselTheme
                 t.GotKeyboardFocus += (_, _) => t.BorderBrush = Focus;     // WPF's stock text box shows no focus ring on this theme
                 t.LostKeyboardFocus += (_, _) => t.BorderBrush = Edge;
                 t.BorderThickness = new Thickness(1); t.CaretBrush = Foreground;
-                t.SelectionBrush = Selection; t.Padding = new Thickness(6, 3, 6, 3);
+                // The Selection brush is the text's own (a deep Carmine); selected text is
+                // drawn in SelectionTextBrush, and without it the selection is a dark-on-dark
+                // smear that cannot be read. Set both, every time: a reused window must not
+                // keep an older brush.
+                t.SelectionBrush = Selection;
+                t.SelectionTextBrush = SelectionText;
+                t.SelectionOpacity = 1.0;
+                t.Padding = new Thickness(6, 3, 6, 3);
                 break;
             case ComboBox c:
                 c.Template = ComboTemplate; c.ItemContainerStyle = ComboItemStyle;
@@ -164,7 +210,7 @@ internal static class TesselTheme
         foc.Setters.Add(new Setter(Control.BorderBrushProperty, Focus));
         s.Triggers.Add(foc);
         var off = new Trigger { Property = UIElement.IsEnabledProperty, Value = false };
-        off.Setters.Add(new Setter(Control.ForegroundProperty, Muted));
+        off.Setters.Add(new Setter(Control.ForegroundProperty, Disabled));
         s.Triggers.Add(off);
         return s;
     }
@@ -208,7 +254,7 @@ internal static class TesselTheme
             </Popup>
           </Grid>
           <ControlTemplate.Triggers>
-            <Trigger Property="IsEnabled" Value="False"><Setter Property="Foreground" Value="#89868A"/></Trigger>
+            <Trigger Property="IsEnabled" Value="False"><Setter Property="Foreground" Value="#6E6B70"/></Trigger>
             <Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter TargetName="ToggleButton" Property="BorderBrush" Value="#E8939F"/></Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>
@@ -263,7 +309,7 @@ internal static class TesselTheme
               <Setter TargetName="Box" Property="BorderBrush" Value="#E8939F"/>
             </Trigger>
             <Trigger Property="IsEnabled" Value="False">
-              <Setter Property="Foreground" Value="#89868A"/>
+              <Setter Property="Foreground" Value="#6E6B70"/>
             </Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>

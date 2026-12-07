@@ -1,4 +1,3 @@
-using System.Text.Json;
 using System.Windows;
 using Snipit.Core;
 using Snipit.Native;
@@ -147,16 +146,7 @@ public static class Program
 
     private static int ListMonitors()
     {
-        var monitors = MonitorEnumerator.Refresh(log: false);
-        return Print(JsonSerializer.Serialize(new
-        {
-            monitors = monitors.Select(m => new
-            {
-                index = m.Index, x = m.Bounds.X, y = m.Bounds.Y,
-                width = m.Bounds.Width, height = m.Bounds.Height,
-                dpi = m.Dpi, primary = m.IsPrimary,
-            })
-        }), 0);
+        return Print(MonitorListJson.Serialize(MonitorEnumerator.Refresh(log: false)), 0);
     }
 
     private static int OneShot(string[] args)

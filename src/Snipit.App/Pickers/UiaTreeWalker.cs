@@ -15,14 +15,32 @@ internal sealed class UiaTreeWalker
     private static readonly HashSet<string> Containers = new() { "ToolBar", "Pane", "Group", "List", "Tree", "Tab", "MenuBar" };
     private readonly TreeWalker _walker = TreeWalker.ControlViewWalker;
     private readonly Stack<AutomationElement> _descent = new();
+    /// <summary>Per-window rectangles from earlier hovers: a hit here skips the UIA walk.</summary>
+    private readonly UiaHoverCache _cache = new();
     private AutomationElement? _cur;
 
     /// <summary>The element the selection state currently points at (scrolling capture needs the live element, not just its rectangle).</summary>
     public AutomationElement? CurrentElement() => _cur;
 
+    /// <summary>How much UIA work the hover cache saved this pick (logged when the picker closes).</summary>
+    public string CacheSummary => _cache.Describe();
+
     public UiaSnapshot? Hover(int x, int y)
     {
         _descent.Clear();
+
+        // Cheap path first: if the pointer is still inside the element the last walk found for
+        // the window under it, and that window has not moved, no cross-process UIA call is needed.
+        var window = WindowEnumerator.At(WindowEnumerator.Snapshot(), x, y);
+        if (window is not null && !window.Hwnd.Equals(IntPtr.Zero)
+            && _cache.TryGetEntry(window.Hwnd, window.Frame, x, y) is { } remembered)
+        {
+            // The cache only answers for a rectangle it has already seen on a window that has
+            // not moved, so the remembered element is still the one under the pointer.
+            if (remembered.Element is not null) _cur = remembered.Element;
+            return remembered.Snapshot;
+        }
+
         AutomationElement? el = null;
         try { el = AutomationElement.FromPoint(new System.Windows.Point(x, y)); }
         catch (Exception ex) when (ex is ElementNotAvailableException or InvalidOperationException or System.Runtime.InteropServices.COMException) { }
@@ -39,7 +57,10 @@ internal sealed class UiaTreeWalker
             el = p;
         }
         _cur = el;
-        return Snap(el, false);
+        var snapshot = Snap(el, false);
+        if (snapshot is not null && window is not null)
+            _cache.Remember(window.Hwnd, window.Frame, snapshot, el);
+        return snapshot;
     }
 
     public UiaSnapshot? Next(bool reverse)

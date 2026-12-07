@@ -101,6 +101,9 @@ internal sealed class InputHook : IDisposable
                     switch (wParam.ToInt32())
                     {
                         case NativeMethods.WM_MOUSEMOVE:
+                            // Moving the mouse is input: without this, the 60 s idle watchdog
+                            // would cancel a session whose user is only moving the pointer.
+                            LastInputTick = Environment.TickCount64;
                             Move?.Invoke(x, y);
                             break;
                         case NativeMethods.WM_LBUTTONDOWN:
@@ -119,6 +122,7 @@ internal sealed class InputHook : IDisposable
                             if (RightDown?.Invoke(x, y) == true) { _rightSwallowed = true; return (IntPtr)1; }
                             break;
                         case NativeMethods.WM_RBUTTONUP:
+                            LastInputTick = Environment.TickCount64;
                             if (_rightSwallowed) { _rightSwallowed = false; return (IntPtr)1; }
                             break;
                         case NativeMethods.WM_MOUSEWHEEL:

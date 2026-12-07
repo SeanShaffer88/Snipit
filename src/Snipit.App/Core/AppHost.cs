@@ -19,10 +19,14 @@ internal sealed class AppHost : IDisposable
     private string? _lastPath;
     private SettingsWindow? _settings;
     private CaptureLauncherWindow? _captureLauncher;
+    private TrayOverlayWindow? _trayOverlay;
     private bool _launcherNeedsFlush;
     private RecorderWindow? _recorderWindow;
+    private ExportWindow? _exportWindow;
+    private Task? _stopping;
     private IRecording? _recorder;
     private string? _recordPath;
+    private bool _schedTicking;
     private System.Windows.Threading.DispatcherTimer? _schedTimer;
     private RecordRequest? _schedReq;
     private DateTime _schedStart;
@@ -59,8 +63,9 @@ internal sealed class AppHost : IDisposable
         };
         _tray.MouseClick += (_, e) =>
         {
-            if (e.Button == WinForms.MouseButtons.Left)
-                _commands.Run(CommandIds.CaptureToolbox);
+            // Left-click is the app's front door: the panel of tiles. The short tray menu stays
+            // one right-click away and is also reachable from the panel itself.
+            if (e.Button == WinForms.MouseButtons.Left) ShowTrayOverlay();
         };
         _tray.BalloonTipClicked += (_, _) => OpenLastFolder();
         _tray.Visible = _prefs.ShowTrayIcon;
@@ -122,10 +127,16 @@ internal sealed class AppHost : IDisposable
         bool first = true;
         foreach (string category in _commands.Categories)
         {
+            // The tray menu is decoupled from the panel: it keeps only the quick actions (the
+            // overlay shows the rest), so the long menu that hid the common ones is gone.
+            var rows = _commands.Rows(category)
+                .Where(r => TrayOverlayLayout.StaysInTrayMenu(r.Def.Id))
+                .ToList();
+            if (rows.Count == 0) continue;
             if (!first) m.Items.Add(new WinForms.ToolStripSeparator());
             first = false;
             m.Items.Add(TrayMenuTheme.Header(category));
-            foreach (var (def, enabled, _, checkedOn, title) in _commands.Rows(category))
+            foreach (var (def, enabled, _, checkedOn, title) in rows)
             {
                 if (def.Id == CommandIds.CapturePrintScreen) continue;   // the hotkey's behaviour, not a menu row
                 if (def.Id == CommandIds.LibraryRecent)
@@ -184,7 +195,8 @@ internal sealed class AppHost : IDisposable
             "Finish the current recording and save the MP4."),
             StopRecordingCommandAsync, enabled: () => _recorder is not null);
         _commands.Register(new CommandDef(CommandIds.RecordExport, "Export with FFmpeg…", rec,
-            "Convert a recording or GIF to WebM, AV1, MKV, a palette GIF or audio-only, using the bundled FFmpeg."), ShowExport);
+            "Convert a recording or GIF to WebM, AV1, MKV, a palette GIF or audio-only, using the bundled FFmpeg."),
+            () => ShowExport(lastRecording: null));
 
         _commands.Register(new CommandDef(CommandIds.LibraryRecent, "Recent captures", lib,
             "Reopen a recent capture in the viewer (recordings play in your default player)."),
@@ -215,11 +227,20 @@ internal sealed class AppHost : IDisposable
         SavePrefs();
     }
 
-    private void ShowExport()
+    /// <summary>
+    /// Opens the FFmpeg export dialog. With <paramref name="lastRecording"/> (the tray command) it
+    /// starts from the most recent recording when that file still exists; the Recorder window calls
+    /// it with the recording it just made, so exporting is never a matter of retyping a path.
+    /// </summary>
+    private void ShowExport(string? lastRecording)
     {
-        var win = new ExportWindow(_recordPath, _prefs, Notify);
-        win.Show();
-        win.Activate();
+        if (_exportWindow is not null) { _exportWindow.Activate(); return; }
+        string? initial = lastRecording is not null && File.Exists(lastRecording) ? lastRecording
+            : _recordPath is not null && File.Exists(_recordPath) ? _recordPath : null;
+        _exportWindow = new ExportWindow(initial, _prefs, Notify);
+        _exportWindow.Closed += (_, _) => _exportWindow = null;
+        _exportWindow.Show();
+        _exportWindow.Activate();
     }
 
     private void RunPrintScreenCommand() =>
@@ -240,6 +261,49 @@ internal sealed class AppHost : IDisposable
     private Task CapturePresetAsync() => DispatchCaptureActionAsync(() => _router.RunPresetAsync());
     private Task ToggleIntervalCommandAsync() => DispatchCaptureActionAsync(ToggleIntervalAsync);
     private Task StopRecordingCommandAsync() => StopRecordingAsync();
+
+    /// <summary>
+    /// The tray panel: a single left-click on the tray icon opens the card grid of commands.
+    /// It is independent of the capture overlay (it owns no hook, no picker and no overlay),
+    /// and it is excluded from captures, so a capture started from it never includes it.
+    /// </summary>
+    private void ShowTrayOverlay()
+    {
+        if (_trayOverlay is not null) { _trayOverlay.Close(); return; }   // the click toggles
+        // One row lookup per tile: enablement, check state and title are read from the same
+        // command catalog the tray menu uses, so the two surfaces can never disagree.
+        (bool Enabled, bool Checked, string Title) Row(string id)
+        {
+            var def = _commands.Registry.Find(id);
+            if (def is null) return (false, false, id);
+            var row = _commands.Rows(def.Category).FirstOrDefault(r => r.Def.Id == id);
+            if (row.Def is null) return (false, false, def.Title);
+            return (row.Enabled, row.IsToggle && row.Checked, row.Title);
+        }
+        var overlay = new TrayOverlayWindow(
+            TrayOverlayLayout.Tiles, TrayOverlayLayout.Sections(),
+            id => Row(id).Enabled,
+            id => Row(id).Checked,
+            id => Row(id).Title,
+            id => _commands.Run(id),
+            ShowTrayMenu,
+            () => _prefs.QuickMode,
+            () => _commands.Run(CommandIds.CaptureQuickModeToggle));
+        _trayOverlay = overlay;
+        overlay.Closed += (_, _) => { if (ReferenceEquals(_trayOverlay, overlay)) _trayOverlay = null; };
+        overlay.Show();
+        overlay.Activate();
+    }
+
+    /// <summary>Shows the compact tray menu (the quick actions and Recent captures) at the pointer.</summary>
+    private void ShowTrayMenu()
+    {
+        if (_tray.ContextMenuStrip is not { } menu) return;
+        RefillMenu(menu);
+        RebuildHistory();
+        TrayMenuTheme.Apply(menu, _prefs.HighContrastHighlight || System.Windows.SystemParameters.HighContrast);
+        menu.Show(WinForms.Control.MousePosition);
+    }
 
     private void ShowCaptureLauncher()
     {
@@ -277,11 +341,17 @@ internal sealed class AppHost : IDisposable
             return;
         }
         _captureLauncher?.Close();
-        await Application.Current.Dispatcher.InvokeAsync(async () =>
+        // An async lambda here would bind to the Action overload, i.e. async void: the await
+        // would return at the lambda's first await and a later failure would never be seen.
+        // Queue a real Func<Task> and await it to completion instead.
+        async Task RunAsync()
         {
             DismissCaptureLauncher();
             await action();
-        }, System.Windows.Threading.DispatcherPriority.Background);
+        }
+        var op = Application.Current.Dispatcher.InvokeAsync(new Func<Task>(RunAsync),
+            System.Windows.Threading.DispatcherPriority.Background);
+        await op.Task.Unwrap();
     }
 
     private void DispatchCaptureAction(Action action) =>
@@ -310,8 +380,13 @@ internal sealed class AppHost : IDisposable
                 foreach (var f in dir.EnumerateFiles())
                 {
                     string n = f.Name;
-                    bool ours = n.StartsWith("recording-", StringComparison.OrdinalIgnoreCase)
-                        || (n.Length > 15 && char.IsDigit(n[0]) && char.IsDigit(n[7]) && n[8] == '-');
+                    // Auto-named captures are "yyyyMMdd-HHmmss-fff" (OutputNaming.FileName); a
+                    // shaped check on the stem finds them whatever the extension, and -2, -3 …
+                    // variants (OutputNaming.UniquePath) keep the same stem.
+                    string stem = Path.GetFileNameWithoutExtension(n);
+                    bool stamped = stem.Length >= 15 && stem[..8].All(char.IsDigit) && stem[8] == '-'
+                                   && stem[9..15].All(char.IsDigit);
+                    bool ours = n.StartsWith("recording-", StringComparison.OrdinalIgnoreCase) || stamped;
                     if (ours && HistoryExtensions.Contains(f.Extension.ToLowerInvariant())) files.Add(f);
                 }
         }
@@ -441,7 +516,8 @@ internal sealed class AppHost : IDisposable
             StartRecordingAsync, StopRecordingAsync, paused => _recorder?.SetPaused(paused), RecorderState,
             ScheduleRecording, CancelSchedule, () => _schedReq is not null,
             () => _router.PickRegionAsync(),
-            r => { _prefs.RecordingRegion = new[] { r.X, r.Y, r.Width, r.Height }; SavePrefs(); });
+            r => { _prefs.RecordingRegion = new[] { r.X, r.Y, r.Width, r.Height }; SavePrefs(); },
+            path => ShowExport(path));
         _recorderWindow.Closed += (_, _) => _recorderWindow = null;
         _recorderWindow.Show();
     }
@@ -485,12 +561,23 @@ internal sealed class AppHost : IDisposable
 
     private void OnRecordingLimit()
     {
-        _ = Application.Current.Dispatcher.InvokeAsync(async () =>
+        async Task StopAsync()
         {
             string? path = _recordPath;
-            await StopRecordingAsync();
-            Notify("Recording stopped", "A recording limit was reached.", path);
-        });
+            try
+            {
+                await StopRecordingAsync();
+                Notify("Recording stopped", "A recording limit was reached.", path);
+            }
+            catch (Exception ex)
+            {
+                Log.Error("Stopping the recording at its limit failed", ex);
+                Notify("Snipit", "The recording could not be stopped cleanly at its limit. See the log.", path);
+            }
+        }
+        var op = Application.Current.Dispatcher.InvokeAsync(new Func<Task>(StopAsync));
+        _ = op.Task.Unwrap().ContinueWith(t => Log.Error("Recording limit handling failed", t.Exception?.GetBaseException()),
+            CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
     }
 
     /// <summary>Arms a one-shot scheduled recording; returns an error line for the window, or null on success.</summary>
@@ -519,25 +606,42 @@ internal sealed class AppHost : IDisposable
         _schedReq = null; _schedStop = null; _schedStarted = false;
     }
 
+    /// <summary>
+    /// One scheduled-recording tick. A timer handler that throws takes the process down, and a
+    /// tick already awaiting a start must not start a second recording — the timer keeps firing
+    /// once a second while that await is in flight.
+    /// </summary>
     private async void OnScheduleTick(object? sender, EventArgs e)
     {
-        if (_schedReq is null) { CancelSchedule(); return; }
-        var now = DateTime.Now;
-        if (!_schedStarted && now >= _schedStart)
+        if (_schedTicking) return;
+        _schedTicking = true;
+        try
         {
-            _schedStarted = true;
-            var req = _schedReq;
-            string? err = await StartRecordingAsync(req);
-            if (err is not null) { Log.Error("Scheduled recording failed to start: " + err, null); Notify("Scheduled recording failed", err, null); CancelSchedule(); return; }
-            Notify("Recording started", "The scheduled recording is running.", _recordPath);
-            _schedStop = _schedDurationMinutes > 0 ? now.AddMinutes(_schedDurationMinutes) : null;
-            if (_schedStop is null) CancelScheduleKeepRecording();
+            if (_schedReq is null) { CancelSchedule(); return; }
+            var now = DateTime.Now;
+            if (!_schedStarted && now >= _schedStart)
+            {
+                _schedStarted = true;
+                var req = _schedReq;
+                string? err = await StartRecordingAsync(req);
+                if (err is not null) { Log.Error("Scheduled recording failed to start: " + err, null); Notify("Scheduled recording failed", err, null); CancelSchedule(); return; }
+                Notify("Recording started", "The scheduled recording is running.", _recordPath);
+                _schedStop = _schedDurationMinutes > 0 ? now.AddMinutes(_schedDurationMinutes) : null;
+                if (_schedStop is null) CancelScheduleKeepRecording();
+            }
+            else if (_schedStarted && _schedStop is { } stop && now >= stop)
+            {
+                await StopRecordingAsync();
+                CancelSchedule();
+            }
         }
-        else if (_schedStarted && _schedStop is { } stop && now >= stop)
+        catch (Exception ex)
         {
-            await StopRecordingAsync();
+            Log.Error("Scheduled recording tick failed", ex);
+            Notify("Scheduled recording failed", "The scheduled recording could not continue; it has been cancelled. See the log.", null);
             CancelSchedule();
         }
+        finally { _schedTicking = false; }
     }
 
     private void CancelScheduleKeepRecording()
@@ -553,10 +657,26 @@ internal sealed class AppHost : IDisposable
         return (true, _recordPath, _recorder.Elapsed, _recorder.IsPaused);
     }
 
+    /// <summary>
+    /// Stops the running recorder exactly once. The tray item and the Recorder window can both
+    /// ask at the same moment (and a scheduled stop can land with them), and two concurrent
+    /// stops would mux the same recording twice and race the same output file — the second call
+    /// joins the first one instead.
+    /// </summary>
     private async Task StopRecordingAsync()
     {
+        var inFlight = _stopping;
+        if (inFlight is not null) { await inFlight; return; }
         var rec = _recorder;
         if (rec is null) return;
+        var mine = StopRecordingCoreAsync(rec);
+        _stopping = mine;
+        try { await mine; }
+        finally { if (ReferenceEquals(_stopping, mine)) _stopping = null; }
+    }
+
+    private async Task StopRecordingCoreAsync(IRecording rec)
+    {
         _recorder = null;
         if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041)) return; // unreachable: a recorder can only exist on 19041+
         string path = rec.OutputPath;
@@ -614,6 +734,24 @@ internal sealed class AppHost : IDisposable
     {
         // The tray can change Quick Mode while the Settings window is open.
         p.QuickMode = _prefs.QuickMode;
+        // Sanitize drops a workflow whose name is blank (the name is its key), which would
+        // silently throw away the steps the user typed. Give it a name, and make duplicate
+        // names distinct, so everything that was entered survives the save.
+        if (p.Workflows is { Count: > 0 })
+        {
+            // The first workflow keeps each name; a later duplicate (or a blank name) gets a
+            // free one, so nothing that was typed is dropped on the way to disk.
+            int n = 0;
+            var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var w in p.Workflows)
+            {
+                if (w is null) continue;
+                string wanted = (w.Name ?? "").Trim();
+                if (wanted.Length > 0 && names.Add(wanted)) { w.Name = wanted; continue; }
+                do { wanted = $"Workflow {++n}"; } while (!names.Add(wanted));
+                w.Name = wanted;
+            }
+        }
         _prefs = p.Sanitize();
         _prefs.WorkflowsLocked = false;
         WorkflowTrust.Approve(_prefs, TrustKey.Get());   // the user just reviewed and saved these settings
@@ -702,10 +840,22 @@ internal sealed class AppHost : IDisposable
 
     private void Notify(string title, string text, string? path)
     {
+        // Tray callbacks arrive on WinForms' thread and command continuations on the pool
+        // thread; both WinForms' balloon tip and the field it updates belong to the UI thread.
+        var dispatcher = Application.Current?.Dispatcher;
+        if (dispatcher is null || !dispatcher.CheckAccess())
+        {
+            // Off the UI thread (tray callback, command continuation, scheduler timer):
+            // the balloon tip and _lastPath belong to the UI thread.
+            dispatcher?.BeginInvoke(new Action(() => Notify(title, text, path)));
+            return;
+        }
         _lastPath = path ?? _lastPath;
         Log.Info($"{title}: {text}");
-        if (!_prefs.ShowToasts) return;
-        _tray.ShowBalloonTip(3000, title, text, WinForms.ToolTipIcon.Info);
+        if (!_prefs.ShowToasts || _disposed) return;
+        try { _tray.ShowBalloonTip(3000, title, text, WinForms.ToolTipIcon.Info); }
+        catch (Exception ex) when (ex is ObjectDisposedException or InvalidOperationException)
+        { Log.Debug("Balloon tip skipped during shutdown: " + ex.Message); }
     }
 
     private void OpenLastFolder()
@@ -721,10 +871,17 @@ internal sealed class AppHost : IDisposable
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Warn("Could not open " + dir + ": " + ex.Message); }
     }
 
+    private bool _disposed;
+
     public void Dispose()
     {
+        if (_disposed) return;
+        _disposed = true;
         _captureLauncher?.Close();
-        _schedTimer?.Stop();
+        _trayOverlay?.Close();
+        _exportWindow?.Close();
+        _recorderWindow?.Close();
+        CancelSchedule();
         if (_recorder is not null && OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041))
         {
             try { _recorder.StopAsync().GetAwaiter().GetResult(); } catch (Exception ex) { Log.Error("Stopping the recording on exit failed", ex); }
@@ -743,6 +900,8 @@ internal sealed class AppHost : IDisposable
         try { if (PrintScreenKey.Restore(_prefs)) SavePrefs(); }
         catch (Exception ex) { Log.Error("Could not restore the Print Screen switch on exit", ex); }
         _uia.Dispose();
+        // Release the WinRT OCR engine: the tray process may outlive its last read by hours.
+        OcrService.ReleaseEngine();
         Log.Info("Snipit stopped");
     }
 }

@@ -7,7 +7,7 @@ static partial class Tests
 {
     internal static void Layout()
     {
-        Console.WriteLine("Print Screen override");
+        Tests.Area("Print Screen override");
         {
             var sp = new Preferences { PrintScreenSnippingPrior = 7 }.Sanitize();
             Check(sp.PrintScreenSnippingPrior == 1, "prefs sanitize: recorded prior clamps to [-1,1]");
@@ -16,7 +16,7 @@ static partial class Tests
             Check(new Preferences().ShowTrayIcon, "prefs defaults: tray icon shown");
         }
 
-        Console.WriteLine("ModeBarLayout");
+        Tests.Area("ModeBarLayout");
         {
             Check(ModeBarLayout.BarWidth(6) == 6 + 16 + 6 * 64 + 9 + 36 + 6, "mode bar: width = padding + buttons + separator + close");
             Check(ModeBarLayout.BarWidth(0) == 0, "mode bar: no buttons -> no bar");
@@ -45,7 +45,7 @@ static partial class Tests
             Check(pp.ModeBarCenter == 1, "mode bar place: stored value is clamped on load");
         }
 
-        Console.WriteLine("PixelBlit");
+        Tests.Area("PixelBlit");
         {
             // 4x3 source, every pixel a unique byte value; copy the middle 2x2 into a 3x3 canvas at (1,1).
             var src = new byte[4 * 3 * 4];
@@ -65,7 +65,7 @@ static partial class Tests
             Check(blitThrew, "blit: out-of-range copy is rejected");
         }
 
-        Console.WriteLine("RecordingPlan");
+        Tests.Area("RecordingPlan");
         {
             Check(RecordingPlan.FileName(new DateTime(2026, 11, 13, 9, 5, 3)) == "recording-20261113-090503.mp4", "recording: timestamped mp4 name");
             Check(RecordingPlan.ClampFps(0) == 1 && RecordingPlan.ClampFps(30) == 30 && RecordingPlan.ClampFps(240) == 60, "recording: fps clamped to 1..60");
@@ -85,7 +85,7 @@ static partial class Tests
             Check(RecordingPlan.LimitHit(TimeSpan.Zero, 0, 500, 500) && !RecordingPlan.LimitHit(TimeSpan.Zero, 0, 499, 500), "recording: size limit hits at the boundary");
         }
 
-        Console.WriteLine("WavWriter + PcmMix");
+        Tests.Area("WavWriter + PcmMix");
         {
             using var ms = new MemoryStream();
             using (var w = new WavWriter(ms, 48000, 2))
@@ -105,7 +105,7 @@ static partial class Tests
             Check(PcmMix.FloatToPcm(0.5f) == 16384 && PcmMix.FloatToPcm(2f) == short.MaxValue && PcmMix.FloatToPcm(-2f) == short.MinValue, "pcm: float conversion clamps");
         }
 
-        Console.WriteLine("PixelBlit.ScaleCopy + PipLayout");
+        Tests.Area("PixelBlit.ScaleCopy + PipLayout");
         {
             var src2 = new byte[2 * 2 * 4];
             for (int i = 0; i < src2.Length; i++) src2[i] = (byte)(i + 1);
@@ -126,7 +126,7 @@ static partial class Tests
             Check(PipLayout.DestRect(100, 100, 640, 360, PipCorner.BottomRight).Width <= 50, "pip: tiny frames clamp the overlay to half");
         }
 
-        Console.WriteLine("AutoEffects");
+        Tests.Area("AutoEffects");
         {
             var img = new byte[4 * 4 * 4];
             PixelAdjust.Border(img, 4, 4, 1, 255, 0, 0);
@@ -141,7 +141,7 @@ static partial class Tests
             Check(none.SequenceEqual(new byte[] { 0, 255, 0, 77 }), "auto effect: None leaves the pixels alone");
         }
 
-        Console.WriteLine("PolygonMask + ColorReadout");
+        Tests.Area("PolygonMask + ColorReadout");
         {
             var square = new List<(int, int)> { (0, 0), (10, 0), (10, 10), (0, 10) };
             Check(PolygonMask.Contains(square, 5, 5) && !PolygonMask.Contains(square, 15, 5) && !PolygonMask.Contains(square, 5, -1), "polygon: square inside/outside");
@@ -158,7 +158,7 @@ static partial class Tests
             Check(ColorReadout.Format(255, 0, 16, 120, 40) == "#FF0010 · (255, 0, 16) · 120, 40", "readout: hex, rgb and position");
         }
 
-        Console.WriteLine("WorkflowPlan");
+        Tests.Area("WorkflowPlan");
         {
             Check(WorkflowPlan.TryParseStep("copy: D:\\Backup", out var cp) && cp.Kind == "copy" && cp.Arg == "D:\\Backup", "workflow: copy step keeps a path with a colon");
             Check(WorkflowPlan.TryParseStep("RUN: C:\\tools\\x.exe|\"%path%\"", out var rn) && rn.Kind == "run", "workflow: kind is case-insensitive");
@@ -181,7 +181,7 @@ static partial class Tests
         }
 
 
-        Console.WriteLine("PolygonBuilder");
+        Tests.Area("PolygonBuilder");
         {
             var pb = new PolygonBuilder();
             long tick = 0;

@@ -8,14 +8,14 @@ static partial class Tests
 {
     internal static void Editor()
     {
-        Console.WriteLine("Delay cycle");
+        Tests.Area("Delay cycle");
         Check(DelayCycle.Steps.SequenceEqual([0, 3, 5, 10, 30]), "delay steps include 30 s");
         int flow = 0;
         for (int i = 0; i < DelayCycle.Steps.Count; i++) flow = DelayCycle.Next(flow);
         Check(flow == 0 && DelayCycle.Next(30) == 0, "cycle wraps back to 0 after 30");
         Check(DelayCycle.Sanitize(30) == 30 && DelayCycle.Sanitize(7) == 0, "sanitize keeps known steps");
 
-        Console.WriteLine("PDF writer (multi-page)");
+        Tests.Area("PDF writer (multi-page)");
         var rgb1 = new byte[4 * 4 * 3];
         Array.Fill(rgb1, (byte)200);
         var rgb2 = new byte[2 * 2 * 3];
@@ -31,7 +31,7 @@ static partial class Tests
         var single = PdfWriter.Build(rgb1, 4, 4, "one");
         Check(System.Text.Encoding.ASCII.GetString(single).Contains("/Count 1"), "single-page build still works");
 
-        Console.WriteLine("Pixelate effect");
+        Tests.Area("Pixelate effect");
         var px = new byte[4 * 4 * 4];
         for (int y = 0; y < 4; y++)
             for (int x = 0; x < 4; x++)
@@ -44,7 +44,7 @@ static partial class Tests
         Check(At(px, 4, 2, 0) == 10 && At(px, 4, 3, 3) == 10, "right block averaged to its mean");
         Check(At(px, 4, 0, 0) == 2, "alpha preserved by pixelate");
 
-        Console.WriteLine("Blur effect");
+        Tests.Area("Blur effect");
         var flat = new byte[8 * 8 * 4];
         for (int i = 0; i < flat.Length; i += 4) { flat[i] = 10; flat[i + 1] = 20; flat[i + 2] = 30; flat[i + 3] = 255; }
         EditEffects.Blur(flat, 8, 8, new RectPx(0, 0, 8, 8), 3);
@@ -66,7 +66,7 @@ static partial class Tests
         Check(At(kept, 8, 2, 4) == 0, "inside the restricted region blur still runs");
         Check(At(kept, 8, 6, 4) == 255 && At(kept, 8, 6, 0) == 255, "pixels outside the region are untouched");
 
-        Console.WriteLine("Pixel blit (mirror and round)");
+        Tests.Area("Pixel blit (mirror and round)");
         var src = new byte[2 * 4];
         src[0] = 1; src[1] = 2; src[2] = 3; src[3] = 4;
         src[4] = 5; src[5] = 6; src[6] = 7; src[7] = 8;
@@ -83,13 +83,13 @@ static partial class Tests
         int center = (2 * 5 + 2) * 4;
         Check(dst5[center] == src5[center] && dst5[center + 3] == src5[center + 3], "round keeps the center pixel");
 
-        Console.WriteLine("Annotation model");
+        Tests.Area("Annotation model");
         var shape = new EditShape(EditShapeKind.Arrow, 10, 20, 4, 8, "#E5484D", 2);
         Check(shape.Bounds() == new RectPx(4, 8, 6, 12), "bounds normalise reversed drag");
         var dot = new EditShape(EditShapeKind.Step, 5, 5, 5, 5, "#2D9CFF", 2, Number: 3);
         Check(dot.Bounds() == new RectPx(5, 5, 0, 0), "zero-size bounds stay valid");
 
-        Console.WriteLine("TGA writer");
+        Tests.Area("TGA writer");
         var tgaPixels = new byte[2 * 2 * 4];
         for (int i = 0; i < tgaPixels.Length; i++) tgaPixels[i] = (byte)(i + 1);
         using var tgaMs = new MemoryStream();

@@ -24,3 +24,34 @@ jobs:
         run: dotnet run --project tests/Snipit.SelfTest -c Release
       - name: Command-line smoke checks (no capture)
         run: pwsh -File tests/Test-Cli.ps1
+
+  # Trimming and single-file publishing are supported on WPF; native AOT is not, so the
+  # publish check proves the supported modes still work and records the output size. It is a
+  # separate job so a publish regression does not hide the build/self-test result.
+  publish:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '10.0.x'
+      - name: Publish (Release, self-contained, single file)
+        run: >
+          dotnet publish src/Snipit.App/Snipit.App.csproj -c Release
+          -r win-x64 --self-contained true -p:PublishSingleFile=true
+          -p:IncludeNativeLibrariesForSelfExtract=true -o publish
+      - name: Report size
+        shell: pwsh
+        run: |
+          $exe = Get-Item publish/Snipit.exe
+          $mb = $exe.Length / 1MB
+          $line = "single-file publish: {0:n1} MB" -f $mb
+          $line
+          # Visible on the run page and through the checks API, so the number is recorded
+          # even though action logs are not archivable from every environment.
+          Write-Output "::notice title=Publish size::$line"
+          "### $line" >> $env:GITHUB_STEP_SUMMARY
+          # The shipped v0.30.1 self-contained payload is ~194 MB installed / 155 MB zipped;
+          # this ceiling only catches a real regression (an accidental dependency, a duplicated
+          # runtime), not the WPF baseline.
+          if ($mb -gt 260) { throw "single-file publish grew past the 260 MB guard ($line)" }

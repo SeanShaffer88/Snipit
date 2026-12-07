@@ -34,6 +34,7 @@ internal sealed class ElementPicker : PickerBase
     {
         _timer?.Stop();
         _timer = null;
+        Log.Info(_walker.CacheSummary);
     }
 
     protected override void OnMove(int x, int y) { _curX = x; _curY = y; }

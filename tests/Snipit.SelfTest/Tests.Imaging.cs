@@ -7,7 +7,7 @@ static partial class Tests
 {
     internal static void Imaging()
     {
-        Console.WriteLine("Redactor");
+        Tests.Area("Redactor");
         {
             OcrWord W(string t, int x, int y, int w = 30, int h = 10) => new(t, new RectPx(x, y, w, h));
             var hits = Redactor.Find(new[] { W("Contact", 0, 0, 45), W("john@example.com", 50, 0, 110), W("today", 170, 0, 35) });
@@ -35,7 +35,7 @@ static partial class Tests
             Check(Redactor.Find(Array.Empty<OcrWord>()).Count == 0, "redact: no words -> no hits");
         }
 
-        Console.WriteLine("PixelAdjust");
+        Tests.Area("PixelAdjust");
         {
             bool Throws(Action a) { try { a(); return false; } catch (ArgumentException) { return true; } }
             Check(Throws(() => PixelAdjust.Grayscale(new byte[3])), "pixel ops: partial pixel rejected");
@@ -48,7 +48,7 @@ static partial class Tests
             Check(grey[0] == grey[1] && grey[1] == grey[2] && grey[15] == 200, "grayscale: channels equalised, alpha untouched");
         }
 
-        Console.WriteLine("Redaction");
+        Tests.Area("Redaction");
         {
             // 4x2 image, every pixel greyish with alpha 255. Pixel (x,y) sits at ((y * 4 + x) * 4) bytes.
             var px = new byte[4 * 2 * 4];

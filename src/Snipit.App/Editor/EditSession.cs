@@ -7,28 +7,43 @@ namespace Snipit;
 
 /// <summary>
 /// One open capture in the editor: the base pixels plus the annotation list. Every
-/// committed change pushes an undo memento (bounded); pixel effects are baked into the
-/// base through <see cref="EditEffects"/>, annotations stay vector until save or copy
-/// flattens the two together.
+/// committed change pushes an undo memento; pixel effects are baked into the base through
+/// <see cref="EditEffects"/>, annotations stay vector until save or copy flattens the two
+/// together.
 /// </summary>
+/// <remarks>
+/// The undo history is a real memory budget: each memento is charged for the bytes it holds
+/// (a full copy of the base image for pixel effects, the shape list for annotation edits),
+/// a shared array is only charged once, and the history goes into a
+/// <see cref="UndoBudget{T}"/> that evicts the oldest states once the total passes the
+/// ceiling. The newest state is always kept, so the last edit is never lost.
+/// </remarks>
 internal sealed class EditSession
 {
-    private sealed record Memento(byte[] Base, IReadOnlyList<EditShape> Shapes, int NextStep);
+    private sealed record Memento(byte[] Base, IReadOnlyList<EditShape> Shapes, int NextStep, long Bytes);
 
-    private const int MaxUndo = 12;
+    /// <summary>Ceiling for the whole history; the README's 512 MB, now enforced rather than estimated.</summary>
+    public const long HistoryBudgetBytes = UndoBudget<Memento>.DefaultBytes;
+
     private byte[] _base;
     private readonly int _w, _h;
     private readonly List<EditShape> _shapes = new();
-    private readonly List<Memento> _undo = new();
-    private readonly List<Memento> _redo = new();
+    private readonly UndoBudget<Memento> _history;
+    /// <summary>Reference counts of the base arrays the history holds, so shared pixels are charged once.</summary>
+    private readonly Dictionary<byte[], int> _heldPixels = new(ReferenceEqualityComparer.Instance);
     private int _nextStep = 1;
 
-    public EditSession(BitmapSource source)
+    public EditSession(BitmapSource source, long historyBudgetBytes = HistoryBudgetBytes)
     {
         _w = source.PixelWidth;
         _h = source.PixelHeight;
         _base = ToBgra(source);
         BaseBitmap = MakeBitmap();
+        _history = new UndoBudget<Memento>(historyBudgetBytes)
+        {
+            Weigh = m => Math.Max(0, m.Bytes),
+            Evicted = m => Release(m.Base),
+        };
     }
 
     public BitmapSource BaseBitmap { get; private set; }
@@ -36,10 +51,30 @@ internal sealed class EditSession
     public int Height => _h;
     public int NextStep => _nextStep;
     public IReadOnlyList<EditShape> Shapes => _shapes;
-    public bool CanUndo => _undo.Count > 0;
-    public bool CanRedo => _redo.Count > 0;
+    public bool CanUndo => _history.CanUndo;
+    public bool CanRedo => _history.CanRedo;
 
+    /// <summary>Bytes the undo and redo states currently hold (for the status line and tests).</summary>
+    public long HistoryBytes => _history.TotalBytes;
+
+    /// <summary>How many undo steps are still available (the byte budget, not a fixed count, decides).</summary>
+    public int HistoryDepth => _history.UndoCount;
+
+    /// <summary>Raised when the base pixels or the shape list changed: the view rebuilds from <see cref="Snapshot"/>.</summary>
     public event Action? Changed;
+
+    /// <summary>
+    /// An immutable view for the composition step: the frozen base bitmap and a copy of the
+    /// shape list, safe to hand to a worker thread while the user keeps editing.
+    /// </summary>
+    public (BitmapSource Base, IReadOnlyList<EditShape> Shapes, int Width, int Height) Snapshot() =>
+        (BaseBitmap, _shapes.ToArray(), _w, _h);
+
+    /// <summary>
+    /// Raised when only the shape list changed (a move, a resize, a delete). The window redraws
+    /// the overlay without rebuilding the base bitmap, which is what keeps dragging smooth.
+    /// </summary>
+    public event Action? ShapesChanged;
 
     public void Add(EditShape shape)
     {
@@ -49,16 +84,62 @@ internal sealed class EditSession
         Changed?.Invoke();
     }
 
+    /// <summary>
+    /// Replaces one shape in place, as one undo step. Moving and resizing call this on every
+    /// pointer step; the caller decides where a drag becomes an undo entry (see
+    /// <see cref="BeginGesture"/> and <see cref="CommitGesture"/>).
+    /// </summary>
+    public void Replace(int index, EditShape shape, bool recordUndo = true)
+    {
+        if (index < 0 || index >= _shapes.Count) return;
+        if (recordUndo) Push();
+        _shapes[index] = shape;
+        if (recordUndo) Changed?.Invoke(); else ShapesChanged?.Invoke();
+    }
+
+    /// <summary>Removes a shape; returns false when the index is not a shape.</summary>
+    public bool Delete(int index)
+    {
+        if (index < 0 || index >= _shapes.Count) return false;
+        Push();
+        _shapes.RemoveAt(index);
+        Changed?.Invoke();
+        return true;
+    }
+
+    /// <summary>
+    /// Opens one undo step for a gesture that follows: the snapshot is taken now, and the
+    /// gesture's live updates are not recorded separately (see <see cref="LiveReplace"/>).
+    /// </summary>
+    public void BeginGesture() => Push();
+
+    /// <summary>Applies a gesture update without adding an undo step of its own.</summary>
+    public void LiveReplace(int index, EditShape shape)
+    {
+        if (index < 0 || index >= _shapes.Count) return;
+        _shapes[index] = shape;
+        ShapesChanged?.Invoke();
+    }
+
+    /// <summary>
+    /// Ends a gesture: keeps the step opened by <see cref="BeginGesture"/> when anything
+    /// changed, and drops it (restoring the redo stack) when the gesture was a no-op click.
+    /// </summary>
+    public void CommitGesture(bool changed)
+    {
+        // Push() cleared the redo stack when the gesture opened, so a committed drag leaves the
+        // redo stack empty and an undone drag cannot be redone into a half-open gesture.
+        if (!changed) _history.DropNewestUndo();
+        Changed?.Invoke();
+    }
+
     public void ApplyPixelate(RectPx region, int block) => ApplyPixels(b => EditEffects.Pixelate(b, _w, _h, region, block));
 
     public void ApplyBlur(RectPx region, int radius) => ApplyPixels(b => EditEffects.Blur(b, _w, _h, region, radius));
 
     public bool Undo()
     {
-        if (_undo.Count == 0) return false;
-        var m = _undo[^1];
-        _undo.RemoveAt(_undo.Count - 1);
-        _redo.Add(new Memento(_base, _shapes.ToList(), _nextStep));
+        if (!_history.TryUndo(CurrentMemento, out var m)) return false;
         Restore(m);
         Changed?.Invoke();
         return true;
@@ -66,26 +147,33 @@ internal sealed class EditSession
 
     public bool Redo()
     {
-        if (_redo.Count == 0) return false;
-        var m = _redo[^1];
-        _redo.RemoveAt(_redo.Count - 1);
-        _undo.Add(new Memento(_base, _shapes.ToList(), _nextStep));
+        if (!_history.TryRedo(CurrentMemento, out var m)) return false;
         Restore(m);
         Changed?.Invoke();
         return true;
     }
 
+    private Memento CurrentMemento() => new(_base, _shapes.ToList(), _nextStep, MementoBytes(_base, _shapes));
+
     /// <summary>The composed image: base pixels with every annotation drawn on top, at native resolution.</summary>
-    public BitmapSource Flatten()
+    public BitmapSource Flatten() => Compose(BaseBitmap, _shapes, _w, _h);
+
+    /// <summary>
+    /// The one flattening path, shared by save, copy, pin and the background export. Pure with
+    /// respect to the session (frozen bitmap in, frozen bitmap out), so a caller can run it on
+    /// a worker thread while the user keeps editing.
+    /// </summary>
+    public static BitmapSource Compose(BitmapSource baseImage, IReadOnlyList<EditShape> shapes, int width, int height)
     {
-        var rtb = new RenderTargetBitmap(_w, _h, 96, 96, PixelFormats.Pbgra32);
+        var rtb = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
         var dv = new DrawingVisual();
         using (var dc = dv.RenderOpen())
         {
-            dc.DrawImage(BaseBitmap, new Rect(0, 0, _w, _h));
-            AnnotationRenderer.Draw(dc, _shapes);
+            dc.DrawImage(baseImage, new Rect(0, 0, width, height));
+            AnnotationRenderer.Draw(dc, shapes);
         }
         rtb.Render(dv);
+        rtb.Freeze();
         return rtb;
     }
 
@@ -101,10 +189,43 @@ internal sealed class EditSession
 
     private void Push()
     {
-        _undo.Add(new Memento(_base, _shapes.ToList(), _nextStep));
-        if (_undo.Count > MaxUndo) _undo.RemoveAt(0);
-        _redo.Clear();
+        // A memento holds its base array by reference. Several mementos usually share one array
+        // (annotation edits do not copy pixels), so each array is charged to the history once,
+        // the first time it appears, and released when the last memento holding it is evicted.
+        var memento = new Memento(_base, _shapes.ToList(), _nextStep, MementoBytes(_base, _shapes));
+        _history.Push(memento, memento.Bytes);
     }
+
+    /// <summary>The byte charge for one memento: the shape list, plus the pixels if this array is new to the history.</summary>
+    private long MementoBytes(byte[] basePixels, List<EditShape> shapes)
+    {
+        long cost = Held(basePixels) ? 0 : basePixels.Length;
+        foreach (var s in shapes) cost += ShapeBytes(s);
+        return cost;
+    }
+
+    /// <summary>
+    /// Marks a base array as referenced by one more history state, returning whether it was
+    /// already tracked (its pixels were therefore already paid for).
+    /// </summary>
+    private bool Held(byte[] pixels)
+    {
+        if (_heldPixels.TryGetValue(pixels, out int count)) { _heldPixels[pixels] = count + 1; return true; }
+        _heldPixels[pixels] = 1;
+        return false;
+    }
+
+    /// <summary>One fewer history state refers to an array; the last one out releases it.</summary>
+    private void Release(byte[] pixels)
+    {
+        if (!_heldPixels.TryGetValue(pixels, out int count)) return;
+        if (count <= 1) _heldPixels.Remove(pixels);
+        else _heldPixels[pixels] = count - 1;
+    }
+
+    /// <summary>A rough but stable size for one annotation, so a text edit's history is not free.</summary>
+    private static long ShapeBytes(EditShape s) =>
+        96 + (s.Points?.Length ?? 0) * sizeof(double) + 2L * ((s.Text?.Length ?? 0) + (s.Color?.Length ?? 0));
 
     private void Restore(Memento m)
     {

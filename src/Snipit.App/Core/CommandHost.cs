@@ -60,7 +60,7 @@ internal sealed class CommandHost
         Diagnostics.Channel.Publish(DiagEvent.Now(DiagLevel.Debug, "command", "run", id));
         try
         {
-            if (entry.Async is { } async) FireObserved(async, entry.Def.Title);
+            if (entry.Async is { } run) FireObserved(entry.Def, run);
             else entry.Sync?.Invoke();
         }
         catch (Exception ex)
@@ -69,17 +69,23 @@ internal sealed class CommandHost
         }
     }
 
-    private static void FireObserved(Func<Task> run, string title)
+    private void FireObserved(CommandDef def, Func<Task> run)
     {
-        var task = run();
+        Task task;
+        try { task = run(); }
+        catch (Exception ex) { ReportFailure(def, ex); return; }
+        // A command that returns a task reporting its failure later must tell the user exactly
+        // like one that throws immediately; otherwise the menu item (or hotkey) just does nothing.
         _ = task.ContinueWith(t =>
         {
-            if (t.Exception is null) return;
-            var failure = Failure.Of("command", "async.failed", $"The action '{title}' failed.", t.Exception.GetBaseException());
-            Log.Error(failure.ToString(), t.Exception.GetBaseException());
-            Diagnostics.Channel.Publish(DiagEvent.Now(DiagLevel.Error, "command", "async.failed", title,
+            var error = t.Exception?.GetBaseException();
+            if (error is null) return;
+            var failure = Failure.Of("command", "async.failed", $"The action '{def.Title}' failed.", error);
+            Log.Error(failure.ToString(), error);
+            Diagnostics.Channel.Publish(DiagEvent.Now(DiagLevel.Error, "command", "async.failed", def.Id,
                 new Dictionary<string, string> { ["detail"] = failure.Detail ?? "" }));
-        }, TaskContinuationOptions.OnlyOnFaulted);
+            _notify("Snipit", failure.Message + " It has been logged.", null);
+        }, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
     }
 
     private void ReportFailure(CommandDef def, Exception ex)

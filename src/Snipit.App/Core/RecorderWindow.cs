@@ -23,6 +23,7 @@ internal sealed class RecorderWindow : Window
     private readonly Func<bool> _isScheduled;
     private readonly Func<Task<RectPx?>> _pickRegion;
     private readonly Action<RectPx> _saveRegion;
+    private readonly Action<string> _export;
     private RectPx? _regionRect;
     private string _regionSource = "";
     private readonly Button _pickBtn = new() { Content = "Pick region…", Padding = new Thickness(14, 5, 14, 5) };
@@ -38,22 +39,25 @@ internal sealed class RecorderWindow : Window
     private readonly CheckBox _mirror = new() { Content = "Mirror webcam" };
     private readonly CheckBox _round = new() { Content = "Round webcam" };
     private readonly Button _toggle = new() { Content = "Start recording", Padding = new Thickness(14, 5, 14, 5) };
+    private readonly Button _exportBtn = new() { Content = "Export…", Padding = new Thickness(14, 5, 14, 5) };
     private readonly Button _pauseBtn = new() { Content = "Pause", Padding = new Thickness(14, 5, 14, 5) };
     private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap, Foreground = TesselTheme.Muted };
     private readonly TextBlock _error = new() { Foreground = TesselTheme.Danger, TextWrapping = TextWrapping.Wrap };
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(500) };
     private bool _regionAvailable;
     private bool _busy;
+    private bool _wasRecording;
+    private string? _lastPath;
 
     public RecorderWindow(IReadOnlyList<MonitorInfo> monitors, Preferences prefs,
         Func<RecordRequest, Task<string?>> start, Func<Task> stop, Action<bool> setPaused,
         Func<(bool Recording, string? Path, TimeSpan Elapsed, bool Paused)> state,
         Func<RecordRequest, string, string, string?> schedule, Action cancelSchedule, Func<bool> isScheduled,
-        Func<Task<RectPx?>> pickRegion, Action<RectPx> saveRegion)
+        Func<Task<RectPx?>> pickRegion, Action<RectPx> saveRegion, Action<string> export)
     {
         _monitors = monitors; _start = start; _stop = stop; _setPaused = setPaused; _state = state;
         _schedule = schedule; _cancelSchedule = cancelSchedule; _isScheduled = isScheduled;
-        _pickRegion = pickRegion; _saveRegion = saveRegion;
+        _pickRegion = pickRegion; _saveRegion = saveRegion; _export = export;
         Title = "Snipit — Record screen";
         SizeToContent = SizeToContent.WidthAndHeight; ResizeMode = ResizeMode.NoResize;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
@@ -113,6 +117,9 @@ internal sealed class RecorderWindow : Window
         _scheduleBtn.Click += (_, _) => OnSchedule();
         _toggle.ToolTip = "Starts or stops the recording. Recordings save as MP4 in the output folder.";
         _pauseBtn.ToolTip = "Pauses the recording — the paused time is cut from the video and the audio. Resume continues seamlessly.";
+        _exportBtn.ToolTip = "Convert the recording you just made to WebM, AV1, MKV, a palette GIF or audio-only with the bundled FFmpeg.";
+        _exportBtn.IsEnabled = false;
+        _exportBtn.Click += (_, _) => { if (_lastPath is { } saved) _export(saved); };
         _pauseBtn.Click += (_, _) => { var (_, _, _, paused) = _state(); _setPaused(!paused); Refresh(); };
         _status.Text = "Ready.";
 
@@ -147,6 +154,7 @@ internal sealed class RecorderWindow : Window
         Add("Max size (MB)", _maxMb);
         Add("", _toggle);
         Add("", _pauseBtn);
+        Add("", _exportBtn);
         Add("Start at", _at);
         Add("For minutes", _dur);
         Add("", _scheduleBtn);
@@ -242,6 +250,11 @@ internal sealed class RecorderWindow : Window
     private void Refresh()
     {
         var (recording, path, elapsed, paused) = _state();
+        // Remember the file the last recording produced, so Export… always has a target.
+        if (recording) _wasRecording = true;
+        else if (_wasRecording && path is not null) { _lastPath = path; _wasRecording = false; }
+        if (!recording && path is not null) _lastPath = path;
+        _exportBtn.IsEnabled = _lastPath is not null && File.Exists(_lastPath) && !recording;
         _toggle.Content = recording ? "Stop recording" : "Start recording";
         _pauseBtn.Content = paused ? "Resume" : "Pause";
         _pauseBtn.IsEnabled = recording;

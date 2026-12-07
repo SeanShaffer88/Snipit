@@ -7,7 +7,7 @@ static partial class Tests
 {
     internal static void Geometry()
     {
-        Console.WriteLine("RectPx");
+        Tests.Area("RectPx");
         Check(new RectPx(0, 0, 10, 10).Intersect(new RectPx(5, 5, 10, 10)) == new RectPx(5, 5, 5, 5), "intersect overlap");
         Check(new RectPx(0, 0, 10, 10).Intersect(new RectPx(10, 0, 5, 5)).IsEmpty, "touching edges do not intersect");
         Check(new RectPx(0, 0, 10, 10).Union(new RectPx(20, 20, 5, 5)) == new RectPx(0, 0, 25, 25), "union");
@@ -15,7 +15,7 @@ static partial class Tests
         Check(RectPx.FromCorners(10, 10, 0, 0) == new RectPx(0, 0, 10, 10), "corners normalise");
         Check(new RectPx(0, 0, 10, 10).Contains(9, 9) && !new RectPx(0, 0, 10, 10).Contains(10, 9), "contains is half-open");
 
-        Console.WriteLine("AppDataPath");
+        Tests.Area("AppDataPath");
         {
             var fixture = Directory.CreateTempSubdirectory("snipit-data-test-");
             string portable = Path.Combine(fixture.FullName, "data");
@@ -42,7 +42,7 @@ static partial class Tests
             }
         }
 
-        Console.WriteLine("VirtualDesktop");
+        Tests.Area("VirtualDesktop");
         Check(VirtualDesktop.Union(mons) == new RectPx(0, -300, 4480, 1440), "union rect spans both monitors");
         Check(m2.ScalePercent == 150 && m2.Label.StartsWith("2 · 2560×1440 · 150%"), "monitor label");
         Check(m1.Label.EndsWith("PRIMARY"), "primary flag in label");
@@ -65,7 +65,7 @@ static partial class Tests
         var span = VirtualDesktop.Placements(new RectPx(1800, 0, 400, 100), mons);
         Check(span.Count == 2 && span[0].Source.Width == 120 && span[1].Source.Width == 280, "region spanning two monitors splits correctly");
 
-        Console.WriteLine("FullScreenTarget");
+        Tests.Area("FullScreenTarget");
         Check(FullScreenTarget.Current.Cycle(3, 1, +1) == FullScreenTarget.Monitor(2), "tab from current monitor 1 -> 2");
         Check(FullScreenTarget.Monitor(3).Cycle(3, 1, +1) == FullScreenTarget.Monitor(1), "tab wraps forward");
         Check(FullScreenTarget.Monitor(1).Cycle(3, 1, -1) == FullScreenTarget.Monitor(3), "shift+tab wraps backward");
@@ -76,13 +76,13 @@ static partial class Tests
         Check(FullScreenTarget.Parse("Monitor:12") == FullScreenTarget.Current, "parse out-of-range -> current");
         Check(FullScreenTarget.Parse(FullScreenTarget.All.Format()) == FullScreenTarget.All, "format/parse round trip");
 
-        Console.WriteLine("DelayCycle");
+        Tests.Area("DelayCycle");
         Check(DelayCycle.Next(0) == 3 && DelayCycle.Next(3) == 5 && DelayCycle.Next(5) == 10 && DelayCycle.Next(10) == 30 && DelayCycle.Next(30) == 0, "0>3>5>10>30>0");
         Check(DelayCycle.Next(7) == 0, "unknown value restarts at 0");
         Check(DelayCycle.Sanitize(4) == 0 && DelayCycle.Sanitize(5) == 5, "sanitize");
 
 
-        Console.WriteLine("RegionGeometry");
+        Tests.Area("RegionGeometry");
         var r = new RectPx(100, 100, 200, 100);
         Check(RegionGeometry.HitTest(r, 100, 100, 6) == RegionHandle.TopLeft, "hit top-left");
         Check(RegionGeometry.HitTest(r, 300, 200, 6) == RegionHandle.BottomRight, "hit bottom-right");
@@ -97,7 +97,7 @@ static partial class Tests
         Check(RegionGeometry.Snap(103, new[] { 100, 500 }, 8) == 100, "snap within tolerance");
         Check(RegionGeometry.Snap(120, new[] { 100, 500 }, 8) == 120, "no snap outside tolerance");
 
-        Console.WriteLine("AppStateMachine");
+        Tests.Area("AppStateMachine");
         var sm = new AppStateMachine();
         Check(sm.State == AppState.Idle, "starts idle");
         Check(!sm.TryTransition(AppState.Editing), "idle -> editing refused");

@@ -26,10 +26,22 @@ internal static class ScrollCapture
     public static async Task<CaptureResult> CaptureAsync(AutomationElement element, RectPx viewport,
         UiaWorker uia, IReadOnlyList<MonitorInfo> monitors, uint matteArgb, CancellationToken ct)
     {
-        var probe = await uia.RunAsync(() => Probe(element));
+        var probe = await RunUia(uia, () => Probe(element), ct);
         if (probe is { ViewSizePercent: > 0 and < 99.9 } p)
             return await PatternCaptureAsync(p, viewport, uia, monitors, matteArgb, ct);
         return await WheelCaptureAsync(element, viewport, uia, monitors, matteArgb, ct);
+    }
+
+    /// <summary>
+    /// Runs one UIA step on the worker thread, ending with the capture's cancellation instead of
+    /// the worker's own: a stop (Esc, Print Screen again, the watchdog) must abandon a scrolling
+    /// capture the same way it abandons any other session, not surface as a failed task.
+    /// </summary>
+    private static async Task<T> RunUia<T>(UiaWorker uia, Func<T> work, CancellationToken ct)
+    {
+        var task = uia.RunAsync(work);
+        try { return await task.WaitAsync(ct); }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw new OperationCanceledException(ct); }
     }
 
     private sealed record ProbeResult(AutomationElement Scrollable, double ViewSizePercent, double ScrollPercent);
@@ -65,7 +77,7 @@ internal static class ScrollCapture
             {
                 ct.ThrowIfCancellationRequested();
                 double percent = contentHeight <= viewport.Height ? 0 : offset * 100.0 / (contentHeight - viewport.Height);
-                await uia.RunAsync(() => { SetScroll(probe.Scrollable, percent); return true; });
+                await RunUia(uia, () => { SetScroll(probe.Scrollable, percent); return true; }, ct);
                 await Task.Delay(SettleMs, ct);
                 var shot = CaptureEngine.Capture(viewport, monitors, matteArgb);
                 strips.Add(new ScrollStrip(offset, viewport.Height, PixelsOf(shot.Image)));
@@ -74,7 +86,9 @@ internal static class ScrollCapture
         finally
         {
             // Leave the target scrolled the way we found it.
-            try { await uia.RunAsync(() => { SetScroll(probe.Scrollable, probe.ScrollPercent); return true; }); } catch { /* target may be gone */ }
+            try { await uia.RunAsync(() => { SetScroll(probe.Scrollable, probe.ScrollPercent); return true; }).WaitAsync(TimeSpan.FromSeconds(2)); }
+            catch (Exception ex) when (ex is ElementNotAvailableException or InvalidOperationException or TimeoutException or OperationCanceledException)
+            { Log.Debug("Scrolling capture could not restore the scroll position: " + ex.Message); }
         }
         byte[] composed = ScrollStitch.Compose(viewport.Width, contentHeight, strips);
         return ToResult(composed, viewport, contentHeight);
@@ -89,31 +103,42 @@ internal static class ScrollCapture
     private static async Task<CaptureResult> WheelCaptureAsync(AutomationElement element, RectPx viewport,
         UiaWorker uia, IReadOnlyList<MonitorInfo> monitors, uint matteArgb, CancellationToken ct)
     {
-        try { await uia.RunAsync(() => { try { element.SetFocus(); } catch (ElementNotAvailableException) { } return true; }); }
-        catch (InvalidOperationException) { }
+        try { await RunUia(uia, () => { try { element.SetFocus(); } catch (ElementNotAvailableException) { } return true; }, ct); }
+        catch (Exception ex) when (ex is InvalidOperationException or ElementNotAvailableException) { }
 
         var first = CaptureEngine.Capture(viewport, monitors, matteArgb);
         byte[] acc = PixelsOf(first.Image);
         int accHeight = viewport.Height;
         int cx = viewport.X + viewport.Width / 2, cy = viewport.Y + viewport.Height / 2;
 
-        for (int i = 1; i < MaxStrips && accHeight < MaxHeight; i++)
+        // The wheel needs the pointer over the target, so the pointer is parked in the middle of
+        // the view for the whole run. Put it back where the user left it afterwards — on every
+        // way out, including a cancelled or failed capture — so the session leaves no trace.
+        var (homeX, homeY) = MonitorEnumerator.CursorPos();
+        try
         {
-            ct.ThrowIfCancellationRequested();
-            NativeMethods.SetCursorPos(cx, cy);
-            NativeMethods.Wheel(-5);
-            await Task.Delay(SettleMs, ct);
-            var shot = CaptureEngine.Capture(viewport, monitors, matteArgb);
-            byte[] strip = PixelsOf(shot.Image);
-            int overlap = ScrollStitch.FindOverlap(acc, accHeight, strip, viewport.Height, viewport.Width);
-            int newRows = viewport.Height - overlap;
-            if (newRows <= 0) break; // the view stopped moving: end of content
-            int take = Math.Min(newRows, MaxHeight - accHeight);
-            var grown = new byte[viewport.Width * (accHeight + take) * 4];
-            Array.Copy(acc, grown, acc.Length);
-            Array.Copy(strip, overlap * viewport.Width * 4, grown, acc.Length, take * viewport.Width * 4);
-            acc = grown;
-            accHeight += take;
+            for (int i = 1; i < MaxStrips && accHeight < MaxHeight; i++)
+            {
+                ct.ThrowIfCancellationRequested();
+                NativeMethods.SetCursorPos(cx, cy);
+                NativeMethods.Wheel(-5);
+                await Task.Delay(SettleMs, ct);
+                var shot = CaptureEngine.Capture(viewport, monitors, matteArgb);
+                byte[] strip = PixelsOf(shot.Image);
+                int overlap = ScrollStitch.FindOverlap(acc, accHeight, strip, viewport.Height, viewport.Width);
+                int newRows = viewport.Height - overlap;
+                if (newRows <= 0) break; // the view stopped moving: end of content
+                int take = Math.Min(newRows, MaxHeight - accHeight);
+                var grown = new byte[viewport.Width * (accHeight + take) * 4];
+                Array.Copy(acc, grown, acc.Length);
+                Array.Copy(strip, overlap * viewport.Width * 4, grown, acc.Length, take * viewport.Width * 4);
+                acc = grown;
+                accHeight += take;
+            }
+        }
+        finally
+        {
+            NativeMethods.SetCursorPos(homeX, homeY);
         }
         return ToResult(acc, viewport, accHeight);
     }
