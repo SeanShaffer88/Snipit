@@ -60,7 +60,8 @@ static partial class Tests
             });
             Check(docJson == "{\"monitors\":[{\"index\":1,\"x\":0,\"y\":0,\"width\":1920,\"height\":1080,\"dpi\":96,\"primary\":true},"
                              + "{\"index\":2,\"x\":1920,\"y\":0,\"width\":2560,\"height\":1440,\"dpi\":144,\"primary\":false}]}",
-                "--list-monitors JSON keeps its shape and key order");
+                "--list-monitors JSON keeps its compact shape and key order");
+            Check(!docJson.Contains("\n") && !docJson.Contains(": "), "--list-monitors output stays one line (scripts parse it)");
         }
         finally { try { Directory.Delete(dir, true); } catch (IOException) { } }
 

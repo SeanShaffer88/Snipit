@@ -3,9 +3,4 @@
     <TargetFramework>net10.0</TargetFramework>
     <RootNamespace>Snipit.Core</RootNamespace>
   </PropertyGroup>
-  <ItemGroup>
-    <!-- The self-test reads the settings/CLI serializer context to prove the generated
-         mapping (see Tests.Settings). Nothing else outside Core and the app touches it. -->
-    <InternalsVisibleTo Include="Snipit.SelfTest" />
-  </ItemGroup>
 </Project>

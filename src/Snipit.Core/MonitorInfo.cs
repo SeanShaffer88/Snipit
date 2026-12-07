@@ -20,7 +20,7 @@ public static class MonitorListJson
 {
     public static string Serialize(IEnumerable<MonitorInfo> monitors) =>
         System.Text.Json.JsonSerializer.Serialize(
-            MonitorListDocument.From(monitors), PrefsJson.Default.MonitorListDocument);
+            MonitorListDocument.From(monitors), MonitorJson.Default.MonitorListDocument);
 }
 
 /// <summary>The document shape: one array of monitor rows.</summary>
@@ -44,7 +44,7 @@ internal sealed class MonitorListDocument
     };
 }
 
-/// <summary>One monitor in the JSON document; key names match the old anonymous shape.</summary>
+/// <summary>One monitor in the JSON document; key names match the shape this command has always printed.</summary>
 internal sealed class MonitorRow
 {
     [System.Text.Json.Serialization.JsonPropertyName("index")] public int Index { get; set; }
@@ -54,4 +54,15 @@ internal sealed class MonitorRow
     [System.Text.Json.Serialization.JsonPropertyName("height")] public int Height { get; set; }
     [System.Text.Json.Serialization.JsonPropertyName("dpi")] public uint Dpi { get; set; }
     [System.Text.Json.Serialization.JsonPropertyName("primary")] public bool Primary { get; set; }
+}
+
+/// <summary>
+/// Source-generated JSON for the command line. Separate from the settings context on purpose:
+/// this output is one compact line for scripts, while the settings file stays indented.
+/// </summary>
+[System.Text.Json.Serialization.JsonSourceGenerationOptions(WriteIndented = false)]
+[System.Text.Json.Serialization.JsonSerializable(typeof(MonitorListDocument))]
+[System.Text.Json.Serialization.JsonSerializable(typeof(MonitorRow))]
+internal sealed partial class MonitorJson : System.Text.Json.Serialization.JsonSerializerContext
+{
 }

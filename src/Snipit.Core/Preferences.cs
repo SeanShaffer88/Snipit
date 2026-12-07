@@ -151,10 +151,10 @@ public sealed class Preferences
 }
 
 /// <summary>
-/// The source-generated serializer for everything the app writes as JSON: the settings file,
-/// its deep copy, and the <c>--list-monitors</c> document. Reflection-based JSON is avoided
-/// deliberately — it is the first thing to break under trimming, and the generator emits the
-/// mapping at build time instead.
+/// The source-generated serializer for the settings file and its deep copy (the command-line
+/// JSON has its own context in `MonitorInfo.cs`, because it is compact rather than indented).
+/// Reflection-based JSON is avoided deliberately — it is the first thing to break under
+/// trimming, and the generator emits the mapping at build time instead.
 /// </summary>
 [JsonSourceGenerationOptions(
     WriteIndented = true,
@@ -162,8 +162,6 @@ public sealed class Preferences
     AllowTrailingCommas = true)]
 [JsonSerializable(typeof(Preferences))]
 [JsonSerializable(typeof(WorkflowDef))]
-[JsonSerializable(typeof(MonitorListDocument))]
-[JsonSerializable(typeof(MonitorRow))]
 internal sealed partial class PrefsJson : JsonSerializerContext
 {
 }
