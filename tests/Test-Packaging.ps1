@@ -69,8 +69,14 @@ if (-not $SkipLatest) {
         if ($asset -and $asset.digest -and $pinVersion -eq $latest) {
             $digest = ($asset.digest -replace '^sha256:', '').ToLower()
             if ($digest -ne $pinSha) { $problems.Add("packager sha256 pin is $pinSha but v$latest's asset digest is $digest") }
-            else { Write-Host "Latest CrimsonInstall release is v$latest and its asset digest matches the pin." }
+            else {
+                # A notice (not just a console line) so the run page shows the check really
+                # compared against the live release, and which version that was.
+                Write-Host "::notice title=CrimsonInstall pin::pinned v$pinVersion is the latest release; asset sha256 matches the pin."
+                Write-Host "Latest CrimsonInstall release is v$latest and its asset digest matches the pin."
+            }
         } else {
+            Write-Host "::notice title=CrimsonInstall pin::pinned v$pinVersion (latest release: v$latest)."
             Write-Host "Pinned CrimsonInstall v$pinVersion (latest release: v$latest)."
         }
     } catch {
