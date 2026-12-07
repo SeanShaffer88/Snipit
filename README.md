@@ -58,12 +58,13 @@ Paste a capture into an image-aware app as PNG or bitmap, or paste into a File E
 | Fixed-size region | `S` in the menu |
 | Interval capture | tray menu, or `--interval N --count M` (in GIF format the run becomes one looping `animation.gif`) |
 | Tray panel | left-click the tray icon (right-click keeps the short menu) |
+| Quit Snipit | **Exit** at the bottom of the tray menu |
 | Select an annotation | click it — a dash outline and grips appear |
 | Move / resize / delete an annotation | drag the object, drag a grip, `Delete` (arrow keys nudge, `Tab` steps through objects) |
 | Zoom / pan the editor canvas | `Ctrl`+wheel or `Ctrl` `+`/`-`, middle-drag; `Ctrl+0` fits, `Ctrl+1` is 100% |
 | Retype a text label | double-click it |
 
-**Click the tray icon once** to open the tray panel: a column of cards holding every action (Capture, Record, Library, App), with Quick Mode and the compact menu on its header row. The tray menu itself is now short — the four most-used actions, Stop recording, Quick Mode and Recent captures — and stays on a right-click. Choose **Show capture launcher** from that menu (or the panel) to open the half-honeycomb panel at the top of your screen. It gives you shortcuts to the capture toolbox, all-screen capture, recording, on-screen drawing, opening an image in the editor, and Settings.
+**Click the tray icon once** to open the tray panel: a column of cards holding every action (Capture, Record, Library, App), with Quick Mode and the compact menu on its header row. The tray menu itself is now short — the four most-used actions, Stop recording, Quick Mode and Recent captures, with **Exit** as its last row — and stays on a right-click. Choose **Show capture launcher** from that menu (or the panel) to open the half-honeycomb panel at the top of your screen. It gives you shortcuts to the capture toolbox, all-screen capture, recording, on-screen drawing, opening an image in the editor, and Settings.
 
 The capture toolbox is a bar that slides down from the top of the screen. Click a mode, or use its key: `E` element, `R` region, `W` window, `S` fixed-size region, `H` freehand, `T` text, `F` all monitors, `D` this monitor, `1`..`9` monitor N, `Space` cycles delay, `Esc` cancels. Right-click acts as `Esc`. A preset region can be captured from the tray menu.
 

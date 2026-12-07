@@ -44,6 +44,18 @@ internal sealed class CommandHost
 
     public IReadOnlyList<string> Categories => _entries.Select(e => e.Def.Category).Distinct().ToList();
 
+    /// <summary>
+    /// One command's row, by id, wherever it is in the catalog. Used for the menu's footer
+    /// entries (Exit), which are drawn outside their category.
+    /// </summary>
+    public (CommandDef Def, bool Enabled, bool IsToggle, bool Checked, string Title)? Row(string id)
+    {
+        var e = _entries.FirstOrDefault(x => x.Def.Id == id);
+        return e is null
+            ? null
+            : (e.Def, e.Enabled?.Invoke() ?? true, e.IsToggle, e.Checked?.Invoke() ?? false, e.Title?.Invoke() ?? e.Def.Title);
+    }
+
     public IReadOnlyList<(CommandDef Def, bool Enabled, bool IsToggle, bool Checked, string Title)> Rows(string category) =>
         _entries.Where(e => e.Def.Category == category)
                 .Select(e => (e.Def, e.Enabled?.Invoke() ?? true, e.IsToggle, e.Checked?.Invoke() ?? false, e.Title?.Invoke() ?? e.Def.Title))
