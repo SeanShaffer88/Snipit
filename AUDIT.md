@@ -1,6 +1,6 @@
-# Audit — current state v0.33.2 (published; runtime unverified)
+# Audit — current state v0.33.3 (published; runtime unverified)
 
-Snapshot 2026-12-07, repo at v0.33.2 (`d2ee573`). This header is the only part of this
+Snapshot 2026-12-07, repo at v0.33.3 (`9dbdc54`). This header is the only part of this
 file that tracks the present; everything from *Audit — v0.2.0* down is the historical
 per-version record, kept as written at the time.
 
@@ -11,27 +11,28 @@ per-version record, kept as written at the time.
 | Build | **Verified** | CI `build-and-test` on every PR and `main` push: Release build with warnings-as-errors, full self-test suite, CLI smoke checks. Latest on `main`: run 47766440986. |
 | Self-tests | **Verified** | The suite runs in CI on Windows; it covers every headless Core module plus the command catalog, tray geometry, editor transforms, undo budget and the perf ceilings. |
 | Packaging | **Verified** | `tests/Test-Packaging.ps1` runs in CI *and* in the release workflow: the CrimsonInstall pin must be the latest release and its sha256 must match that release's asset digest (run 47766263022, annotation: *pinned v0.13.0 is the latest release; asset sha256 matches the pin*). |
-| Release | **Verified** | v0.33.2 published 2026-12-07T06:48:55Z by release run 47766451324 — every step succeeded (build+self-test, publish, FFmpeg staging, packaging check, installer, ZIP, SHA256SUMS, notes, upload). `releases/latest` → v0.33.2. |
-| Installer artifact | **Verified (pack + inspect)** | `Snipit-v0.33.2-x64-Setup.exe` 156,163,593 B, `sha256:8bb376ae…42ff08`. `build-setup.ps1` inspect-verifies bundle CRC, program/version, `Snipit.exe`, stamped VERSIONINFO and icon, and ≥50 payload files before the release step can pass. |
-| Setup running on Windows | **Partial** | Packed by CrimsonInstall v0.13.0 (0.33.1 was packed by v0.7.1 — see below). The install, elevation, shortcuts, Start-at-login and uninstall paths are CrimsonInstall's own, field-verified by their author; the *Snipit* install of v0.33.2 has not been run. |
+| Release | **Verified** | v0.33.3 published 2026-12-07T07:05:42Z by release run 47768794034 — every step succeeded (build+self-test, publish, FFmpeg staging, packaging check, installer, ZIP, SHA256SUMS, notes, upload). `releases/latest` → v0.33.3. |
+| Installer artifact | **Verified (pack + inspect)** | `Snipit-v0.33.3-x64-Setup.exe` 156,164,165 B, `sha256:232f69fa…fb1491`. `build-setup.ps1` inspect-verifies bundle CRC, program/version, `Snipit.exe`, stamped VERSIONINFO and icon, and ≥50 payload files before the release step can pass. |
+| Setup running on Windows | **Partial** | Packed by CrimsonInstall v0.13.0 (0.33.1 was packed by v0.7.1 — see below). The install, elevation, shortcuts, Start-at-login and uninstall paths are CrimsonInstall's own, field-verified by their author; the *Snipit* install of v0.33.3 has not been run. |
 | **Closing a running copy on upgrade** | **Unverified** | `close_running = true` is in the packed manifest, and the app now holds a hidden top-level window (`ShutdownSignal`) so the installer's `WM_CLOSE` is answered instead of waiting out the five-second kill. Neither half has run on a real machine: it needs `Setup.exe --install --silent` over a running Snipit. |
-| The app itself (capture, editor, recorder, OCR, tray) | **Unverified for 0.31–0.33.2** | No Windows execution in this workspace. The last field-verified build is **v0.30.1** (owner, 2026-12-05). |
+| The app itself (capture, editor, recorder, OCR, tray) | **Unverified for 0.31–0.33.3** | No Windows execution in this workspace. The last field-verified build is **v0.30.1** (owner, 2026-12-05). |
 
-## What changed since the last verified build (v0.30.1 → v0.33.2)
+## What changed since the last verified build (v0.30.1 → v0.33.3)
 
 - **0.33.0** — editor object model (select/move/resize/delete annotations, `Tab` cycling, per-gesture undo), `Ctrl`+wheel zoom and middle-drag pan with `ZoomPlan`, off-thread flattening, tray panel replacing the long menu, byte-budgeted undo (`UndoBudget`), OCR engine released when idle, per-window UIA hover cache, source-generated settings/CLI JSON, perf guards in the self-test, publish-size guard in CI.
 - **0.33.1** — the tray panel fits the screen: one narrow vertical card column (456 × 698 DIP), height from its content instead of a fixed 550 DIP body, placed inside the monitor work area, scrolls only if the screen cannot hold it. Geometry bugs fixed in `TrayOverlayLayout` (tile margins and card border were not counted).
 - **0.33.2** — setup packed by CrimsonInstall **v0.13.0** instead of v0.7.1 (which had shipped since 0.29.2): close-running, the one-installer lock, atomic install/upgrade rollback and registry rollback on uninstall, `--verify --repair-if-needed`, components, task phases, high contrast. `close_running = true`. `ShutdownSignal` added to the app. `tests/Test-Packaging.ps1` added so the pin cannot rot again.
+- **0.33.3** — **Exit** added to the tray menu as its footer row, after a separator. It had existed only as a tile in the panel's App card, so quitting required opening the panel first; the menu now ends with it, and the App card is three tiles.
 
-Visible evidence that v0.13.0 built it: the setup dropped from 194,001,300 B (0.33.1, v0.7.1) to 156,163,593 B (0.33.2), the ~38 MB from v0.11.0's lazy-matching encoder.
+Visible evidence that v0.13.0 built the setups: the size dropped from 194,001,300 B (0.33.1, packed by v0.7.1) to 156,163,593 B (0.33.2), the ~38 MB from v0.11.0's lazy-matching encoder. 0.33.3's setup is 156,164,165 B, the same packager and encode.
 
-## Release v0.33.2 assets
+## Release v0.33.3 assets
 
 | Asset | Size | SHA-256 |
 |---|---|---|
-| `Snipit-v0.33.2-x64-Setup.exe` | 156,163,593 B | `8bb376ae38142085e2ef5da0b08da959b887d2426cb11861f5a15b709242ff08` |
-| `Snipit-v0.33.2-x64-Portable.zip` | 155,372,122 B | `a244789e17fde4cee2d3890d8a36454046d9cabe395cfc12705154298e24a665` |
-| `SHA256SUMS.txt` | 195 B | `96a4ae170c8680f5d03bd1b78c775c04b56a8d9252946a427ce037bde7d177c4` |
+| `Snipit-v0.33.3-x64-Setup.exe` | 156,164,165 B | `232f69fa6b2c976ff99fb18932a04abcd6110c61b1ab4c7efbdd4fd75bfb1491` |
+| `Snipit-v0.33.3-x64-Portable.zip` | 155,372,754 B | `813403b1f3a0470aa0b08dedbc09caaac06acb354edc8391ff7cd4d76fb0babe` |
+| `SHA256SUMS.txt` | 195 B | `81a5e16f21ccbe8bfae473d62c268cc5c4ad9f2493a771bc11c3b016d74cde04` |
 
 These are GitHub's stored digests for the uploaded assets. They were **not** downloaded and
 re-hashed here: `release-assets.githubusercontent.com` is outside this environment's network
@@ -39,14 +40,15 @@ allowlist. Verify with `Get-FileHash <file> -Algorithm SHA256` before running th
 
 ## To promote this to "verified"
 
-The owner runs the shipped build on Windows and records, for v0.33.2:
+The owner runs the shipped build on Windows and records, for v0.33.3:
 
-1. Install over a running copy — `Snipit-v0.33.2-x64-Setup.exe --install --silent` — and confirm Snipit closes, the tray icon goes, and the install succeeds without a "file in use" failure.
+1. Install over a running copy — `Snipit-v0.33.3-x64-Setup.exe --install --silent` — and confirm Snipit closes, the tray icon goes, and the install succeeds without a "file in use" failure.
 2. The tray panel opens as a narrow column that fits the screen with no tile cut off (0.33.1's fix).
 3. A capture, the editor's select/move/resize/undo, and one recording still work (0.33.0's changes).
-4. Uninstall removes the app, the shortcuts and the Run entry.
+4. **Exit** at the bottom of the tray menu quits, the tray icon goes, and the process ends (0.33.3).
+5. Uninstall removes the app, the shortcuts and the Run entry.
 
-Then replace this header with *v0.33.2 (verified)* and the date.
+Then replace this header with *v0.33.3 (verified)* and the date.
 
 ---
 
