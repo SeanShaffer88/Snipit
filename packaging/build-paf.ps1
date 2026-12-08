@@ -12,7 +12,13 @@
 #      is an NSIS package of the builder, not the builder:
 #      PortableApps.comInstaller.exe is taken out of it with 7-Zip
 #      (which a windows-latest runner carries) and the package itself
-#      is never run.
+#      is never run. The extracted builder package is also where the
+#      branding goes: its App\installer\PortableApps.comInstaller.bmp
+#      and .ico are replaced with Snipit's banner and program icon,
+#      hash-checked, before the wizard runs — the wizard copies those
+#      two files into the tree and compiles them, and deletes any
+#      bitmap of that name placed in the tree itself (see the note at
+#      the bottom of this file).
 #   2. `paf-tree`: CrimsonInstall — the pinned packager the release
 #      workflow already downloads, held to its pin in
 #      packaging/crimsoninstall.json — reads packaging/installer.toml
@@ -26,12 +32,6 @@
 #        the PortableApps.com defaults, stated so they are read, not
 #        assumed). This is the package-side cleanup contract: an
 #        upgrade can never take the user's settings with it.
-#      - Other\Source\PortableApps.comInstaller.bmp: the custom
-#        left-side banner (packaging/paf-banner.bmp, 328x628 — the
-#        exact size of the bitmap the generated installer's wizard
-#        shows). It sits in the one slot the generated installer's
-#        script names (MUI_WELCOMEFINISHPAGE_BITMAP). Read the note
-#        at the bottom of this file before trusting that it shows.
 #      The app itself does the rest of the cleanup, by design: in the
 #      package layout it resolves its data root to the package's Data
 #      folder (Core AppDataPath.PortableAppsData), so settings and
@@ -48,22 +48,32 @@
 #      from any report: exactly one SnipitPortable_*.paf.exe must sit
 #      beside the tree. The builder names it with the package version
 #      (four parts); a four-part padded name is renamed to the
-#      three-part release name.
+#      three-part release name. Before the file is handed out it is
+#      read back: 7-Zip opens the built .paf.exe and the preflight
+#      proves the compiled-in banner is Snipit's (the wizard image,
+#      hash-equal to packaging/paf-banner.bmp), the installer's file
+#      icon carries the program icon's frame, the Data-preserving
+#      upgrade rule is inside, and no portable .zip was produced.
+#      A failure there stops the build — v0.35.0 shipped the wizard's
+#      default banner because nothing read the artifact back.
 #
 # NOTE on the banner (verified against the official installer
-# 3.9.26's own wizard source, Other\Source\InstallerWizard.nsi in the
-# pinned package): before compiling, the wizard deletes any
+# 3.9.26's own wizard source, Other\Source\InstallerWizard.nsi in
+# the pinned package, and against the shipped v0.35.0 artifact):
+# before compiling, the wizard deletes any
 # Other\Source\PortableApps.comInstaller.bmp already in the tree and
-# copies in its own default, so with the pinned installer the custom
-# banner is NOT expected to appear in the compiled .paf.exe — the
-# header bitmap, which the wizard generates from AppInfo's appicon.ico
-# with its MakeHeader tool, is the branding that does show. The banner
-# is carried in the tree anyway: it is the correct image in the
-# correct slot, ready for an installer release that honours tree
-# source files, and tests/Test-Packaging.ps1 keeps it present and
-# correctly sized. Do not "fix" this by placing bitmaps anywhere else
-# in the package: the wizard deletes those too (that is the AppWrap
-# lesson), and a loose bitmap in App or Data would ship to users.
+# copies in the one from the builder package's own App\installer
+# folder. A banner placed only in the tree therefore never shows —
+# v0.35.0's .paf.exe carried the wizard's default image, proven by
+# extracting the shipped file and finding the default bitmap at
+# $PLUGINSDIR\modern-wizard.bmp. The branding that compiles is the
+# builder package's: step 1b above replaces App\installer\
+# PortableApps.comInstaller.bmp with packaging/paf-banner.bmp and
+# App\installer\PortableApps.comInstaller.ico with assets/icon.ico
+# inside the extracted builder package, and step 4 reads the built
+# .paf.exe back to prove both landed. (The header bitmap, generated
+# from AppInfo's appicon.ico with the wizard's MakeHeader tool, was
+# never the problem.)
 #
 # Example (release pipeline):
 #   packaging/build-paf.ps1 -PayloadDir dist/files -OutputDir dist-installer
@@ -99,6 +109,62 @@ $ProgressPreference = 'SilentlyContinue'
 
 function Sha256([string]$path) {
     return (Get-FileHash -Algorithm SHA256 -LiteralPath $path).Hash.ToLowerInvariant()
+}
+
+# Read a BMP's size/format from its header (no decoder needed):
+# BITMAPFILEHEADER (14 bytes, "BM") + BITMAPINFOHEADER (40 bytes).
+# Returns width, height (absolute), bits-per-pixel and compression.
+function Get-BmpInfo([string]$path) {
+    $bytes = [System.IO.File]::ReadAllBytes($path)
+    if ($bytes.Length -lt 54 -or $bytes[0] -ne 0x42 -or $bytes[1] -ne 0x4D) {
+        throw "$path is not a BMP file."
+    }
+    $headerSize = [System.BitConverter]::ToInt32($bytes, 14)
+    if ($headerSize -ne 40) { throw "$path is not a 40-byte BITMAPINFOHEADER BMP." }
+    return [pscustomobject]@{
+        Width        = [System.BitConverter]::ToInt32($bytes, 18)
+        Height       = [Math]::Abs([System.BitConverter]::ToInt32($bytes, 22))
+        BitsPerPixel = [System.BitConverter]::ToInt16($bytes, 28)
+        Compression  = [System.BitConverter]::ToInt32($bytes, 30)
+    }
+}
+
+# The largest PNG frame of an .ico file (the 256px frame, width byte
+# 0), returned as raw bytes — the same bytes a compiled exe carries
+# in its icon resources, so a byte search proves an exe was built
+# from this icon.
+function Get-IcoPngFrame([string]$path) {
+    $bytes = [System.IO.File]::ReadAllBytes($path)
+    if ($bytes.Length -lt 6 -or $bytes[0] -ne 0 -or $bytes[1] -ne 0 -or $bytes[2] -ne 1 -or $bytes[3] -ne 0) {
+        throw "$path is not an .ico file."
+    }
+    $count = [System.BitConverter]::ToUInt16($bytes, 4)
+    for ($i = 0; $i -lt $count; $i++) {
+        $off = 6 + ($i * 16)
+        $width = $bytes[$off]
+        $size = [System.BitConverter]::ToInt32($bytes, $off + 8)
+        $dataOff = [System.BitConverter]::ToInt32($bytes, $off + 12)
+        if ($width -eq 0 -and $size -gt 8 -and $dataOff + $size -le $bytes.Length -and
+            $bytes[$dataOff] -eq 0x89 -and $bytes[$dataOff + 1] -eq 0x50 -and
+            $bytes[$dataOff + 2] -eq 0x4E -and $bytes[$dataOff + 3] -eq 0x47) {
+            return ,$bytes[$dataOff..($dataOff + $size - 1)]
+        }
+    }
+    throw "$path has no 256px PNG frame."
+}
+
+# True when $needle's bytes occur verbatim inside $haystack's bytes.
+function Test-BytesContain([byte[]]$haystack, [byte[]]$needle) {
+    if ($needle.Length -eq 0 -or $needle.Length -gt $haystack.Length) { return $false }
+    for ($i = 0; $i -le $haystack.Length - $needle.Length; $i++) {
+        if ($haystack[$i] -ne $needle[0]) { continue }
+        $found = $true
+        for ($j = 1; $j -lt $needle.Length; $j++) {
+            if ($haystack[$i + $j] -ne $needle[$j]) { $found = $false; break }
+        }
+        if ($found) { return $true }
+    }
+    return $false
 }
 
 # Run a program to the end with its output captured and a timeout:
@@ -258,6 +324,32 @@ try {
     }
     Write-Host "  builder: $((Get-Item -LiteralPath $builder).Length) bytes"
 
+    # ---- 1b. branding into the wizard's own slot -----------------------
+    # The wizard copies $EXEDIR\App\installer\*.* into the tree's
+    # Other\Source and compiles PortableApps.comInstaller.bmp/.ico
+    # into the .paf.exe — and deletes any bitmap of that name placed
+    # in the tree first. So the custom banner and installer icon go
+    # HERE, in the extracted builder package, never in the tree.
+    $bannerSrc = Join-Path $PSScriptRoot 'paf-banner.bmp'
+    $bannerInfo = Get-BmpInfo $bannerSrc
+    if ($bannerInfo.Width -ne 328 -or $bannerInfo.Height -ne 628 -or
+        $bannerInfo.BitsPerPixel -ne 24 -or $bannerInfo.Compression -ne 0) {
+        throw "packaging/paf-banner.bmp must be 328x628, 24-bit, uncompressed (got $($bannerInfo.Width)x$($bannerInfo.Height), $($bannerInfo.BitsPerPixel)-bit, compression $($bannerInfo.Compression))."
+    }
+    $iconSrc = Join-Path $repoRoot 'assets\icon.ico'
+    $wizardBmp = Join-Path $builderDir 'App\installer\PortableApps.comInstaller.bmp'
+    $wizardIco = Join-Path $builderDir 'App\installer\PortableApps.comInstaller.ico'
+    if (-not (Test-Path -LiteralPath $wizardBmp)) { throw "The builder package holds no App\installer\PortableApps.comInstaller.bmp — the pin moved; re-check the branding slot." }
+    if (-not (Test-Path -LiteralPath $wizardIco)) { throw "The builder package holds no App\installer\PortableApps.comInstaller.ico — the pin moved; re-check the branding slot." }
+    $bannerHash = Sha256 $bannerSrc
+    $iconHash = Sha256 $iconSrc
+    $iconFrame = Get-IcoPngFrame $iconSrc
+    Copy-Item -LiteralPath $bannerSrc -Destination $wizardBmp -Force
+    Copy-Item -LiteralPath $iconSrc -Destination $wizardIco -Force
+    if ((Sha256 $wizardBmp) -ne $bannerHash) { throw "The custom banner did not land in the builder package." }
+    if ((Sha256 $wizardIco) -ne $iconHash) { throw "The program icon did not land in the builder package." }
+    Write-Host "  branding: custom banner + program icon in the builder's App\installer slot"
+
     # ---- 2. the tree ----------------------------------------------------
     # The manifest is passed in place: its license_file and icon_file are
     # written relative to packaging\ (../LICENSE, ../assets/icon.ico),
@@ -289,12 +381,8 @@ try {
     }
     [System.IO.File]::WriteAllText($installerIni,
         "[MainDirectories]`r`nRemoveAppDirectory=true`r`nRemoveDataDirectory=false`r`nRemoveOtherDirectory=true`r`n")
-    # The custom banner, in the slot the generated installer's script
-    # names. See the note at the top of this file for what the pinned
-    # wizard does with it.
-    $sourceDir = Join-Path $tree 'Other\Source'
-    New-Item -ItemType Directory -Force $sourceDir | Out-Null
-    Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'paf-banner.bmp') -Destination (Join-Path $sourceDir 'PortableApps.comInstaller.bmp')
+    # No banner goes in the tree: the wizard deletes tree-side
+    # bitmaps and compiles the builder package's own (step 1b).
 
     # ---- 4. the builder, and the read-back ------------------------------
     Write-Host '--- PortableApps.com Installer'
@@ -321,6 +409,42 @@ try {
     if ($bytes.Length -lt 2 -or $bytes[0] -ne 0x4D -or $bytes[1] -ne 0x5A) {
         throw "$pafName does not start with MZ: it is not a Windows program."
     }
+
+    # ---- preflight: read the branding + cleanup back out of the ------
+    # BUILT .paf.exe. The wizard compiles the banner and icon INTO the
+    # installer (MUI_WELCOMEFINISHPAGE_BITMAP + Icon); it does not
+    # ship Other\Source in the payload, so no tree-side file can ever
+    # be read back. The banner is read back as the NSIS reserved file
+    # 7-Zip surfaces as $PLUGINSDIR\modern-wizard.bmp and must be
+    # hash-equal to packaging/paf-banner.bmp; the icon as the
+    # installer's PE file icon (its 256px PNG frame). A failure here
+    # is a release blocker, not a warning — v0.35.0 shipped the
+    # wizard's default banner precisely because nothing checked.
+    $verifyDir = Join-Path $work 'verify'
+    $r = Invoke-Program $sevenZip @('x', '-y', "-o$verifyDir", $paf) 120
+    if ($r.Code -ne 0) { throw "7-Zip could not open the built $pafName (exit $($r.Code)): $($r.Out) $($r.Err)" }
+    $preflight = New-Object System.Collections.Generic.List[string]
+    $builtBmp = Join-Path $verifyDir '$PLUGINSDIR\modern-wizard.bmp'
+    if (-not (Test-Path -LiteralPath $builtBmp)) { $preflight.Add('built .paf.exe holds no $PLUGINSDIR\modern-wizard.bmp (the compiled-in installer banner is missing)') }
+    elseif ((Sha256 $builtBmp) -ne $bannerHash) { $preflight.Add('built .paf.exe banner is not packaging/paf-banner.bmp') }
+    else {
+        $builtBmpInfo = Get-BmpInfo $builtBmp
+        if ($builtBmpInfo.Width -ne 328 -or $builtBmpInfo.Height -ne 628) { $preflight.Add("built .paf.exe banner is $($builtBmpInfo.Width)x$($builtBmpInfo.Height), not 328x628") }
+    }
+    if (-not (Test-BytesContain $bytes $iconFrame)) { $preflight.Add('built .paf.exe does not carry the program icon frame (its file icon is not assets/icon.ico)') }
+    $builtInstallerIni = Join-Path $verifyDir 'App\AppInfo\installer.ini'
+    if (-not (Test-Path -LiteralPath $builtInstallerIni)) { $preflight.Add('built .paf.exe holds no App\AppInfo\installer.ini (the upgrade rule is missing)') }
+    else {
+        $builtIniText = [System.IO.File]::ReadAllText($builtInstallerIni)
+        foreach ($need in @('RemoveAppDirectory=true', 'RemoveDataDirectory=false', 'RemoveOtherDirectory=true')) {
+            if (-not $builtIniText.Contains($need)) { $preflight.Add("installer.ini in the built .paf.exe is missing '$need'") }
+        }
+    }
+    $zips = @(Get-ChildItem -LiteralPath $work -Filter '*.zip' -File -Force -Recurse -ErrorAction SilentlyContinue)
+    if ($zips.Count -gt 0) { $preflight.Add("a portable .zip was produced ($($zips[0].Name)); the portable is a .paf.exe only") }
+    if ($preflight.Count -gt 0) { throw "PAF preflight failed: $($preflight -join '; ')." }
+    Write-Host '  preflight: .paf.exe only, compiled banner + icon match, Data-preserving upgrade rule inside the built artifact'
+
     $outFile = Join-Path $OutputDir $pafName
     Copy-Item -LiteralPath $paf -Destination $outFile -Force
     Write-Host "Built $outFile"
