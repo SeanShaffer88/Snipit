@@ -15,7 +15,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [S
 - **A crash leaves a local dump.** When an unhandled exception ends the app, it writes a small dump file (`crash-<date>-<time>.dmp`) next to the log, keeping the newest three. The dump stays on your machine — Snipit has no network code and sends nothing anywhere — and gives a hard crash something diagnosable.
 - **`QUALITY.md` and `PARITY.md`** at the repo root: the quality self-assessment with evidence states, and an honest feature comparison against the leading capture tools.
 
-  ## [0.35.1] - 2026-12-08
+  ## [0.35] - 2026-12-08
+
 ### Fixed
 
 - **The portable installer's custom banner actually shows now.** In 0.35.0 the banner bitmap sat in the package tree, where the PortableApps.com wizard deletes it before compiling and substitutes its own default — so the shipped package opened with the stock image (proven by extracting the shipped file). The build now writes the banner and the matching installer icon into the builder package's own branding slot before the wizard runs, and reads the finished `.paf.exe` back to prove the compiled banner, the program icon and the Data-preserving upgrade rule are really inside before anything is released.
