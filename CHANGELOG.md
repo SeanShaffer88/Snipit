@@ -4,6 +4,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [S
 
 ## [Unreleased]
 
+## [0.35.0] - 2026-12-08
+
 ### Changed
 
 - **The portable download is a PortableApps.com package now.** Releases ship `SnipitPortable_<version>.paf.exe` instead of the portable zip (the release set is Setup.exe, the package, and SHA256SUMS.txt). The package is built by `packaging/build-paf.ps1`: CrimsonInstall `paf-tree` makes the PortableApps tree from the same payload, and the official PortableApps.com Installer — hash-pinned in `packaging/crimsoninstall.json`, like the packager — builds it. Upgrading runs the new package over the old folder: `App` and `Other` are replaced, `Data` is preserved (written out in the tree's `installer.ini`, not left to defaults).
