@@ -4,6 +4,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [S
 
 ## [Unreleased]
 
+## [0.36.1] - 2026-12-08
+
+### Fixed
+
+- **Selected text stays readable.** In the captured-text window — and every text box on the theme — selecting text painted an opaque dark-red block that hid the words under it. The highlight is translucent now, the selected text is drawn in white, and text selection renders outside the adorner layer so that white is actually honoured; before, the framework ignored it and the opaque overlay covered the glyphs.
+
 ## [0.36.0] - 2026-12-08
 
 ### Changed

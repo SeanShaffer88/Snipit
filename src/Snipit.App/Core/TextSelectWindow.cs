@@ -176,8 +176,10 @@ internal sealed class TextSelectWindow : Window
 
     /// <summary>
     /// Sets the selection colours and caret for a dark surface, after the theme has run.
-    /// A highlight that matches the text colour (or the theme's ink on a dark highlight) hides
-    /// the selection entirely; Carmine with white text is the one palette that stays legible.
+    /// The highlight is Carmine with white selected text, kept translucent: at full opacity
+    /// the framework paints the highlight as an opaque overlay and the selected words are
+    /// hidden under it. SelectionTextBrush carries the white, and it is honoured because
+    /// the project file turns adorner selection rendering off.
     /// </summary>
     private void StyleSelectionSurface()
     {
@@ -188,7 +190,7 @@ internal sealed class TextSelectWindow : Window
         _box.CaretBrush = TesselTheme.Foreground;
         _box.SelectionBrush = TesselTheme.Selection;
         _box.SelectionTextBrush = TesselTheme.SelectionText;
-        _box.SelectionOpacity = 1.0;
+        _box.SelectionOpacity = 0.6;
     }
 
     // ---- selection ----------------------------------------------------------------------------

@@ -15,7 +15,7 @@
 ; Stable, unique, never changes for this app.
 AppId={{3114132b-886c-4c1f-9e39-8d9cd4fa970d}}
 AppName=Snipit
-AppVersion=0.36.0
+AppVersion=0.36.1
 AppPublisher=Sean Shaffer
 AppPublisherURL=https://github.com/SeanShaffer88/Snipit
 DefaultDirName={localappdata}\Programs\Snipit
@@ -23,7 +23,7 @@ DefaultGroupName=Snipit
 PrivilegesRequired=lowest
 ArchitecturesInstallIn64BitMode=x64
 OutputDir=dist-installer
-OutputBaseFilename=Snipit-0.36.0-Setup
+OutputBaseFilename=Snipit-0.36.1-Setup
 SetupIconFile=assets\icon.ico
 
 [Files]
