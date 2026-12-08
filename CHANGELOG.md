@@ -4,6 +4,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [S
 
 ## [Unreleased]
 
+## [0.38.0] - 2026-12-08
+
+### Added
+
+- **The app records one launch measurement.** The record holds the time to ready and the memory in use. The app writes one `[launch]` line to `run.log` at each start. The numbers come from real runs. The app uses no estimate.
+
 ## [0.37.0] - 2026-12-08
 
 ### Changed
