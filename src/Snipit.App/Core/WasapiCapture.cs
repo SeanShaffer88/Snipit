@@ -7,9 +7,12 @@ namespace Snipit;
 /// WASAPI shared-mode capture of one default endpoint — the render endpoint
 /// with the loopback flag for system sound, or the capture endpoint for the
 /// microphone — written straight to a WAV file (stereo 16-bit at the device's
-/// mix rate) on a background thread. Classic COM interop only. Start returns
-/// null when the endpoint does not exist or cannot be opened, and the caller
-/// simply records without that source.
+/// mix rate) on a background thread. The stream runs in WASAPI event-driven
+/// mode: the capture thread waits on the buffer-ready event instead of
+/// polling, and capture failures are logged (the file keeps whatever was
+/// written). Classic COM interop only. Start returns null when the endpoint
+/// does not exist or cannot be opened, and the caller simply records without
+/// that source.
 /// </summary>
 internal sealed class WasapiCapture : IDisposable
 {
@@ -19,6 +22,8 @@ internal sealed class WasapiCapture : IDisposable
     private readonly FileStream _file;
     private readonly int _channels, _bits, _formatTag;
     private readonly Thread _thread;
+    private readonly EventWaitHandle _bufferReady;
+    private readonly ManualResetEvent _stopSignal = new(false);
     private volatile bool _stop;
     private bool _disposed;
 
@@ -26,9 +31,9 @@ internal sealed class WasapiCapture : IDisposable
     public string Path { get; }
 
     private WasapiCapture(IAudioClient client, IAudioCaptureClient capture, WavWriter writer, FileStream file,
-        int sampleRate, int channels, int bits, int formatTag, string path)
+        EventWaitHandle bufferReady, int sampleRate, int channels, int bits, int formatTag, string path)
     {
-        _client = client; _capture = capture; _writer = writer; _file = file;
+        _client = client; _capture = capture; _writer = writer; _file = file; _bufferReady = bufferReady;
         SampleRate = sampleRate; _channels = channels; _bits = bits; _formatTag = formatTag; Path = path;
         _thread = new Thread(Run) { IsBackground = true, Name = "Snipit audio capture" };
     }
@@ -36,6 +41,7 @@ internal sealed class WasapiCapture : IDisposable
     public static WasapiCapture? Start(bool loopback, string wavPath)
     {
         FileStream? file = null;
+        EventWaitHandle? bufferReady = null;
         try
         {
             var enumerator = (IMMDeviceEnumerator)new MMDeviceEnumerator();
@@ -49,7 +55,7 @@ internal sealed class WasapiCapture : IDisposable
             int tag = fmt.wFormatTag;
             if (tag == WAVE_FORMAT_EXTENSIBLE && fmt.cbSize >= 24)
                 tag = Marshal.ReadInt32(fmtPtr, 24); // the SubFormat GUID's first field carries the real tag
-            uint flags = loopback ? AUDCLNT_STREAMFLAGS_LOOPBACK : 0;
+            uint flags = (loopback ? AUDCLNT_STREAMFLAGS_LOOPBACK : 0) | AUDCLNT_STREAMFLAGS_EVENTCALLBACK;
             int initHr;
             try { initHr = client.Initialize(AUDCLNT_SHAREMODE_SHARED, flags, 10_000_000, 0, fmtPtr, IntPtr.Zero); }
             finally { Marshal.FreeCoTaskMem(fmtPtr); }
@@ -57,29 +63,39 @@ internal sealed class WasapiCapture : IDisposable
             var captureIid = typeof(IAudioCaptureClient).GUID;
             if (client.GetService(ref captureIid, out object captureObj) < 0 || captureObj is not IAudioCaptureClient capture)
                 return null;
-            if (client.Start() < 0) return null;
+            bufferReady = new EventWaitHandle(false, EventResetMode.AutoReset);
+            if (client.SetEventHandle(bufferReady.SafeWaitHandle.DangerousGetHandle()) < 0) { bufferReady.Dispose(); bufferReady = null; return null; }
+            if (client.Start() < 0) { bufferReady.Dispose(); bufferReady = null; return null; }
 
             file = new FileStream(wavPath, FileMode.Create, FileAccess.Write, FileShare.Read);
             var writer = new WavWriter(file, (int)fmt.nSamplesPerSec, 2);
-            var cap = new WasapiCapture(client, capture, writer, file, (int)fmt.nSamplesPerSec, fmt.nChannels, fmt.wBitsPerSample, tag, wavPath);
+            var cap = new WasapiCapture(client, capture, writer, file, bufferReady, (int)fmt.nSamplesPerSec, fmt.nChannels, fmt.wBitsPerSample, tag, wavPath);
+            bufferReady = null; // the capture owns the event now
             cap._thread.Start();
             return cap;
         }
-        catch { file?.Dispose(); return null; }
+        catch (Exception ex)
+        {
+            Log.Warn($"Audio capture could not start ({(loopback ? "system sound" : "microphone")}); recording continues without it: {ex.Message}");
+            file?.Dispose();
+            bufferReady?.Dispose();
+            return null;
+        }
     }
 
     private void Run()
     {
         var scratch = new short[48000 * 2]; // up to a second of stereo per packet batch; regrown if a packet is bigger
+        var wait = new WaitHandle[] { _bufferReady, _stopSignal };
         try
         {
             while (!_stop)
             {
-                if (_capture.GetNextPacketSize(out uint packet) < 0) break;
-                if (packet == 0) { Thread.Sleep(5); continue; }
+                if (_capture.GetNextPacketSize(out uint packet) < 0) { Log.Warn("Audio capture ended early: reading the packet size failed."); break; }
+                if (packet == 0) { WaitHandle.WaitAny(wait); continue; }
                 while (packet > 0 && !_stop)
                 {
-                    if (_capture.GetBuffer(out IntPtr data, out uint frames, out uint flags, out _, out _) < 0) return;
+                    if (_capture.GetBuffer(out IntPtr data, out uint frames, out uint flags, out _, out _) < 0) { Log.Warn("Audio capture ended early: reading a packet failed."); return; }
                     try
                     {
                         int needed = (int)frames * 2;
@@ -89,11 +105,11 @@ internal sealed class WasapiCapture : IDisposable
                         _writer.Write(scratch.AsSpan(0, needed));
                     }
                     finally { _capture.ReleaseBuffer(frames); }
-                    if (_capture.GetNextPacketSize(out packet) < 0) return;
+                    if (_capture.GetNextPacketSize(out packet) < 0) { Log.Warn("Audio capture ended early: reading the packet size failed."); return; }
                 }
             }
         }
-        catch { /* the file keeps whatever was written; the recorder logs the gap */ }
+        catch (Exception ex) { Log.Error("Audio capture thread failed; the file keeps whatever was written", ex); }
     }
 
     /// <summary>Converts one packet of the device mix format into stereo 16-bit PCM.</summary>
@@ -122,10 +138,13 @@ internal sealed class WasapiCapture : IDisposable
         if (_disposed) return;
         _disposed = true;
         _stop = true;
+        _stopSignal.Set();
         _thread.Join(TimeSpan.FromSeconds(2));
         try { _client.Stop(); } catch (Exception ex) { Log.Debug("Ignored during cleanup: " + ex.Message); }
         _writer.Dispose();
         _file.Dispose();
+        _bufferReady.Dispose();
+        _stopSignal.Dispose();
     }
 
     // ---- WASAPI COM ---------------------------------------------------------------
@@ -133,6 +152,7 @@ internal sealed class WasapiCapture : IDisposable
     private const int CLSCTX_ALL = 0x17;
     private const int AUDCLNT_SHAREMODE_SHARED = 0;
     private const uint AUDCLNT_STREAMFLAGS_LOOPBACK = 0x00020000;
+    private const uint AUDCLNT_STREAMFLAGS_EVENTCALLBACK = 0x00040000;
     private const uint AUDCLNT_BUFFERFLAGS_SILENT = 0x2;
     private const int WAVE_FORMAT_PCM = 1, WAVE_FORMAT_IEEE_FLOAT = 3, WAVE_FORMAT_EXTENSIBLE = 0xFFFE;
 
