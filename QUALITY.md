@@ -1,0 +1,43 @@
+# Quality — Snipit
+
+Self-assessment against the Elite Software Master Prompt's quality bar.
+Every claim carries its evidence state: **Verified** (checked, with the check
+named), **Partial** (partly checked), or **Unverified** (not checked — never
+presented as done). Updated with each release; last updated for v0.36.0.
+
+## Gates
+
+| Gate | State | Evidence |
+|---|---|---|
+| Full build, warnings as errors | **Verified** | CI `build-and-test` on every PR and `main` push; Release configuration. |
+| Full self-test suite | **Verified** | Same CI job runs `tests/Snipit.SelfTest` on windows-latest; the suite covers every headless Core module plus perf ceilings. No filtered subsets are accepted as a gate. |
+| Packaging guards | **Verified** | `tests/Test-Packaging.ps1` in CI and in the release workflow: packager pins hash-checked, release asset set exact, PAF banner/icon/upgrade rule read back from the built `.paf.exe`. |
+| Release verification | **Verified** | Tag-only CI-built releases; both binaries re-downloaded and hash-checked against SHA256SUMS.txt after publishing (v0.34.0, v0.35.0, v0.35.1). |
+
+## Engineering
+
+| Area | State | Notes |
+|---|---|---|
+| Dependencies | **Verified** | Zero NuGet references in the whole tree; encoders, OCR glue and mixing are in-repo. Native surface is in-box Windows plus the bundled, hash-pinned LGPL FFmpeg. |
+| Unsafe code | **Verified** | No `unsafe` blocks in `src/`. |
+| Layering | **Verified** | Headless `Snipit.Core` (plain net10.0) holds the logic; `Snipit.App` is the Windows surface. Features are implemented as operations first, then wired to the UI/CLI. |
+| Error handling | **Verified (headless) / Partial (runtime)** | Typed `Failure` results, bounded diagnostics channel, settings quarantine (`.bad-<timestamp>`) instead of silent discard, atomic file writes. |
+| Logging | **Verified (headless)** | Timestamped `run.log` with structural secret redaction in `LogPolicy.Sanitize`; hook threads never do file I/O (deferred queue). |
+| Crash artifact | **Partial** | A fatal crash writes a local minidump beside the log (newest three kept); never transmitted. The write path is Windows runtime — **Unverified**. |
+| Performance budgets | **Partial** | Perf ceilings exist in the self-test for the scroll-stitch, compose, redaction and undo paths. No measured CPU/RAM/startup baseline exists yet — none is claimed. |
+| Accessibility | **Partial** | Automation names/help/live regions, high-contrast fallbacks, WCAG contrast math pinned by tests. Screen-reader behaviour of the overlay windows is **Unverified**. |
+| Known large files | **Noted** | `EditorWindow.cs` and `AppHost.cs` concentrate several responsibilities; they are split opportunistically with the next feature that touches them, not in a standalone refactor. |
+
+## Privacy and safety
+
+| Rule | State | Evidence |
+|---|---|---|
+| No network code | **Verified** | Source search over `src/`: no HttpClient, sockets, telemetry, analytics or update checks. The only downloads in the repo are hash-pinned tools in the release workflow. |
+| Secrets at rest | **Verified (headless) / Partial (runtime)** | The workflow trust key is DPAPI-wrapped (HKCU for installed copies, a wrapped file in `Data` for portable ones) and fails closed on unwrap failure; the DPAPI round-trip on Windows is **Unverified**. |
+| Host state | **Partial** | HKCU only; the Print Screen override is recorded before it is taken and restored on exit, crash, logoff, `--restore-printscreen`, `--clean` and uninstall (`pre_uninstall`). Portable copies keep state in the package `Data` folder. End-to-end residue checks on Windows are **Unverified**. |
+
+## Honest gaps
+
+- No Windows runtime verification for v0.31+ in this workspace; the last field-verified build is v0.30.1 (2026-12-05). Runtime claims stay **Unverified** until a real run proves them.
+- No performance baseline document with measured numbers.
+- DPI awareness is set by a runtime call, not the manifest (the SDK refuses DPI keys when WinForms is referenced — documented in AUDIT.md).
