@@ -29,6 +29,7 @@ internal sealed class WorkflowWindow : Window
         Width = 680;
         Height = 440;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        ShowInTaskbar = true;
         ResizeMode = ResizeMode.NoResize;
 
         foreach (var a in WorkflowPlan.ApplyTos) _applyTo.Items.Add(a);

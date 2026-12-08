@@ -32,7 +32,7 @@ internal sealed class CaptureLauncherWindow : Window
         WindowStartupLocation = WindowStartupLocation.Manual;
         AllowsTransparency = true;
         Background = Brushes.Transparent;
-        ShowInTaskbar = false;
+        ShowInTaskbar = true;
         Topmost = true;
         AutomationProperties.SetName(this, Title);
 

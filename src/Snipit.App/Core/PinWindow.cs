@@ -23,7 +23,7 @@ internal sealed class PinWindow : Window
         MinWidth = 60; MinHeight = 40;
         WindowStyle = WindowStyle.None;
         ResizeMode = ResizeMode.NoResize;
-        ShowInTaskbar = false;
+        ShowInTaskbar = true;
         Topmost = true;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         Background = new SolidColorBrush(Color.FromRgb(0x23, 0x23, 0x26));

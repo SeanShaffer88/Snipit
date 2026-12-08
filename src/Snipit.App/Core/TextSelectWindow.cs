@@ -70,7 +70,7 @@ internal sealed class TextSelectWindow : Window
         Left = Math.Max(0, (rect.X - b.X) / s + b.X / s - Width / 2);
         Top = Math.Max(0, (rect.Y - b.Y) / s + b.Y / s - Height / 2);
         Topmost = true;
-        ShowInTaskbar = false;
+        ShowInTaskbar = true;
         AutomationProperties.SetName(this, "Snipit captured text");
 
         var heading = new TextBlock { Text = "Captured text", FontSize = 15, FontWeight = FontWeights.SemiBold };

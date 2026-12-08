@@ -35,6 +35,7 @@ internal sealed class ExportWindow : Window
         Width = 560;
         Height = 400;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        ShowInTaskbar = true;
         ResizeMode = ResizeMode.NoResize;
 
         _file.Text = initialFile ?? "";
