@@ -4,6 +4,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [S
 
 ## [Unreleased]
 
+## [0.35.1] - 2026-12-08
+
+### Fixed
+
+- **The portable installer's custom banner actually shows now.** In 0.35.0 the banner bitmap sat in the package tree, where the PortableApps.com wizard deletes it before compiling and substitutes its own default — so the shipped package opened with the stock image (proven by extracting the shipped file). The build now writes the banner and the matching installer icon into the builder package's own branding slot before the wizard runs, and reads the finished `.paf.exe` back to prove the compiled banner, the program icon and the Data-preserving upgrade rule are really inside before anything is released.
+
 ## [0.35.0] - 2026-12-08
 
 ### Changed
