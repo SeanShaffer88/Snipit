@@ -77,8 +77,18 @@ public static class ScrollStitch
         if (width < 1 || accHeight < 1 || stripHeight < 1) return 0;
         if (accumulated.Length < accHeight * rowBytes || strip.Length < stripHeight * rowBytes) return 0;
         int max = Math.Min(accHeight, stripHeight);
+        // Probe first (RESOURCE-REVIEW §3.1): a candidate can be rejected by its first
+        // few rows, so only a candidate that survives the probe is compared in full.
+        // The probe is a prefix of the full comparison, so a real match always passes
+        // it — same result, same order, far fewer bytes compared in the no-match case
+        // (the common end-of-page case, previously the most expensive one).
+        const int ProbeRows = 8;
         for (int k = max; k >= 1; k--)
         {
+            int probe = Math.Min(ProbeRows, k);
+            var aProbe = accumulated.Slice((accHeight - k) * rowBytes, probe * rowBytes);
+            var bProbe = strip.Slice(0, probe * rowBytes);
+            if (!aProbe.SequenceEqual(bProbe)) continue;
             var a = accumulated.Slice((accHeight - k) * rowBytes, k * rowBytes);
             var b = strip.Slice(0, k * rowBytes);
             if (a.SequenceEqual(b)) return k;

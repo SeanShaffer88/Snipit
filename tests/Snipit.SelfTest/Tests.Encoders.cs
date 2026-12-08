@@ -268,6 +268,74 @@ static partial class Tests
             Check(ScrollStitch.FindOverlap(acc, 6, Slice(full, 3, 4, 6), 6, 3) == 2, "overlap: bottom of accumulated matches top of next strip");
             Check(ScrollStitch.FindOverlap(acc, 6, Slice(full, 3, 6, 4), 4, 3) == 0, "overlap: abutting strips have zero overlap");
             Check(ScrollStitch.FindOverlap(acc, 6, Slice(full, 3, 0, 6), 6, 3) == 6, "overlap: a repeated strip reports full overlap (zero new rows) — the caller's stop signal");
+
+            // Equivalence (RESOURCE-REVIEW §3.1): the probe-first FindOverlap must return
+            // exactly what the original naive full-compare search returned, on every case.
+            // The reference below is that original algorithm, kept in the test on purpose.
+            static int NaiveFindOverlap(ReadOnlySpan<byte> accumulated, int accHeight, ReadOnlySpan<byte> strip, int stripHeight, int width)
+            {
+                int rowBytes = width * 4;
+                if (width < 1 || accHeight < 1 || stripHeight < 1) return 0;
+                if (accumulated.Length < accHeight * rowBytes || strip.Length < stripHeight * rowBytes) return 0;
+                int max = Math.Min(accHeight, stripHeight);
+                for (int k = max; k >= 1; k--)
+                {
+                    var a = accumulated.Slice((accHeight - k) * rowBytes, k * rowBytes);
+                    var b = strip.Slice(0, k * rowBytes);
+                    if (a.SequenceEqual(b)) return k;
+                }
+                return 0;
+            }
+            var rng = new Random(20261207);
+            bool overlapEq = true;
+            for (int trial = 0; trial < 400 && overlapEq; trial++)
+            {
+                int w = new[] { 3, 7, 16 }[rng.Next(3)];
+                int accH = rng.Next(1, 21), stripH = rng.Next(1, 21);
+                var aImg = new byte[w * accH * 4]; rng.NextBytes(aImg);
+                var sImg = new byte[w * stripH * 4]; rng.NextBytes(sImg);
+                if (trial % 2 == 0 && accH > 1 && stripH > 1)
+                {
+                    // Splice a real overlap: the strip starts with the bottom rows of acc.
+                    int k = rng.Next(1, Math.Min(accH, stripH) + 1);
+                    Array.Copy(aImg, (accH - k) * w * 4, sImg, 0, k * w * 4);
+                }
+                if (ScrollStitch.FindOverlap(aImg, accH, sImg, stripH, w) != NaiveFindOverlap(aImg, accH, sImg, stripH, w)) overlapEq = false;
+            }
+            Check(overlapEq, "overlap: probe-first search matches the naive full-compare search on randomised cases");
+
+            // ScrollBuffer (§3.2): growth keeps Height == used rows and the pixels exact,
+            // and the result equals the old allocate-and-copy-every-strip accumulation.
+            var buf = new ScrollBuffer(3, Slice(full, 3, 0, 6), 6);
+            buf.Append(Slice(full, 3, 4, 6), skipRows: 2, takeRows: 4);
+            Check(buf.Height == 10 && buf.ToArray().SequenceEqual(full), "scroll buffer: appended rows land exactly, height is the used rows");
+            var rng2 = new Random(42);
+            bool bufEq = true;
+            for (int trial = 0; trial < 60 && bufEq; trial++)
+            {
+                int w = new[] { 3, 7, 16 }[rng2.Next(3)];
+                int viewH = rng2.Next(2, 12);
+                var page = new byte[w * viewH * 6 * 4]; rng2.NextBytes(page);
+                var naive = page.AsSpan(0, viewH * w * 4).ToArray();
+                var grow = new ScrollBuffer(w, naive, viewH);
+                int used = viewH;
+                for (int s = 0; s < 5; s++)
+                {
+                    int overlap = rng2.Next(0, viewH);
+                    int take = Math.Min(viewH - overlap, page.Length / (w * 4) - used);
+                    if (take <= 0) break;
+                    var strip = page.AsSpan((used - overlap) * w * 4, viewH * w * 4).ToArray();
+                    var grownNaive = new byte[w * (used + take) * 4];
+                    Array.Copy(naive, grownNaive, naive.Length);
+                    Array.Copy(strip, overlap * w * 4, grownNaive, naive.Length, take * w * 4);
+                    naive = grownNaive;
+                    grow.Append(strip, overlap, take);
+                    used += take;
+                    if (grow.Height != used || !grow.ToArray().SequenceEqual(naive)) { bufEq = false; break; }
+                }
+                if (grow.CapacityRows < grow.Height) bufEq = false;
+            }
+            Check(bufEq, "scroll buffer: growable accumulation matches allocate-and-copy on randomised strip runs");
         }
 
         Tests.Area("OcrText");

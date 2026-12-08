@@ -8,6 +8,7 @@ namespace Snipit;
 /// Low-level mouse + keyboard hooks (§3A.1), installed on the UI thread. Handlers return true to swallow
 /// the event. Overlays are click-through, so this is the only thing that sees picker input.
 /// Keys pressed with Ctrl/Alt/Win held are never swallowed, so system shortcuts keep working.
+/// Handler failures are logged through Log.ErrorDeferred: a hook callback never does file I/O.
 /// </summary>
 internal sealed class InputHook : IDisposable
 {
@@ -70,7 +71,7 @@ internal sealed class InputHook : IDisposable
                     if (down)
                     {
                         LastInputTick = Environment.TickCount64;
-                        if (vk == 0x1B && PanicEscape is { } panic && _chord.Press(LastInputTick)) { try { panic(); } catch (Exception ex) { Log.Error("Panic escape failed", ex); } }
+                        if (vk == 0x1B && PanicEscape is { } panic && _chord.Press(LastInputTick)) { try { panic(); } catch (Exception ex) { Log.ErrorDeferred("Panic escape failed", ex); } }
                         if (!NativeMethods.CtrlAltWinDown() && KeyDown?.Invoke(vk) == true)
                         {
                             _swallowedKeys.Add(vk);
@@ -83,7 +84,7 @@ internal sealed class InputHook : IDisposable
                     }
                 }
             }
-            catch (Exception ex) { Log.Error("Keyboard hook handler failed", ex); }
+            catch (Exception ex) { Log.ErrorDeferred("Keyboard hook handler failed", ex); }
         }
         return NativeMethods.CallNextHookEx(_kb, code, wParam, lParam);
     }
@@ -133,7 +134,7 @@ internal sealed class InputHook : IDisposable
                     }
                 }
             }
-            catch (Exception ex) { Log.Error("Mouse hook handler failed", ex); }
+            catch (Exception ex) { Log.ErrorDeferred("Mouse hook handler failed", ex); }
         }
         return NativeMethods.CallNextHookEx(_ms, code, wParam, lParam);
     }

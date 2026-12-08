@@ -68,6 +68,19 @@ static partial class Tests
             Check(WcagContrast.Ratio("#E8939F", "#232326") >= WcagContrast.AaLargeOrUi, "contrast: focus ring colour meets 3:1 on the bar");
             var badHex = false; try { WcagContrast.Luminance("red"); } catch (FormatException) { badHex = true; }
             Check(badHex, "contrast: malformed colour rejected");
+            // Equivalence: WcagContrast is an adapter over ContrastRatio (the one
+            // implementation), so both surfaces must agree exactly on every pair.
+            bool contrastEq = true;
+            foreach (var a in new[] { "#000000", "#FFFFFF", "#E6E3E1", "#960018", "#123456", "#ABCDEF" })
+            foreach (var b in new[] { "#000000", "#FFFFFF", "#232326", "#E8939F", "#FEDCBA" })
+            {
+                ContrastRatio.TryParse(a, out var ca); ContrastRatio.TryParse(b, out var cb);
+                if (Math.Abs(WcagContrast.Ratio(a, b) - ContrastRatio.Between(ca, cb)) > 1e-12) contrastEq = false;
+                if (Math.Abs(WcagContrast.Luminance(a) - ContrastRatio.Luminance(ca.R, ca.G, ca.B)) > 1e-12) contrastEq = false;
+            }
+            Check(contrastEq, "contrast: hex adapter and byte implementation agree on every pair");
+            var noHash = false; try { WcagContrast.Luminance("FF8000"); } catch (FormatException) { noHash = true; }
+            Check(noHash, "contrast: the hex adapter still requires the leading # (strict surface kept)");
         }
 
 

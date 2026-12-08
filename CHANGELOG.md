@@ -2,7 +2,19 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [SemVer](https://semver.org/).
 
-## [Unreleased]
+## [0.34.0] - 2026-12-07
+
+### Fixed
+
+- **Scrolling capture is much cheaper at the end of a page.** The overlap search compared every candidate strip in full; the no-match case — the normal last step of a wheel scroll capture — was the most expensive one. It now probes a few rows first and only compares survivors in full, with the same result. The wheel path also grows one accumulation buffer instead of copying the whole image again for every strip.
+- **Uninstalling hands Print Screen back.** The uninstaller now runs `Snipit.exe --restore-printscreen` before removing anything, so the setting is restored even when Snipit was killed hard before the uninstall. The manual step still works as a fallback.
+- **Recording allocates far less per frame.** The GIF recorder reuses one frame canvas, the MP4 pixel path rotates three, and the capture readback reuses its staging texture instead of building a new one for every frame.
+
+### Changed
+
+- **The workflow trust key is stored protected.** It is wrapped with DPAPI for the current user instead of sitting in the registry as raw bytes. Keys from older builds are re-stored wrapped the first time they are read, so existing approvals keep working.
+- **Log lines are scrubbed before they are written.** Anything shaped like a password, token or service key is replaced with `[redacted]` in `run.log`, whatever code path wrote the line.
+- **Hook failures are logged off the hook thread.** A failed input-hook handler used to write to the log file inside the callback; it now queues the line for a background writer, so a slow disk cannot cost the session its hooks.
 
 ## [0.33.3] - 2026-12-07
 

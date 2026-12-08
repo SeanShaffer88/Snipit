@@ -1,7 +1,10 @@
 # Resource review — CPU, memory, disk and I/O
 
-Reviewed at `0.30.1` (`arena/391ae1ba-snipit`). Nothing here is applied yet; each item is a
-proposal with its cost, benefit and the way to prove it. Every number that follows was
+Reviewed at `0.30.1` (`arena/391ae1ba-snipit`). Each item is a
+proposal with its cost, benefit and the way to prove it.
+
+**Status update (P1 top-7 batch, after 0.33.3):** proposals 3.1, 3.2, 3.3 and 3.4 are
+**applied** — see the note at the head of each one. 3.5–3.8 remain proposals. Every number that follows was
 produced by a measurement in this review, and where a number could not be measured it says so
 instead of being estimated.
 
@@ -109,6 +112,8 @@ Each proposal states the resource, the change, the trade-off, and the test.
 
 ### 3.1 `ScrollStitch.FindOverlap`: probe 8 rows before comparing `k` rows — *biggest CPU win*
 
+**Applied** in the P1 top-7 batch, exactly as proposed below, with the randomised old-vs-new equivalence check and the no-match timing ceiling added to the self-test suite.
+
 **Saves:** CPU time in a scrolling capture, worst case ~10 GB of byte comparison → ~0.2 MB, i.e.
 the 0.5–3.3 s spent finding "no overlap" at the end of every capture drops to microseconds. Also
 removes the case where a UI freeze during the capture is blamed on the capture itself.
@@ -147,6 +152,8 @@ check so it stays that way, and add a timing ceiling to `Tests.Perf.cs`
 
 ### 3.2 Scroll capture: stop re-copying the accumulated image every strip — *biggest memory win*
 
+**Applied** in the P1 top-7 batch as a Core `ScrollBuffer` (capacity separate from used rows, doubling growth), used by the wheel path in `ScrollCapture`; equivalence and growth are covered by the self-test suite. Windows runtime remains unverified.
+
 **Saves:** ~1 GB of memcpy and repeated 186 MB allocations per large capture; peak working set
 falls from ~200 MB to the size of one image plus slack, and LOH churn largely disappears.
 
@@ -178,6 +185,8 @@ existing `ScrollStitch.Compose` checks.
 
 ### 3.3 Reuse the staging texture and the device-context wrappers in `ReadSurface`
 
+**Applied** in the P1 top-7 batch: `WgcCapture` keeps a single readback cache entry (staging texture + the two RCWs) keyed by (device, context, size), dropped on `InvalidateDevice` and when a `WgcStream` releases its device. Landed without the Windows recording check this section asks for — that check is still owed, and recording runtime stays unverified until it happens.
+
 **Saves:** a D3D texture creation and two RCW creations per recorded frame, plus the staging
 texture's VRAM, for the entire length of a region/webcam/GIF recording.
 
@@ -200,6 +209,8 @@ leaks a texture per device rebuild.
 real Windows machine to test on**; it is the change I would least want to land blind.
 
 ### 3.4 Reuse the destination buffer in `PixelCanvas.Compose`
+
+**Applied** in the P1 top-7 batch, with the rotation this section requires: `Compose` takes an optional reuse buffer; the GIF recorder (synchronous consumer) reuses one, and the MP4 pixel path rotates three — one more than the pending + ready pair, so the buffer being composed is never one a sample still references. Windows recording runtime remains unverified.
 
 **Saves:** ~25 MB allocated per recorded frame on the pixel path (region/webcam/GIF), i.e. the
 GC has nothing to collect in steady state.

@@ -7,7 +7,7 @@
 # release (same discipline installer.iss used); build-setup.ps1 also
 # passes --version from Directory.Build.props, which wins.
 program_name = "Snipit"
-version = "0.33.3"
+version = "0.34.0"
 tagline = "Screenshot apps, elements, anything! Offline Windows screenshot and screen recorder."
 exe_name = "Snipit.exe"
 publisher = "Sean Shaffer"
@@ -38,5 +38,18 @@ compression = "deflate"
 # Unattended installs (Setup.exe --install --silent) close it without a
 # prompt; the window asks first and then closes it.
 close_running = true
+# Uninstall-time Print Screen restore: a [[task]] in the pre_uninstall phase
+# (phases exist since CrimsonInstall v0.12.0; the pinned packager is v0.13.0).
+# Before anything is removed, the uninstaller runs the installed Snipit.exe
+# once with --restore-printscreen. That hands the Print Screen switch back to
+# Windows when a leftover override record exists (hard kill, power loss) and
+# is a no-op when none does, so uninstalling can no longer strand the switch
+# off with no Snipit left to restore it. If the task cannot run, the manual
+# step in README.md ("Uninstalling and Print Screen") is the fallback.
+[[task]]
+phase = "pre_uninstall"
+run = "Snipit.exe"
+args = "--restore-printscreen"
+wait = true
 # No [[file_association]] sections: installer.iss declared none, and
 # Snipit registers no file types or protocol handlers at install time.

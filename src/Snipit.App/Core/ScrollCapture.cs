@@ -107,8 +107,10 @@ internal static class ScrollCapture
         catch (Exception ex) when (ex is InvalidOperationException or ElementNotAvailableException) { }
 
         var first = CaptureEngine.Capture(viewport, monitors, matteArgb);
-        byte[] acc = PixelsOf(first.Image);
-        int accHeight = viewport.Height;
+        // Growable accumulation (RESOURCE-REVIEW §3.2): the buffer's capacity is
+        // separate from its used rows, so appending a strip no longer re-copies the
+        // whole accumulated image. MaxHeight clamps the used rows, never capacity.
+        var acc = new ScrollBuffer(viewport.Width, PixelsOf(first.Image), viewport.Height);
         int cx = viewport.X + viewport.Width / 2, cy = viewport.Y + viewport.Height / 2;
 
         // The wheel needs the pointer over the target, so the pointer is parked in the middle of
@@ -117,7 +119,7 @@ internal static class ScrollCapture
         var (homeX, homeY) = MonitorEnumerator.CursorPos();
         try
         {
-            for (int i = 1; i < MaxStrips && accHeight < MaxHeight; i++)
+            for (int i = 1; i < MaxStrips && acc.Height < MaxHeight; i++)
             {
                 ct.ThrowIfCancellationRequested();
                 NativeMethods.SetCursorPos(cx, cy);
@@ -125,22 +127,18 @@ internal static class ScrollCapture
                 await Task.Delay(SettleMs, ct);
                 var shot = CaptureEngine.Capture(viewport, monitors, matteArgb);
                 byte[] strip = PixelsOf(shot.Image);
-                int overlap = ScrollStitch.FindOverlap(acc, accHeight, strip, viewport.Height, viewport.Width);
+                int overlap = ScrollStitch.FindOverlap(acc.UsedPixels, acc.Height, strip, viewport.Height, viewport.Width);
                 int newRows = viewport.Height - overlap;
                 if (newRows <= 0) break; // the view stopped moving: end of content
-                int take = Math.Min(newRows, MaxHeight - accHeight);
-                var grown = new byte[viewport.Width * (accHeight + take) * 4];
-                Array.Copy(acc, grown, acc.Length);
-                Array.Copy(strip, overlap * viewport.Width * 4, grown, acc.Length, take * viewport.Width * 4);
-                acc = grown;
-                accHeight += take;
+                int take = Math.Min(newRows, MaxHeight - acc.Height);
+                acc.Append(strip, overlap, take);
             }
         }
         finally
         {
             NativeMethods.SetCursorPos(homeX, homeY);
         }
-        return ToResult(acc, viewport, accHeight);
+        return ToResult(acc.ToArray(), viewport, acc.Height);
     }
 
     private static byte[] PixelsOf(BitmapSource image)

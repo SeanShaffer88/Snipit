@@ -27,6 +27,36 @@ static partial class Tests
             () => _ = ScrollStitch.Compose(width, content, strips));
         Report("scroll stitch", stitch);
 
+        // FindOverlap, no-match (RESOURCE-REVIEW §3.1): the end-of-page case, previously a
+        // full compare of every candidate (~0.5–3.3 s at this size). With the row probe it
+        // must stay far under the ceiling; a regression to naive compares breaks it loudly.
+        const int ovW = 2560, ovH = 1400;
+        var ovAcc = new byte[ovW * ovH * bpp];
+        var ovStrip = new byte[ovW * ovH * bpp];
+        for (int y = 0; y < ovH; y++)
+        {
+            Array.Fill(ovAcc, (byte)(y & 0xFF), y * ovW * bpp, ovW * bpp);
+            Array.Fill(ovStrip, (byte)((y + 1) & 0xFF), y * ovW * bpp, ovW * bpp);
+        }
+        var overlap = Bench.Measure($"ScrollStitch.FindOverlap no-match {ovW}x{ovH}", 5, 50,
+            () => _ = ScrollStitch.FindOverlap(ovAcc, ovH, ovStrip, ovH, ovW));
+        Report("overlap search", overlap);
+
+        // ScrollBuffer growth (§3.2): 20 strips appended to a growing buffer. The old
+        // allocate-and-copy-per-strip shape is quadratic in the accumulated height; the
+        // ceiling guards the amortised shape, not the exact constant.
+        const int bufW = 1200, bufView = 900, bufTake = 450;
+        var bufStrip = new byte[bufW * bufView * bpp];
+        Array.Fill(bufStrip, (byte)0x5A);
+        var growth = Bench.Measure($"ScrollBuffer append 20 strips {bufW}x{bufView}", 3, 300,
+            () =>
+            {
+                var buf = new ScrollBuffer(bufW, bufStrip, bufView);
+                for (int i = 0; i < 20; i++) buf.Append(bufStrip, bufView - bufTake, bufTake);
+                _ = buf.Height;
+            });
+        Report("scroll buffer growth", growth);
+
         // A dense page of recognised words with a card, an address and a token in it: the regexes
         // and the line grouping both run over every word, so this guards the OCR post-processing.
         var words = new List<OcrWord>();
