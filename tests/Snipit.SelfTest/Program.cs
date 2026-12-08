@@ -10,6 +10,7 @@ Tests.Layout();
 Tests.Media();
 Tests.Hardening();
 Tests.CrashDump();
+Tests.Launch();
 Tests.Effects();
 Tests.Commands();
 Tests.Editor();

@@ -3,7 +3,7 @@
 Self-assessment against the Elite Software Master Prompt's quality bar.
 Every claim carries its evidence state: **Verified** (checked, with the check
 named), **Partial** (partly checked), or **Unverified** (not checked — never
-presented as done). Updated with each release; last updated for v0.37.0.
+presented as done). Updated with each release; last updated for v0.38.0.
 
 ## Gates
 
@@ -24,7 +24,7 @@ presented as done). Updated with each release; last updated for v0.37.0.
 | Error handling | **Verified (headless) / Partial (runtime)** | Typed `Failure` results, bounded diagnostics channel, settings quarantine (`.bad-<timestamp>`) instead of silent discard, atomic file writes. |
 | Logging | **Verified (headless)** | Timestamped `run.log` with structural secret redaction in `LogPolicy.Sanitize`; hook threads never do file I/O (deferred queue). |
 | Crash artifact | **Partial** | A fatal crash writes a local minidump beside the log (newest three kept); never transmitted. The write path is Windows runtime — **Unverified**. |
-| Performance budgets | **Partial** | Perf ceilings exist in the self-test for the scroll-stitch, compose, redaction and undo paths. No measured CPU/RAM/startup baseline exists yet — none is claimed. |
+| Performance budgets | **Partial** | Perf ceilings exist in the self-test for the scroll-stitch, compose, redaction and undo paths. Since v0.38.0 the app writes one `[launch]` line to `run.log` at each start — startup time and working set, measured on the machine. No baseline document with measured numbers exists yet — none is claimed. |
 | Accessibility | **Partial** | Automation names/help/live regions, high-contrast fallbacks, WCAG contrast math pinned by tests. Screen-reader behaviour of the overlay windows is **Unverified**. |
 | Known large files | **Closed** | `EditorWindow` and `AppHost` are partial classes split by area since v0.37.0 (seven and six files); the split was a pure move, proven by a line-multiset comparison. |
 

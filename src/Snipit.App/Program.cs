@@ -53,6 +53,7 @@ public static class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        long startTick = Environment.TickCount64;
         NativeMethods.SetProcessDpiAwarenessContext(NativeMethods.DpiPerMonitorV2); // no-op when the manifest already did it
         bool Has(string flag) => CliArgs.Has(args, flag);
         if (Has("--verbose")) Log.Verbose = true;
@@ -108,6 +109,9 @@ public static class Program
             }
         };
         using var host = new AppHost();
+        // One measured line per launch — the baseline the quality notes point at.
+        try { Log.Info(LaunchRecord.Format(Environment.TickCount64 - startTick, System.Diagnostics.Process.GetCurrentProcess().WorkingSet64)); }
+        catch (Exception ex) { Log.Error("Launch record failed", ex); }
         return app.Run();
     }
 
