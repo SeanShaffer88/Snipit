@@ -149,13 +149,16 @@ internal static class TesselTheme
                 t.GotKeyboardFocus += (_, _) => t.BorderBrush = Focus;     // WPF's stock text box shows no focus ring on this theme
                 t.LostKeyboardFocus += (_, _) => t.BorderBrush = Edge;
                 t.BorderThickness = new Thickness(1); t.CaretBrush = Foreground;
-                // The Selection brush is the text's own (a deep Carmine); selected text is
-                // drawn in SelectionTextBrush, and without it the selection is a dark-on-dark
-                // smear that cannot be read. Set both, every time: a reused window must not
-                // keep an older brush.
+                // The Selection brush is a deep Carmine; selected text is drawn in
+                // SelectionTextBrush (white). Two framework facts make that pairing work:
+                // selection renders outside the adorner layer (the runtime switch set in
+                // the project file — with adorner rendering SelectionTextBrush is ignored),
+                // and the highlight stays translucent (an opaque overlay at opacity 1.0
+                // paints over the glyphs and hides them). Set all three, every time: a
+                // reused window must not keep an older brush.
                 t.SelectionBrush = Selection;
                 t.SelectionTextBrush = SelectionText;
-                t.SelectionOpacity = 1.0;
+                t.SelectionOpacity = 0.6;
                 t.Padding = new Thickness(6, 3, 6, 3);
                 break;
             case ComboBox c:

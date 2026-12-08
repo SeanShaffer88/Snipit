@@ -25,4 +25,10 @@
     <ProjectReference Include="..\Snipit.Core\Snipit.Core.csproj" />
     <EmbeddedResource Include="..\..\assets\icon.ico" LogicalName="icon.ico" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- Text selection must render outside the adorner layer: with adorner rendering the
+         framework ignores SelectionTextBrush, and the opaque Carmine highlight then paints
+         over the selected text and hides it. False = non-adorner rendering. -->
+    <RuntimeHostConfigurationOption Include="Switch.System.Windows.Controls.Text.UseAdornerForTextboxSelectionRendering" Value="false" />
+  </ItemGroup>
 </Project>
