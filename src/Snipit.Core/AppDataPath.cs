@@ -47,13 +47,19 @@ public static class AppDataPath
     /// <summary>
     /// A data folder beside the exe, under either casing: the PortableApps.com
     /// package folder is "Data", the plain portable folder is "data", and the
-    /// two are the same folder on Windows either way.
+    /// two are the same folder on Windows either way. The folder that actually
+    /// exists is returned under its own on-disk casing, never a guessed one —
+    /// on Windows a guessed "data" would still open the "Data" folder but would
+    /// not compare equal to its real path.
     /// </summary>
     private static string? BesideData(string appDirectory)
     {
-        string lower = Path.Combine(appDirectory, "data");
-        if (Directory.Exists(lower)) return lower;
-        string upper = Path.Combine(appDirectory, "Data");
-        return Directory.Exists(upper) ? upper : null;
+        if (!Directory.Exists(appDirectory)) return null;
+        foreach (string entry in Directory.EnumerateDirectories(appDirectory))
+        {
+            if (string.Equals(Path.GetFileName(entry), "data", StringComparison.OrdinalIgnoreCase))
+                return entry;
+        }
+        return null;
     }
 }
