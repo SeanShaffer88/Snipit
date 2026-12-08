@@ -1,6 +1,10 @@
 namespace Snipit.Core;
 
-/// <summary>WCAG 2.x contrast ratio between two sRGB colours (1.0 to 21.0). Used to pin the theme palette in tests.</summary>
+/// <summary>
+/// WCAG 2.x contrast ratio between two sRGB colours (1.0 to 21.0). Used to pin the theme palette in tests.
+/// This is the one implementation of the WCAG math in Core; <see cref="WcagContrast"/>
+/// is a thin hex-string adapter over it, so a formula fix lands in exactly one place.
+/// </summary>
 public static class ContrastRatio
 {
     public static double Luminance(byte r, byte g, byte b)

@@ -53,6 +53,14 @@ static partial class Tests
         Check(!LogPolicy.ShouldRoll(LogPolicy.MaxFileBytes - 1) && LogPolicy.ShouldRoll(LogPolicy.MaxFileBytes), "log roll threshold");
         Check(LogPolicy.Sanitize("a\r\nb\0c") == "a\\r\\nb c", "log lines: CR/LF escaped, other control chars spaced");
         Check(LogPolicy.Sanitize("") == "" && LogPolicy.Sanitize(null) == "" && LogPolicy.Sanitize("plain") == "plain", "log sanitize: empty/null/plain unchanged");
+        Check(LogPolicy.Sanitize("login failed password=hunter2 retrying") == "login failed password=[redacted] retrying", "log redaction: password assignment value removed, label kept");
+        Check(LogPolicy.Sanitize("token: abc123") == "token: [redacted]", "log redaction: token assignment value removed");
+        Check(LogPolicy.Sanitize("Authorization: Bearer abc.def-123") == "Authorization: [redacted]", "log redaction: bearer credential removed");
+        Check(LogPolicy.Sanitize("key sk_live_9f8c7b6a5e4d3c2b1a0f end") == "key [redacted] end", "log redaction: prefixed service key removed");
+        Check(LogPolicy.Sanitize("hash 9f8c7b6a5e4d3c2b1a0f9e8c7b6a done") == "hash [redacted] done", "log redaction: long letter+digit token removed");
+        Check(LogPolicy.Sanitize("word abcdefghijklmnopqrstuvwxyz stays") == "word abcdefghijklmnopqrstuvwxyz stays", "log redaction: a plain long word (no digits) is not a token");
+        Check(LogPolicy.Sanitize("capture saved to C:\\shots\\a.png (1200x900)") == "capture saved to C:\\shots\\a.png (1200x900)", "log redaction: ordinary capture lines unchanged");
+        Check(LogPolicy.Redact("nothing secret here") == "nothing secret here", "log redaction: clean text passes through verbatim");
         string lockFile = Path.Combine(Path.GetTempPath(), "snipit-lock-" + Guid.NewGuid().ToString("N") + ".json");
         try
         {

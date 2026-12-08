@@ -26,6 +26,20 @@ per-version record, kept as written at the time.
 
 Visible evidence that v0.13.0 built the setups: the size dropped from 194,001,300 B (0.33.1, packed by v0.7.1) to 156,163,593 B (0.33.2), the ~38 MB from v0.11.0's lazy-matching encoder. 0.33.3's setup is 156,164,165 B, the same packager and encode.
 
+## Unreleased — P1 top-7 batch (branch `feat/p1-top7-batch`, not yet released)
+
+The seven ranked fixes from the 2026-12-07 P1 discovery audit, applied in one batch:
+
+| Item | State | Evidence |
+|---|---|---|
+| Scroll overlap search probes a few rows before a full compare (`ScrollStitch.FindOverlap`) | **Verified (headless)** | Randomised equivalence check against the original naive search in the self-test suite, plus a no-match timing ceiling (RESOURCE-REVIEW §3.1). |
+| Wheel scroll capture grows its accumulation buffer instead of re-copying per strip (Core `ScrollBuffer`) | **Partial** | Buffer equivalence + growth ceilings are self-tested headless; the wheel capture path itself is Windows runtime, **Unverified**. |
+| Uninstaller runs `Snipit.exe --restore-printscreen` first (`[[task]] phase = "pre_uninstall"` in `packaging/installer.toml`) | **Partial** | Manifest shape is guarded by `tests/Test-Packaging.ps1`; task phases are a CrimsonInstall v0.12.0+ feature and the pin is v0.13.0. An actual uninstall on Windows is **Unverified**. |
+| Recording reuses frame buffers (`PixelCanvas.Compose` reuse + GIF single buffer + MP4 3-buffer rotation) and the WGC readback caches its staging texture and device/context wrappers per device | **Partial** | Compiles clean; lifetimes reasoned in code comments. Recording on Windows is **Unverified** (RESOURCE-REVIEW §3.3/§3.4 asked for exactly that check). |
+| Log lines are redacted structurally (`LogPolicy.Redact` inside `Sanitize`: credential assignments, bearer credentials, prefixed service keys, key-shaped tokens) | **Verified (headless)** | Self-test checks cover each pattern and that ordinary lines pass through unchanged. |
+| Workflow trust key is stored DPAPI-wrapped (CurrentUser); a legacy plain key migrates on first read | **Partial** | Uses `ProtectedData` from the Windows Desktop framework — no new package. The registry/DPAPI round-trip is Windows runtime, **Unverified**; unwrap failure keeps the existing fail-closed path. |
+| Hook-callback failures no longer do file I/O on the hook thread (`Log.ErrorDeferred` queue + background writer); the duplicate WCAG contrast math is one implementation (`ContrastRatio`, with `WcagContrast` as its hex adapter) | **Partial / Verified (headless)** | Contrast equivalence is self-tested; the deferred log path compiles and is exercised only on Windows hook failures, **Unverified**. |
+
 ## Release v0.33.3 assets
 
 | Asset | Size | SHA-256 |

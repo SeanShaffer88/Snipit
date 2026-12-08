@@ -50,6 +50,12 @@ internal sealed class ScreenRecorder : IRecording
     private readonly RectPx? _crop;
     private readonly TimeSpan _frameInterval;
     private TimeSpan _lastPixelTs = TimeSpan.MinValue;
+    // Rotating frame canvases (§3.4): a composed frame is wrapped in a
+    // MediaStreamSample the encoder reads after MakeSample returns, so one
+    // buffer is not enough — three rotate, which covers the pending + ready
+    // samples this class can hold at once plus the one being composed.
+    private readonly byte[]?[] _canvasRing = new byte[]?[3];
+    private int _canvasNext;
     private readonly string? _audioDir;
     private readonly List<WasapiCapture> _captures = new();
     private readonly PauseClock _clock = new();
@@ -212,8 +218,11 @@ internal sealed class ScreenRecorder : IRecording
     {
         if (_crop is null && _webcam is null) return MediaStreamSample.CreateFromDirect3D11Surface(frame.Surface, ts);
         if (ts - _lastPixelTs < _frameInterval * 0.9) return null;
-        var dst = PixelCanvas.Compose(_stream, frame, _crop, _webcam, _webcamOpts, out _, out _);
+        int slot = _canvasNext;
+        _canvasNext = (_canvasNext + 1) % _canvasRing.Length;
+        var dst = PixelCanvas.Compose(_stream, frame, _crop, _webcam, _webcamOpts, out _, out _, _canvasRing[slot]);
         if (dst is null) return null;
+        _canvasRing[slot] = dst;
         _lastPixelTs = ts;
         return MediaStreamSample.CreateFromBuffer(dst.AsBuffer(), ts);
     }

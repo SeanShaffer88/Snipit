@@ -42,6 +42,7 @@ if ($manifestText -notmatch '(?m)^\s*close_running\s*=\s*true') { $problems.Add(
 if ($manifestText -notmatch '(?m)^\s*compression\s*=\s*"(deflate|store)"') { $problems.Add('installer.toml: compression is missing') }
 if ($manifestText -notmatch '(?m)^\s*license_file\s*=') { $problems.Add('installer.toml: no license_file (the installer would show no license)') }
 if ($manifestText -notmatch '(?m)^\s*default_scope\s*=\s*"user"') { $problems.Add('installer.toml: default_scope should stay "user" (per-user, no UAC)') }
+if ($manifestText -notmatch '(?ms)\[\[task\]\]\s+phase\s*=\s*"pre_uninstall"\s+run\s*=\s*"Snipit\.exe"\s+args\s*=\s*"--restore-printscreen"') { $problems.Add('installer.toml: the pre_uninstall task that runs Snipit.exe --restore-printscreen is missing (uninstall would strand the Print Screen switch after a hard kill)') }
 
 # Numeric dotted-version comparison, no PowerShell 7 requirement.
 function Compare-Version([string]$a, [string]$b) {

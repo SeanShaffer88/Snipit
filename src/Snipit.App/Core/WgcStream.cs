@@ -72,6 +72,9 @@ internal sealed class WgcStream : IDisposable
         try { _session.Dispose(); } catch (Exception ex) { Log.Debug("Ignored during cleanup: " + ex.Message); }
         try { _pool.Dispose(); } catch (Exception ex) { Log.Debug("Ignored during cleanup: " + ex.Message); }
         try { _device.Dispose(); } catch (Exception ex) { Log.Debug("Ignored during cleanup: " + ex.Message); }
+        // The readback cache holds a staging texture + wrappers for this device;
+        // it must be dropped before the device pointers are released.
+        WgcCapture.ReleaseReadCache(_d3d, _context);
         if (_context != IntPtr.Zero) Marshal.Release(_context);
         if (_d3d != IntPtr.Zero) Marshal.Release(_d3d);
     }

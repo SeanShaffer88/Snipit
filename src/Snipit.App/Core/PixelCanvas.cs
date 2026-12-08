@@ -10,14 +10,24 @@ namespace Snipit;
 /// </summary>
 internal static class PixelCanvas
 {
+    /// <summary>
+    /// Composes one frame. <paramref name="reuse"/> lets a caller that consumes the
+    /// frame synchronously (or rotates a small set of buffers) avoid a fresh
+    /// frame-sized allocation per frame (RESOURCE-REVIEW §3.4): when it already
+    /// has exactly the area's size it is overwritten and returned; otherwise a
+    /// new buffer is allocated. A caller must never pass a buffer that something
+    /// else may still be reading.
+    /// </summary>
     public static byte[]? Compose(WgcStream stream, Direct3D11CaptureFrame frame, RectPx? crop,
-        WebcamCapture? webcam, WebcamOptions? opts, out int width, out int height)
+        WebcamCapture? webcam, WebcamOptions? opts, out int width, out int height, byte[]? reuse = null)
     {
         width = 0; height = 0;
         var pixels = stream.ReadPixels(frame);
         if (pixels is null) return null;
         var area = crop ?? new RectPx(0, 0, stream.Size.Width, stream.Size.Height);
-        var dst = new byte[area.Width * area.Height * 4];
+        var dst = reuse is not null && reuse.Length == area.Width * area.Height * 4
+            ? reuse
+            : new byte[area.Width * area.Height * 4];
         PixelBlit.Copy(pixels, stream.Size.Width * 4, area.X, area.Y, dst, area.Width * 4, 0, 0, area.Width, area.Height);
         if (webcam is not null && webcam.TryGetLatest(out var cam, out int camW, out int camH))
         {

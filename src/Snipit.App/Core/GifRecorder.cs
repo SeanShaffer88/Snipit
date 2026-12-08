@@ -26,6 +26,9 @@ internal sealed class GifRecorder : IRecording
     private (int W, int H)? _target;
     private readonly object _gate = new();
     private GifWriter? _writer;
+    // Reused frame canvas (§3.4): AddIndexed copies the pixels out synchronously
+    // inside OnFrame's lock, so the same buffer can serve every frame.
+    private byte[]? _canvas;
     private FileStream? _file;
     private LimitWatcher? _watcher;
     private readonly PauseClock _clock = new();
@@ -88,8 +91,9 @@ internal sealed class GifRecorder : IRecording
                 _base ??= frame.SystemRelativeTime;
                 var ts = _clock.MediaTime(frame.SystemRelativeTime - _base.Value);
                 if (_writer is not null && ts - _lastTs < _interval * 0.9) return;
-                var canvas = PixelCanvas.Compose(_stream, frame, _crop, _webcam, _webcamOpts, out int w, out int h);
+                var canvas = PixelCanvas.Compose(_stream, frame, _crop, _webcam, _webcamOpts, out int w, out int h, _canvas);
                 if (canvas is null) return;
+                _canvas = canvas;
                 _target ??= RecordingSize.Target(w, h, _sizeName);
                 if (_target.Value.W != w || _target.Value.H != h)
                 {

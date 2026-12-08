@@ -43,6 +43,7 @@ internal static class WgcCapture
 
     private static void InvalidateDevice()
     {
+        lock (_readCacheLock) DropReadCacheLocked();
         lock (_deviceLock)
         {
             if (_shared is not { } s) return;
@@ -155,42 +156,93 @@ internal static class WgcCapture
         }
     }
 
+    // Readback cache (§3.3): the staging texture and the device/context RCWs depend
+    // only on (device, context, size), not on the frame, so they are created once and
+    // reused for the life of the device instead of once per frame. Entries are dropped
+    // when their device goes away: InvalidateDevice clears the cache, and WgcStream
+    // calls ReleaseReadCache for its own device before releasing it. The whole readback
+    // runs under the cache lock — captures are already serialized by the app, and this
+    // keeps two callers from ever mapping the same staging texture at once.
+    private static readonly object _readCacheLock = new();
+    private sealed class ReadCache
+    {
+        public required IntPtr D3d, Context;
+        public required int Width, Height;
+        public required IntPtr Staging;
+        public required ID3D11Device Device;
+        public required ID3D11DeviceContext Ctx;
+    }
+    private static ReadCache? _readCache;
+
+    private static void DropReadCacheLocked()
+    {
+        if (_readCache is not { } c) return;
+        _readCache = null;
+        if (c.Staging != IntPtr.Zero) Marshal.Release(c.Staging);
+        try { Marshal.ReleaseComObject(c.Ctx); } catch (InvalidComObjectException) { }
+        try { Marshal.ReleaseComObject(c.Device); } catch (InvalidComObjectException) { }
+    }
+
+    /// <summary>Drops any cached readback state for one device pair (its owner is about to release it).</summary>
+    internal static void ReleaseReadCache(IntPtr d3d, IntPtr context)
+    {
+        lock (_readCacheLock)
+            if (_readCache is { } c && c.D3d == d3d && c.Context == context) DropReadCacheLocked();
+    }
+
     internal static byte[]? ReadSurface(Direct3D11CaptureFrame frame, IntPtr d3dDevice, IntPtr context, SizeInt32 size)
     {
-        IntPtr tex = IntPtr.Zero, staging = IntPtr.Zero;
-        try
+        lock (_readCacheLock)
         {
-            var access = QueryInterface<IDirect3DDxgiInterfaceAccess>(frame.Surface);
-            if (access is null) return null;
-            var texIid = typeof(ID3D11Texture2D).GUID;
-            if (access.GetInterface(ref texIid, out tex) < 0 || tex == IntPtr.Zero) return null;
-
-            var device = (ID3D11Device)Marshal.GetTypedObjectForIUnknown(d3dDevice, typeof(ID3D11Device));
-            var ctx = (ID3D11DeviceContext)Marshal.GetTypedObjectForIUnknown(context, typeof(ID3D11DeviceContext));
-            var desc = new TEXTURE2D_DESC
-            {
-                Width = (uint)size.Width, Height = (uint)size.Height, MipLevels = 1, ArraySize = 1,
-                Format = DXGI_FORMAT_B8G8R8A8_UNORM, SampleCount = 1, SampleQuality = 0,
-                Usage = D3D11_USAGE_STAGING, BindFlags = 0, CPUAccessFlags = D3D11_CPU_ACCESS_READ, MiscFlags = 0,
-            };
-            if (device.CreateTexture2D(ref desc, IntPtr.Zero, out staging) < 0 || staging == IntPtr.Zero) return null;
-
-            ctx.CopyResource(staging, tex);
-            if (ctx.Map(staging, 0, D3D11_MAP_READ, 0, out var mapped) < 0 || mapped.pData == IntPtr.Zero) return null;
+            IntPtr tex = IntPtr.Zero;
             try
             {
-                var bytes = new byte[size.Width * size.Height * 4];
-                for (int row = 0; row < size.Height; row++)
-                    Marshal.Copy(mapped.pData + row * (int)mapped.RowPitch, bytes, row * size.Width * 4, size.Width * 4);
-                return bytes;
+                var access = QueryInterface<IDirect3DDxgiInterfaceAccess>(frame.Surface);
+                if (access is null) return null;
+                var texIid = typeof(ID3D11Texture2D).GUID;
+                if (access.GetInterface(ref texIid, out tex) < 0 || tex == IntPtr.Zero) return null;
+
+                if (_readCache is not { } cache || cache.D3d != d3dDevice || cache.Context != context
+                    || cache.Width != size.Width || cache.Height != size.Height)
+                {
+                    DropReadCacheLocked();
+                    var device = (ID3D11Device)Marshal.GetTypedObjectForIUnknown(d3dDevice, typeof(ID3D11Device));
+                    var ctx = (ID3D11DeviceContext)Marshal.GetTypedObjectForIUnknown(context, typeof(ID3D11DeviceContext));
+                    var desc = new TEXTURE2D_DESC
+                    {
+                        Width = (uint)size.Width, Height = (uint)size.Height, MipLevels = 1, ArraySize = 1,
+                        Format = DXGI_FORMAT_B8G8R8A8_UNORM, SampleCount = 1, SampleQuality = 0,
+                        Usage = D3D11_USAGE_STAGING, BindFlags = 0, CPUAccessFlags = D3D11_CPU_ACCESS_READ, MiscFlags = 0,
+                    };
+                    if (device.CreateTexture2D(ref desc, IntPtr.Zero, out IntPtr staging) < 0 || staging == IntPtr.Zero)
+                    {
+                        try { Marshal.ReleaseComObject(ctx); } catch (InvalidComObjectException) { }
+                        try { Marshal.ReleaseComObject(device); } catch (InvalidComObjectException) { }
+                        return null;
+                    }
+                    cache = _readCache = new ReadCache
+                    {
+                        D3d = d3dDevice, Context = context, Width = size.Width, Height = size.Height,
+                        Staging = staging, Device = device, Ctx = ctx,
+                    };
+                }
+
+                cache.Ctx.CopyResource(cache.Staging, tex);
+                if (cache.Ctx.Map(cache.Staging, 0, D3D11_MAP_READ, 0, out var mapped) < 0 || mapped.pData == IntPtr.Zero) return null;
+                try
+                {
+                    var bytes = new byte[size.Width * size.Height * 4];
+                    for (int row = 0; row < size.Height; row++)
+                        Marshal.Copy(mapped.pData + row * (int)mapped.RowPitch, bytes, row * size.Width * 4, size.Width * 4);
+                    return bytes;
+                }
+                finally { cache.Ctx.Unmap(cache.Staging, 0); }
             }
-            finally { ctx.Unmap(staging, 0); }
-        }
-        catch { return null; }
-        finally
-        {
-            if (staging != IntPtr.Zero) Marshal.Release(staging);
-            if (tex != IntPtr.Zero) Marshal.Release(tex);
+            catch { DropReadCacheLocked(); return null; }
+            finally
+            {
+                if (tex != IntPtr.Zero) Marshal.Release(tex);
+            }
         }
     }
 
