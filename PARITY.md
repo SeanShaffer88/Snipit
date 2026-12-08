@@ -3,7 +3,7 @@
 How Snipit compares with the leading Windows capture tools (Snipping Tool,
 ShareX, Greenshot) on the capabilities users expect from the category.
 States: **Yes** (shipped), **Partial** (shipped with limits), **No**
-(deliberate — with the reason). Last updated for v0.36.0.
+(deliberate — with the reason). Last updated for v0.37.0.
 
 | Capability | Snipit | Notes |
 |---|---|---|

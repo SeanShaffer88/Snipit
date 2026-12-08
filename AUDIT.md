@@ -1,6 +1,6 @@
-# Audit — current state v0.35.1 (published; runtime unverified)
+# Audit — current state v0.37.0 (published; runtime unverified)
 
-Snapshot 2026-12-08, repo at v0.35.1. This header is the only part of this
+Snapshot 2026-12-08, repo at v0.37.0. This header is the only part of this
 file that tracks the present; everything from *Audit — v0.2.0* down is the historical
 per-version record, kept as written at the time.
 
@@ -11,16 +11,16 @@ per-version record, kept as written at the time.
 | Build | **Verified** | CI `build-and-test` on every PR and `main` push: Release build with warnings-as-errors, full self-test suite, CLI smoke checks. |
 | Self-tests | **Verified** | The suite runs in CI on Windows; it covers every headless Core module plus the command catalog, tray geometry, editor transforms, undo budget and the perf ceilings. |
 | Packaging | **Verified** | `tests/Test-Packaging.ps1` runs in CI *and* in the release workflow: the CrimsonInstall and PortableApps.com Installer pins must match their releases' asset digests, the release asset set is exactly Setup.exe + `SnipitPortable_<version>.paf.exe` + SHA256SUMS.txt, and the PAF build script must brand the installer builder package and read the built `.paf.exe` back (banner hash, icon frame, upgrade rule) before a release can pass. |
-| Release | **Verified** | v0.35.1 published 2026-12-08 by the release workflow — every step succeeded, including the PAF read-back preflight. `releases/latest` → v0.35.1. |
-| Release artifacts | **Verified (re-downloaded)** | `Snipit-v0.35.1-x64-Setup.exe` 156,168,346 B, `sha256:29cf5b6b…c7273`; `SnipitPortable_0.35.1.paf.exe` 98,810,465 B, `sha256:fab73aa8…a308`. Both re-downloaded after publishing; hashes match SHA256SUMS.txt. |
-| PAF banner in the shipped file | **Verified (in artifact)** | The `$PLUGINSDIR\modern-wizard.bmp` extracted from the shipped v0.35.1 `.paf.exe` is byte-identical to `packaging/paf-banner.bmp` (sha256 `1a75cf61…`). In v0.35.0 the compiled banner was the PortableApps default — the installer wizard deletes tree-side bitmaps; v0.35.1 brands the builder package's own `App\installer` slot instead and the release preflight proves the result in the built file. |
+| Release | **Verified** | v0.37.0 published 2026-12-08 by the release workflow — every step succeeded, including the PAF read-back preflight. `releases/latest` → v0.37.0. |
+| Release artifacts | **Verified (re-downloaded)** | `Snipit-v0.37.0-x64-Setup.exe` 156,171,942 B, `sha256:72a779ff…a1`; `SnipitPortable_0.37.0.paf.exe` 98,823,950 B, `sha256:5b3a6b4c…b8a`. Both re-downloaded after publishing; hashes match SHA256SUMS.txt. |
+| PAF banner in the shipped file | **Verified (in artifact)** | The `$PLUGINSDIR\modern-wizard.bmp` extracted from the shipped v0.37.0 `.paf.exe` is byte-identical to `packaging/paf-banner.bmp` (sha256 `1a75cf61…`). In v0.35.0 the compiled banner was the PortableApps default — the installer wizard deletes tree-side bitmaps; v0.35.1 brands the builder package's own `App\installer` slot instead and the release preflight proves the result in the built file. |
 | PE hardening of the shipped exe | **Verified (in artifact)** | The `Snipit.exe` apphost inside the shipped `.paf.exe` carries ASLR (DYNAMIC_BASE), DEP (NX_COMPAT) and CFG (GUARD_CF, with a load config). |
-| Setup running on Windows | **Partial** | Packed by CrimsonInstall v0.13.0. The install, elevation, shortcuts, Start-at-login and uninstall paths are CrimsonInstall's own, field-verified by their author; the *Snipit* install of v0.35.1 has not been run. |
+| Setup running on Windows | **Partial** | Packed by CrimsonInstall v0.13.0. The install, elevation, shortcuts, Start-at-login and uninstall paths are CrimsonInstall's own, field-verified by their author; the *Snipit* install of v0.37.0 has not been run. |
 | **Closing a running copy on upgrade** | **Unverified** | `close_running = true` is in the packed manifest, and the app holds a hidden top-level window (`ShutdownSignal`) so the installer's `WM_CLOSE` is answered instead of waiting out the five-second kill. Neither half has run on a real machine. |
 | Portable runtime (install, upgrade keeping Data, residue) | **Unverified** | The package layout, data-root resolution and upgrade rule are verified headless/in artifact; an end-to-end portable run on Windows has not happened in this workspace. |
-| The app itself (capture, editor, recorder, OCR, tray) | **Unverified for 0.31–0.35.1** | No Windows execution in this workspace. The last field-verified build is **v0.30.1** (owner, 2026-12-05). |
+| The app itself (capture, editor, recorder, OCR, tray) | **Unverified for 0.31–0.37.0** | No Windows execution in this workspace. The last field-verified build is **v0.30.1** (owner, 2026-12-05). |
 
-## What changed since the last verified build (v0.30.1 → v0.35.1)
+## What changed since the last verified build (v0.30.1 → v0.37.0)
 
 - **0.33.0** — editor object model (select/move/resize/delete annotations, `Tab` cycling, per-gesture undo), `Ctrl`+wheel zoom and middle-drag pan with `ZoomPlan`, off-thread flattening, tray panel replacing the long menu, byte-budgeted undo (`UndoBudget`), OCR engine released when idle, per-window UIA hover cache, source-generated settings/CLI JSON, perf guards in the self-test, publish-size guard in CI.
 - **0.33.1** — the tray panel fits the screen: one narrow vertical card column (456 × 698 DIP), height from its content instead of a fixed 550 DIP body, placed inside the monitor work area, scrolls only if the screen cannot hold it. Geometry bugs fixed in `TrayOverlayLayout` (tile margins and card border were not counted).
@@ -29,14 +29,9 @@ per-version record, kept as written at the time.
 - **0.34.0** — the P1 discovery audit's top-7 batch: `ScrollStitch.FindOverlap` probes a few rows before a full compare (equivalence + timing ceiling in the self-test); wheel scroll capture grows a reusable buffer (`ScrollBuffer`) instead of re-copying per strip; recording reuses frame buffers and the WGC readback caches its staging texture and wrappers; the uninstaller runs `Snipit.exe --restore-printscreen` first (`pre_uninstall` task); log lines are redacted structurally (`LogPolicy.Redact`); the workflow trust key is DPAPI-wrapped with legacy migration; hook-callback failures log through a deferred queue instead of doing file I/O on the hook thread; the duplicate WCAG contrast math is one implementation.
 - **0.35.0** — the portable zip is replaced by a real PortableApps.com package (`SnipitPortable_0.35.0.paf.exe`): package-side upgrade keeps `Data`, the app resolves its portable data root to the package `Data` folder, the portable trust key is a DPAPI-wrapped file in `Data`, and installer + launcher icons match the program icon.
 - **0.35.1** — the PAF installer's custom banner actually lands: the build brands the installer builder package's own bitmap/icon slots (the wizard deletes tree-side bitmaps) and the release preflight reads the built `.paf.exe` back — banner hash, icon frame and upgrade rule must match before the release can pass.
-
-## Unreleased — v0.36.0 batch (P1 audit follow-ups)
-
-| Item | State | Evidence |
-|---|---|---|
-| WASAPI capture is event-driven (`AUDCLNT_STREAMFLAGS_EVENTCALLBACK` + a buffer-ready event the capture thread waits on) instead of a 5 ms sleep-poll; the silent `catch` blocks now log — start failures as a warning, thread failures as an error, early packet failures as warnings | **Partial** | Compiles under warnings-as-errors and the full suite passes in CI. Audio capture on Windows is **Unverified**. |
-| A fatal crash writes a local minidump (`crash-<timestamp>.dmp`, newest three kept, `CrashDumpPlan` in Core) beside the log; nothing is transmitted — there is no upload code in the app | **Partial** | Naming/retention policy is self-tested headless; the dbghelp write itself is Windows runtime, **Unverified**. |
-| Docs sync: this header tracks v0.35.1; `QUALITY.md` and `PARITY.md` added at the repo root; RESOURCE-REVIEW status notes the batch | **Verified (text)** | This file. |
+- **0.36.0** — WASAPI capture is event-driven (`AUDCLNT_STREAMFLAGS_EVENTCALLBACK` + a buffer-ready event the capture thread waits on) instead of a 5 ms sleep-poll, and the silent `catch` blocks now log; a fatal crash writes a local minidump (`crash-<timestamp>.dmp`, newest three kept, `CrashDumpPlan` in Core) beside the log — nothing is transmitted; `QUALITY.md` and `PARITY.md` added at the repo root.
+- **0.36.1** — selected text stays readable: the captured-text window's opaque highlight hid the selected words (the framework ignores `SelectionTextBrush` under adorner rendering, which the app never turned off). The project file now sets the non-adorner rendering switch and the highlight is translucent in the theme and the window. Merged on its own, then shipped inside 0.37.0 — there is no standalone 0.36.1 release.
+- **0.37.0** — all windows are real windows: each shows a taskbar button and screenshot tools can capture each window alone (the capture overlay, the countdown chip and the tray popup are unchanged — they exist only during a capture or as a popup). `EditorWindow` and `AppHost` are split into partial-class files by area; the split is a pure move, proven by a line-multiset comparison against the originals.
 
 ## Release v0.33.3 assets
 
