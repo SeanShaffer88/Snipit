@@ -164,4 +164,10 @@ internal static class NativeMethods
         long cur = GetWindowLongPtr(hwnd, GWL_EXSTYLE).ToInt64();
         SetWindowLongPtr(hwnd, GWL_EXSTYLE, new IntPtr(cur | style));
     }
+
+    // Crash dumps (dbghelp): a local minidump of this process on a fatal crash.
+    public const int MiniDumpNormal = 0x00000000;
+    public const int MiniDumpWithThreadInfo = 0x00000100;
+    [DllImport("kernel32.dll")] public static extern IntPtr GetCurrentProcess();
+    [DllImport("dbghelp.dll", SetLastError = true)] public static extern bool MiniDumpWriteDump(IntPtr hProcess, uint processId, Microsoft.Win32.SafeHandles.SafeFileHandle hFile, int dumpType, IntPtr exceptionParam, IntPtr userStreamParam, IntPtr callbackParam);
 }
