@@ -59,22 +59,22 @@ jobs:
         # inspect-verifies the stamped identity before succeeding.
         run: ./packaging/build-setup.ps1 -PayloadDir dist/files -OutDir dist-installer
 
-      - name: Compress the portable ZIP (Deflate, same payload)
+      - name: Build the portable package (PortableApps.com Format)
         shell: pwsh
-        run: |
-          $ver = ([xml](Get-Content Directory.Build.props)).Project.PropertyGroup.Version
-          $zip = "dist-installer/Snipit-v$ver-x64-Portable.zip"
-          Compress-Archive -Path "dist/files/*" -DestinationPath $zip -CompressionLevel Optimal -Force
-          $entries = ([System.IO.Compression.ZipFile]::OpenRead($zip)).Entries
-          if ($entries.Count -lt 50) { throw "Portable ZIP has too few entries ($($entries.Count))" }
-          Write-Host "Portable ZIP contains $($entries.Count) entries, $((Get-Item $zip).Length) bytes"
+        # Makes the PortableApps tree of the same payload with the pinned
+        # CrimsonInstall (paf-tree) and builds it into
+        # dist-installer/SnipitPortable_<Version>.paf.exe with the official
+        # PortableApps.com Installer; both tools are hash-pinned in
+        # packaging/crimsoninstall.json and verified before they run.
+        # This replaces the portable ZIP the releases carried up to v0.34.0.
+        run: ./packaging/build-paf.ps1 -PayloadDir dist/files -OutputDir dist-installer
 
       - name: SHA256SUMS.txt
         shell: pwsh
         run: |
           $lines = @()
           Get-ChildItem dist-installer -Filter *-Setup.exe | Sort-Object Name | ForEach-Object { "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower())  $($_.Name)" } | ForEach-Object { $lines += $_ }
-          Get-ChildItem dist-installer -Filter *-Portable.zip | Sort-Object Name | ForEach-Object { "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower())  $($_.Name)" } | ForEach-Object { $lines += $_ }
+          Get-ChildItem dist-installer -Filter *.paf.exe | Sort-Object Name | ForEach-Object { "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower())  $($_.Name)" } | ForEach-Object { $lines += $_ }
           $lines | Set-Content dist-installer/SHA256SUMS.txt -Encoding ascii
           Get-Content dist-installer/SHA256SUMS.txt
 
@@ -91,5 +91,5 @@ jobs:
           body_path: release-notes.md
           files: |
             dist-installer/*-Setup.exe
-            dist-installer/*-Portable.zip
+            dist-installer/*.paf.exe
             dist-installer/SHA256SUMS.txt

@@ -48,6 +48,16 @@ jobs:
           dotnet publish src/Snipit.App/Snipit.App.csproj -c Release
           -r win-x64 --self-contained true -p:PublishSingleFile=true
           -p:IncludeNativeLibrariesForSelfExtract=true -o publish
+      # The full portable build, not just a tree check: paf-tree plus the
+      # official PortableApps.com Installer, both hash-pinned in
+      # packaging/crimsoninstall.json. This is the step that proves the
+      # .paf.exe compiles before a release tag depends on it.
+      - name: Validate portable packaging (PortableApps.com Format)
+        shell: pwsh
+        run: |
+          & packaging/build-paf.ps1 -PayloadDir publish -OutputDir (Join-Path $env:RUNNER_TEMP 'paf-check')
+          if (-not $?) { throw "Portable packaging failed." }
+
       - name: Report size
         shell: pwsh
         run: |

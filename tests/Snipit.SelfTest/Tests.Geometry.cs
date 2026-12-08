@@ -33,6 +33,7 @@ static partial class Tests
                 Check(AppDataPath.Resolve(fixture.FullName, fixture.FullName) == legacy, "legacy settings stay in place");
                 Directory.CreateDirectory(portable);
                 Check(AppDataPath.Resolve(fixture.FullName, fixture.FullName) == portable, "portable data takes precedence over legacy state");
+                Check(AppDataPath.IsPortable(fixture.FullName), "a data folder beside the exe is portable");
             }
             finally
             {
@@ -40,6 +41,28 @@ static partial class Tests
                     if (Directory.Exists(path)) Directory.Delete(path);
                 fixture.Delete();
             }
+        }
+        {
+            // PortableApps.com layout: <package>\App\Snipit for the exe,
+            // <package>\Data for settings. The roaming folder must be ignored.
+            var package = Directory.CreateTempSubdirectory("snipit-paf-test-");
+            string payload = Path.Combine(package.FullName, "App", "Snipit");
+            string pafData = Path.Combine(package.FullName, "Data");
+            string stray = Path.Combine(payload, "data");
+            try
+            {
+                Directory.CreateDirectory(payload);
+                Check(AppDataPath.PortableAppsData(payload) is null &&
+                      !AppDataPath.IsPortable(payload), "no Data folder, no PortableApps layout");
+                Directory.CreateDirectory(pafData);
+                Check(AppDataPath.PortableAppsData(payload) == pafData, "package Data folder is found from the payload folder");
+                Check(AppDataPath.Resolve(payload, package.FullName) == pafData, "PortableApps Data wins over roaming state");
+                Check(AppDataPath.IsPortable(payload), "the PortableApps layout is portable");
+                Directory.CreateDirectory(stray);
+                Check(AppDataPath.Resolve(payload, package.FullName) == pafData, "package Data wins over a stray data folder inside App");
+                Check(AppDataPath.Resolve(package.FullName, package.FullName) == pafData, "the package-root launcher copy resolves to the same Data folder");
+            }
+            finally { package.Delete(recursive: true); }
         }
 
         Tests.Area("VirtualDesktop");
