@@ -4,7 +4,14 @@ Reviewed at `0.30.1` (`arena/391ae1ba-snipit`). Each item is a
 proposal with its cost, benefit and the way to prove it.
 
 **Status update (P1 top-7 batch, after 0.33.3):** proposals 3.1, 3.2, 3.3 and 3.4 are
-**applied** — see the note at the head of each one. 3.5–3.8 remain proposals. Every number that follows was
+**applied** — see the note at the head of each one. 3.5–3.8 remain proposals.
+
+**Status update (v0.36.0 batch):** outside this review's proposals, the P1 audit's
+remaining runtime item landed — the WASAPI capture thread now waits on the stream's
+buffer-ready event instead of sleep-polling, and its failures are logged. A local
+crash minidump (kept beside the log, never transmitted) was added at the same time.
+
+Every number that follows was
 produced by a measurement in this review, and where a number could not be measured it says so
 instead of being estimated.
 

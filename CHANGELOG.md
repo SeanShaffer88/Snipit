@@ -4,7 +4,18 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [S
 
 ## [Unreleased]
 
+## [0.36.0] - 2026-12-08
+
+### Changed
+
+- **Audio capture no longer polls.** The WASAPI stream (system sound and microphone) runs in event-driven mode: the capture thread waits for the device to signal that a packet is ready instead of waking every few milliseconds to check. Capture failures are logged now too — a source that cannot start records a warning and the recording continues without it, where before it failed silently.
+
+### Added
+
+- **A crash leaves a local dump.** When an unhandled exception ends the app, it writes a small dump file (`crash-<date>-<time>.dmp`) next to the log, keeping the newest three. The dump stays on your machine — Snipit has no network code and sends nothing anywhere — and gives a hard crash something diagnosable.
+- **`QUALITY.md` and `PARITY.md`** at the repo root: the quality self-assessment with evidence states, and an honest feature comparison against the leading capture tools.
 ## [0.35.1] - 2026-12-08
+
 
 ### Fixed
 

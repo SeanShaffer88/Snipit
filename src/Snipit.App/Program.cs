@@ -89,6 +89,7 @@ public static class Program
         AppDomain.CurrentDomain.UnhandledException += (_, e) =>
         {
             Log.Error("Unhandled exception (process is ending)", e.ExceptionObject as Exception);
+            CrashDump.WriteLocalDump();
             PrintScreenKey.RestoreFromFile();
         };
         TaskScheduler.UnobservedTaskException += (_, e) => { Log.Error("Unobserved task exception", e.Exception); e.SetObserved(); };
