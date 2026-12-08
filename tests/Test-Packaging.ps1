@@ -44,6 +44,58 @@ if ($manifestText -notmatch '(?m)^\s*license_file\s*=') { $problems.Add('install
 if ($manifestText -notmatch '(?m)^\s*default_scope\s*=\s*"user"') { $problems.Add('installer.toml: default_scope should stay "user" (per-user, no UAC)') }
 if ($manifestText -notmatch '(?ms)\[\[task\]\]\s+phase\s*=\s*"pre_uninstall"\s+run\s*=\s*"Snipit\.exe"\s+args\s*=\s*"--restore-printscreen"') { $problems.Add('installer.toml: the pre_uninstall task that runs Snipit.exe --restore-printscreen is missing (uninstall would strand the Print Screen switch after a hard kill)') }
 
+# --- The PortableApps.com package (the portable zip is gone) ---
+$repoRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
+$pafScriptPath = Join-Path $repoRoot 'packaging\build-paf.ps1'
+$pinsPath = Join-Path $repoRoot 'packaging\crimsoninstall.json'
+$bannerPath = Join-Path $repoRoot 'packaging\paf-banner.bmp'
+$releaseYml = Get-Content -LiteralPath (Join-Path $repoRoot '.github\workflows\release.yml') -Raw
+$ciYml = Get-Content -LiteralPath (Join-Path $repoRoot '.github\workflows\ci.yml') -Raw
+
+if ($manifestText -notmatch '(?ms)\[paf\].*?appid\s*=\s*"SnipitPortable"') { $problems.Add('installer.toml: the [paf] section with appid "SnipitPortable" is missing (paf-tree would build the wrong package identity)') }
+if ($manifestText -notmatch '(?ms)\[paf\].*?base_app_name\s*=\s*"Snipit"') { $problems.Add('installer.toml: [paf] base_app_name is not "Snipit" (the payload would land in the wrong App folder)') }
+
+if (-not (Test-Path -LiteralPath $pafScriptPath)) {
+    $problems.Add('packaging/build-paf.ps1 is missing (the release has no way to build the portable package)')
+} else {
+    $pafScript = Get-Content -LiteralPath $pafScriptPath -Raw
+    if ($pafScript -notmatch 'paf-tree') { $problems.Add('build-paf.ps1 does not call paf-tree') }
+    if ($pafScript -notmatch 'SnipitPortable_') { $problems.Add('build-paf.ps1 does not name its output SnipitPortable_<version>.paf.exe') }
+    if ($pafScript -notmatch 'RemoveDataDirectory=false') { $problems.Add('build-paf.ps1 does not write the upgrade rule that preserves Data (installer.ini [MainDirectories])') }
+}
+
+if (-not (Test-Path -LiteralPath $pinsPath)) {
+    $problems.Add('packaging/crimsoninstall.json is missing (build-paf.ps1 holds its tool pins there)')
+} else {
+    try {
+        $pins = Get-Content -LiteralPath $pinsPath -Raw | ConvertFrom-Json
+        if ($pins.crimsoninstall.version -ne $pinVersion -or $pins.crimsoninstall.sha256 -ne $pinSha) {
+            $problems.Add("crimsoninstall.json pins CrimsonInstall v$($pins.crimsoninstall.version) / $($pins.crimsoninstall.sha256) but build-setup.ps1 pins v$pinVersion / $pinSha — the two scripts must run the same packager")
+        }
+        if ($pins.portableapps_installer.sha256 -notmatch '^[0-9a-f]{64}$' -or [long]$pins.portableapps_installer.size -le 0) {
+            $problems.Add('crimsoninstall.json: the portableapps_installer pin needs a sha256 and a size')
+        }
+    } catch {
+        $problems.Add("crimsoninstall.json does not parse: $($_.Exception.Message)")
+    }
+}
+
+if (-not (Test-Path -LiteralPath $bannerPath)) {
+    $problems.Add('packaging/paf-banner.bmp is missing (the portable installer would carry no custom banner)')
+} else {
+    $banner = [System.IO.File]::ReadAllBytes($bannerPath)
+    $bw = [BitConverter]::ToInt32($banner, 18)
+    $bh = [BitConverter]::ToInt32($banner, 22)
+    if ($banner.Length -lt 26 -or $banner[0] -ne 0x42 -or $banner[1] -ne 0x4D -or $bw -ne 328 -or $bh -ne 628) {
+        $problems.Add("paf-banner.bmp is not a 328x628 BMP (it is ${bw}x${bh}) — that is the size of the installer wizard's left-side bitmap")
+    }
+}
+
+if ($releaseYml -match 'Portable\.zip' -or $releaseYml -match 'Compress-Archive') { $problems.Add('release.yml still builds a portable zip — the portable asset is the .paf.exe now') }
+if ($releaseYml -notmatch 'build-paf\.ps1') { $problems.Add('release.yml does not run packaging/build-paf.ps1') }
+if ($releaseYml -notmatch '\*\.paf\.exe') { $problems.Add('release.yml does not attach the .paf.exe to the release') }
+if ($ciYml -notmatch 'build-paf\.ps1') { $problems.Add('ci.yml does not validate the portable packaging (the release workflow would be its first run)') }
+
 # Numeric dotted-version comparison, no PowerShell 7 requirement.
 function Compare-Version([string]$a, [string]$b) {
     $pa = $a.Split('.') | ForEach-Object { [int]$_ }

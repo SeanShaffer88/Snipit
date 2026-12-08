@@ -2,6 +2,14 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [SemVer](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+
+- **The portable download is a PortableApps.com package now.** Releases ship `SnipitPortable_<version>.paf.exe` instead of the portable zip (the release set is Setup.exe, the package, and SHA256SUMS.txt). The package is built by `packaging/build-paf.ps1`: CrimsonInstall `paf-tree` makes the PortableApps tree from the same payload, and the official PortableApps.com Installer — hash-pinned in `packaging/crimsoninstall.json`, like the packager — builds it. Upgrading runs the new package over the old folder: `App` and `Other` are replaced, `Data` is preserved (written out in the tree's `installer.ini`, not left to defaults).
+- **Portable copies use the package's `Data` folder.** In the PortableApps layout (`<package>\App\Snipit`), settings and logs resolve to `<package>\Data` — the folder upgrades preserve — instead of needing a `data` folder inside `App`, which an upgrade would replace. A plain `data` folder beside the exe still works as before.
+- **A portable copy leaves nothing in the registry.** Its workflow trust key is stored as a DPAPI-wrapped file in its data folder instead of under HKCU, so the key travels with the folder and no host entry is left behind. Installed copies keep the key in HKCU, unchanged. (Start at login already only ever applied to installed copies, and the Print Screen switch is still restored by the app itself on exit, crash and logoff — in both modes.)
+
 ## [0.34.0] - 2026-12-07
 
 ### Fixed

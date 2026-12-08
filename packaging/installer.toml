@@ -38,6 +38,30 @@ compression = "deflate"
 # Unattended installs (Setup.exe --install --silent) close it without a
 # prompt; the window asks first and then closes it.
 close_running = true
+# The PortableApps.com form of the same payload, for `crimsoninstall
+# paf-tree` (packaging/build-paf.ps1). The tree it makes is built into
+# SnipitPortable_<version>.paf.exe by the official PortableApps.com
+# Installer, the release pinned as portableapps_installer in
+# packaging/crimsoninstall.json. This replaces the portable zip the
+# releases carried up to v0.34.0.
+# package_version is not written here on purpose: paf-tree derives it
+# from version by padding to four parts (0.34.0 -> 0.34.0.0). close_exe
+# is not set either: the executable it would name is Snipit.exe, which
+# is the Start executable, and the official installer already checks
+# that one itself.
+[paf]
+name = "Snipit Portable"
+appid = "SnipitPortable"
+base_app_name = "Snipit"
+category = "Graphics & Pictures"
+description = "Offline Windows screenshot and screen recorder"
+homepage = "https://github.com/SeanShaffer88/Snipit"
+language = "Multilingual"
+shareable = true
+open_source = true
+freeware = true
+commercial_use = true
+
 # Uninstall-time Print Screen restore: a [[task]] in the pre_uninstall phase
 # (phases exist since CrimsonInstall v0.12.0; the pinned packager is v0.13.0).
 # Before anything is removed, the uninstaller runs the installed Snipit.exe
