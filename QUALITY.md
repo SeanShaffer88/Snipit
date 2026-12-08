@@ -3,7 +3,7 @@
 Self-assessment against the Elite Software Master Prompt's quality bar.
 Every claim carries its evidence state: **Verified** (checked, with the check
 named), **Partial** (partly checked), or **Unverified** (not checked — never
-presented as done). Updated with each release; last updated for v0.36.0.
+presented as done). Updated with each release; last updated for v0.37.0.
 
 ## Gates
 
@@ -12,7 +12,7 @@ presented as done). Updated with each release; last updated for v0.36.0.
 | Full build, warnings as errors | **Verified** | CI `build-and-test` on every PR and `main` push; Release configuration. |
 | Full self-test suite | **Verified** | Same CI job runs `tests/Snipit.SelfTest` on windows-latest; the suite covers every headless Core module plus perf ceilings. No filtered subsets are accepted as a gate. |
 | Packaging guards | **Verified** | `tests/Test-Packaging.ps1` in CI and in the release workflow: packager pins hash-checked, release asset set exact, PAF banner/icon/upgrade rule read back from the built `.paf.exe`. |
-| Release verification | **Verified** | Tag-only CI-built releases; both binaries re-downloaded and hash-checked against SHA256SUMS.txt after publishing (v0.34.0, v0.35.0, v0.35.1). |
+| Release verification | **Verified** | Tag-only CI-built releases; both binaries re-downloaded and hash-checked against SHA256SUMS.txt after publishing (v0.34.0, v0.35.0, v0.35.1, v0.36.0, v0.37.0). |
 
 ## Engineering
 
@@ -26,7 +26,7 @@ presented as done). Updated with each release; last updated for v0.36.0.
 | Crash artifact | **Partial** | A fatal crash writes a local minidump beside the log (newest three kept); never transmitted. The write path is Windows runtime — **Unverified**. |
 | Performance budgets | **Partial** | Perf ceilings exist in the self-test for the scroll-stitch, compose, redaction and undo paths. No measured CPU/RAM/startup baseline exists yet — none is claimed. |
 | Accessibility | **Partial** | Automation names/help/live regions, high-contrast fallbacks, WCAG contrast math pinned by tests. Screen-reader behaviour of the overlay windows is **Unverified**. |
-| Known large files | **Noted** | `EditorWindow.cs` and `AppHost.cs` concentrate several responsibilities; they are split opportunistically with the next feature that touches them, not in a standalone refactor. |
+| Known large files | **Closed** | `EditorWindow` and `AppHost` are partial classes split by area since v0.37.0 (seven and six files); the split was a pure move, proven by a line-multiset comparison. |
 
 ## Privacy and safety
 
