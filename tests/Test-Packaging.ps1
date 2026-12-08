@@ -62,7 +62,7 @@ if (-not (Test-Path -LiteralPath $pafScriptPath)) {
     if ($pafScript -notmatch 'paf-tree') { $problems.Add('build-paf.ps1 does not call paf-tree') }
     if ($pafScript -notmatch 'SnipitPortable_') { $problems.Add('build-paf.ps1 does not name its output SnipitPortable_<version>.paf.exe') }
     if ($pafScript -notmatch 'RemoveDataDirectory=false') { $problems.Add('build-paf.ps1 does not write the upgrade rule that preserves Data (installer.ini [MainDirectories])') }
-    if ($pafScript -notmatch 'App\\\\installer\\\\PortableApps\.comInstaller\.bmp') { $problems.Add('build-paf.ps1 does not brand the builder package (App\installer slot) — a banner placed only in the tree is deleted by the wizard before compiling (v0.35.0 shipped the default banner that way)') }
+    if ($pafScript -notmatch 'App\\installer\\PortableApps\.comInstaller\.bmp') { $problems.Add('build-paf.ps1 does not brand the builder package (App\installer slot) — a banner placed only in the tree is deleted by the wizard before compiling (v0.35.0 shipped the default banner that way)') }
     if ($pafScript -notmatch 'modern-wizard\.bmp') { $problems.Add('build-paf.ps1 does not read the compiled banner back out of the built .paf.exe (the preflight that proves the custom banner shipped)') }
 }
 
