@@ -9,7 +9,9 @@ proposal with its cost, benefit and the way to prove it.
 **Status update (v0.36.0 batch):** outside this review's proposals, the P1 audit's
 remaining runtime item landed — the WASAPI capture thread now waits on the stream's
 buffer-ready event instead of sleep-polling, and its failures are logged. A local
-crash minidump (kept beside the log, never transmitted) was added at the same time. Every number that follows was
+crash minidump (kept beside the log, never transmitted) was added at the same time.
+
+Every number that follows was
 produced by a measurement in this review, and where a number could not be measured it says so
 instead of being estimated.
 
