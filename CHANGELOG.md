@@ -4,6 +4,13 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [S
 
 ## [Unreleased]
 
+## [0.37.0] - 2026-12-08
+
+### Changed
+
+- **All windows are real windows now.** Each window shows a button on the taskbar. Screenshot tools can select each window and capture it alone. The change covers the editor, the captured-text window, settings, the recorder, the export window, the workflow window, the capture launcher, and pinned images. The capture overlay, the countdown chip, and the tray popup do not change. They exist only during a capture or as a popup.
+- **Two large files are split into smaller files.** `EditorWindow` and `AppHost` are partial classes now. The split moves code only. It changes no behavior.
+
 ## [0.36.1] - 2026-12-08
 
 ### Fixed

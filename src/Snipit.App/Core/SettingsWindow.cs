@@ -41,6 +41,7 @@ internal sealed class SettingsWindow : Window
         MinHeight = Math.Min(320, Height);
         ResizeMode = ResizeMode.CanResize;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        ShowInTaskbar = true;
         UseLayoutRounding = true;
 
         _format.ItemsSource = ImageFormats.All;

@@ -61,6 +61,7 @@ internal sealed class RecorderWindow : Window
         Title = "Snipit — Record screen";
         SizeToContent = SizeToContent.WidthAndHeight; ResizeMode = ResizeMode.NoResize;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        ShowInTaskbar = true;
 
         _monitor.ItemsSource = monitors.Select(m => m.Label).ToList();
         int primary = 0;
