@@ -4,6 +4,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [S
 
 ## [Unreleased]
 
+### Changed
+
+- **The portable build now uses the shared DevTools build tools.** One shared script builds the portable package for all projects. The build fetches the script from the DevTools repo at a pinned commit. A check of the package tree runs before the build. A read-back check runs on the built file after the build. Snipit's own script keeps the tree build and the tool pins.
+
 ## [0.39.0] - 2026-12-08
 
 ### Added

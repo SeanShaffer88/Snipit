@@ -62,8 +62,21 @@ if (-not (Test-Path -LiteralPath $pafScriptPath)) {
     if ($pafScript -notmatch 'paf-tree') { $problems.Add('build-paf.ps1 does not call paf-tree') }
     if ($pafScript -notmatch 'SnipitPortable_') { $problems.Add('build-paf.ps1 does not name its output SnipitPortable_<version>.paf.exe') }
     if ($pafScript -notmatch 'RemoveDataDirectory=false') { $problems.Add('build-paf.ps1 does not write the upgrade rule that preserves Data (installer.ini [MainDirectories])') }
-    if ($pafScript -notmatch 'App\\installer\\PortableApps\.comInstaller\.bmp') { $problems.Add('build-paf.ps1 does not brand the builder package (App\installer slot) — a banner placed only in the tree is deleted by the wizard before compiling (v0.35.0 shipped the default banner that way)') }
-    if ($pafScript -notmatch 'modern-wizard\.bmp') { $problems.Add('build-paf.ps1 does not read the compiled banner back out of the built .paf.exe (the preflight that proves the custom banner shipped)') }
+    # Since the shared-tooling adoption (DevTools portableapps/docs/24), the wizard run,
+    # the builder-slot branding and the read-back of the built .paf.exe live in the ONE
+    # shared DevTools build, fetched at a pinned commit — not in this file. These guards
+    # fail if the wrapper stops fetching it, stops holding it to the pin, or stops
+    # handing it the banner (a banner placed only in the tree is deleted by the wizard
+    # before compiling; v0.35.0 shipped the default banner that way, and the shared
+    # build's read-back check is what proves the custom banner shipped now).
+    if ($pafScript -notmatch 'devtools_paf_tools') { $problems.Add('build-paf.ps1 does not read the devtools_paf_tools pin (the shared DevTools build would be fetched unpinned)') }
+    if ($pafScript -notmatch 'raw\.githubusercontent\.com/SeanShaffer88/DevTools') { $problems.Add('build-paf.ps1 does not fetch the shared tools from the DevTools repo') }
+    if ($pafScript -notmatch 'portableapps/tools/') { $problems.Add('build-paf.ps1 does not fetch from the DevTools portableapps/tools folder') }
+    if ($pafScript -notmatch 'check-package\.py') { $problems.Add('build-paf.ps1 does not fetch the shared check-package.py (the shared build finds its preflight next to itself)') }
+    if ($pafScript -notmatch 'tools-manifest\.json') { $problems.Add('build-paf.ps1 does not fetch the shared tools-manifest.json (the shared build checks the installer pin against it)') }
+    if ($pafScript -notmatch '\$sharedBuild') { $problems.Add('build-paf.ps1 never calls the shared build it fetches') }
+    if ($pafScript -notmatch '-Banner \$bannerSrc') { $problems.Add('build-paf.ps1 does not hand the shared build the custom banner (packaging/paf-banner.bmp)') }
+    if ($pafScript -notmatch '-NoLauncher') { $problems.Add('build-paf.ps1 does not pass -NoLauncher to the shared build (Snipit has no PAL launcher; without it the preflight demands one)') }
 }
 
 if (-not (Test-Path -LiteralPath $pinsPath)) {
@@ -76,6 +89,18 @@ if (-not (Test-Path -LiteralPath $pinsPath)) {
         }
         if ($pins.portableapps_installer.sha256 -notmatch '^[0-9a-f]{64}$' -or [long]$pins.portableapps_installer.size -le 0) {
             $problems.Add('crimsoninstall.json: the portableapps_installer pin needs a sha256 and a size')
+        }
+        $toolsPin = $pins.devtools_paf_tools
+        if (-not $toolsPin) {
+            $problems.Add('crimsoninstall.json: the devtools_paf_tools pin is missing (build-paf.ps1 fetches the shared DevTools build at that pin)')
+        } else {
+            if ($toolsPin.commit -notmatch '^[0-9a-f]{40}$') { $problems.Add("crimsoninstall.json: devtools_paf_tools.commit is not a full commit hash ('$($toolsPin.commit)')") }
+            foreach ($toolFile in @('build-paf.ps1', 'check-package.py', 'tools-manifest.json')) {
+                $fp = $toolsPin.files.$toolFile
+                if (-not $fp -or $fp.sha256 -notmatch '^[0-9a-f]{64}$' -or [long]$fp.size -le 0) {
+                    $problems.Add("crimsoninstall.json: devtools_paf_tools has no size/sha256 pin for $toolFile")
+                }
+            }
         }
     } catch {
         $problems.Add("crimsoninstall.json does not parse: $($_.Exception.Message)")
