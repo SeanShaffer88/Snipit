@@ -29,6 +29,11 @@ jobs:
       # store (create, unwrap in a second process, corrupt-store fail-closed).
       - name: DPAPI trust key proof
         run: pwsh -File tests/Test-TrustKey.ps1
+      # The crash dump writer runs only on a real unhandled exception; this
+      # kills the built exe through its --crash-test hook and requires the
+      # handler to leave a non-empty dump in the log folder.
+      - name: Crash dump proof
+        run: pwsh -File tests/Test-CrashDump.ps1
 
       # Fails if the CrimsonInstall pin falls behind the latest release, or if the
       # manifest drifts from what the shipped installer depends on (close_running,
