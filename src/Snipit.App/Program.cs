@@ -39,6 +39,7 @@ public static class Program
                                         (presets: webm, av1, h264, mkv, gifhq, mp3, m4a)
   Snipit.exe --restore-printscreen   hand the Print Screen key back to Windows (after a crash or before uninstall)
   Snipit.exe --trust-key-check       print a hash of the workflow trust key (proves the DPAPI store round-trips)
+  Snipit.exe --crash-test            crash on purpose (checks the crash dump and the Print Screen restore)
   Snipit.exe --clean                 delete settings and logs, then exit
   Snipit.exe --verbose               start with debug logging
   Snipit.exe --version | --help";
@@ -106,6 +107,11 @@ public static class Program
             PrintScreenKey.RestoreFromFile();
         };
         TaskScheduler.UnobservedTaskException += (_, e) => { Log.Error("Unobserved task exception", e.Exception); e.SetObserved(); };
+
+        // CI proof hook: die the way a real crash dies, with the safety nets above
+        // already registered, so the dump write and the Print Screen restore run
+        // end to end. No normal path passes this flag.
+        if (Has("--crash-test")) throw new InvalidOperationException("Deliberate crash from --crash-test.");
 
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         app.DispatcherUnhandledException += (_, e) =>
