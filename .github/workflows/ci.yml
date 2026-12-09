@@ -34,6 +34,12 @@ jobs:
       # handler to leave a non-empty dump in the log folder.
       - name: Crash dump proof
         run: pwsh -File tests/Test-CrashDump.ps1
+      # The Print Screen takeover must always hand the key back: this drives
+      # the built exe through takeover, a hard kill, --restore-printscreen,
+      # a second takeover, and a crash restore, checking the Windows switch
+      # at every step.
+      - name: Print Screen restore proof
+        run: pwsh -File tests/Test-PrintScreenRestore.ps1
 
       # Fails if the CrimsonInstall pin falls behind the latest release, or if the
       # manifest drifts from what the shipped installer depends on (close_running,
