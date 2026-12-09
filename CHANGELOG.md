@@ -8,6 +8,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [S
 
 - **The app now ends clean on a Windows logoff or shutdown.** Windows sends two session messages before a logoff. The app now answers the messages with a clean exit. The Print Screen key returns at once. The logoff path used the process-exit safety net only before this change.
 - **CI now proves the logoff Print Screen path.** The test sends the real session-end messages to the running app. The app must end on its own. The app must hand the Print Screen key back.
+- **CI now proves the uninstall Print Screen path.** The test packs the real Setup and installs the app. The test takes the Print Screen key and kills the app with force. The silent uninstall must hand the key back through the pre-uninstall task.
 
 ## [0.40.0] - 2026-12-09
 
