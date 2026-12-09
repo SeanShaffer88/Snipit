@@ -58,6 +58,12 @@ jobs:
       # shut the app down clean with the key restored.
       - name: Print Screen clean paths proof
         run: pwsh -File tests/Test-PrintScreenCleanPaths.ps1
+      # The same cycle for a portable copy: its settings and its restore
+      # record live in the package data folder, not %APPDATA%. This
+      # drives a scratch portable copy through takeover, a clean exit,
+      # a second takeover, a hard kill, and --restore-printscreen.
+      - name: Print Screen proof (portable)
+        run: pwsh -File tests/Test-PrintScreenPortable.ps1
 
       # Fails if the CrimsonInstall pin falls behind the latest release, or if the
       # manifest drifts from what the shipped installer depends on (close_running,
