@@ -25,7 +25,7 @@ error and never blocks the start.
 
 | Build | Machine | startup | working set | Notes |
 |---|---|---|---|---|
-| — | — | Not measured | Not measured | No run of the shipped build has been recorded yet. |
+| 0.39.0 (main `c58b81d`, PR #85 build) | GitHub Actions `windows-latest` runner | 453 ms | 92.5 MB | CI run 48238747097. Second start; the first start warmed the profile. CI runner numbers, not a retail machine. |
 
 ## Rules
 
