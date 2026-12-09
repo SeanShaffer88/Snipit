@@ -4,6 +4,13 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [S
 
 ## [Unreleased]
 
+## [0.39.0] - 2026-12-08
+
+### Added
+
+- **Settings files now use a migration path.** The app checks the settings schema version at load. A step list upgrades an old file in order. A renamed setting keeps its value. A file from a newer build is kept safe. The app does not overwrite the file. The app keeps the old file as a backup after an upgrade.
+- **A baseline file now names the launch measurement method.** The file is `docs/PERFORMANCE_BASELINE.md`. The file holds no numbers yet. Real runs of the shipped app fill the file.
+
 ## [0.38.0] - 2026-12-08
 
 ### Added

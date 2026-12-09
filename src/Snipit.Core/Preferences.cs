@@ -175,9 +175,25 @@ public static class PrefsStore
         if (!File.Exists(path)) return new Preferences();
         try
         {
-            var prefs = JsonSerializer.Deserialize<Preferences>(File.ReadAllText(path), PrefsJson.Default.Preferences);
+            string text = File.ReadAllText(path);
+            if (!PrefsMigrations.TryUpgrade(text, out string upgraded, out int fromVersion, out string? migrationError))
+                throw new JsonException(migrationError);
+            var prefs = JsonSerializer.Deserialize<Preferences>(upgraded, PrefsJson.Default.Preferences);
             if (prefs is null) throw new JsonException("empty document");
-            return prefs.Sanitize();
+            var clean = prefs.Sanitize();
+            if (!string.Equals(upgraded, text, StringComparison.Ordinal))
+            {
+                // A migration ran: keep the pre-migration file beside the new
+                // one, then write the upgraded settings back once. A failed
+                // write-back never fails the load — the next load migrates again.
+                try
+                {
+                    File.Copy(path, path + ".schema" + fromVersion + ".bak", overwrite: true);
+                    Save(path, clean);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            }
+            return clean;
         }
         catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException or NotSupportedException)
         {
