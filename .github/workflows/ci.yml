@@ -29,6 +29,12 @@ jobs:
       # store (create, unwrap in a second process, corrupt-store fail-closed).
       - name: DPAPI trust key proof
         run: pwsh -File tests/Test-TrustKey.ps1
+      # The portable copy keeps the same key in a file in its own data
+      # folder instead of the registry; this drives a scratch portable
+      # copy through the same three-process proof and checks that the
+      # host registry stays untouched.
+      - name: DPAPI trust key proof (portable)
+        run: pwsh -File tests/Test-TrustKeyPortable.ps1
       # The crash dump writer runs only on a real unhandled exception; this
       # kills the built exe through its --crash-test hook and requires the
       # handler to leave a non-empty dump in the log folder.
