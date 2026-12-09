@@ -53,7 +53,9 @@
 #      switch itself on exit, crash and logoff (PrintScreenKey). No
 #      launcher is generated: a portable run leaves no host state
 #      behind for one to clean, so the shared build is called with
-#      no launcher generator.
+#      no launcher generator and -NoLauncher — the preflight then
+#      checks [Control] Start names the payload exe in the tree
+#      instead of requiring a launcher.
 #   3. The hand-off: the shared build is called with the tree, the
 #      extracted builder folder, Snipit's banner
 #      (packaging/paf-banner.bmp, 328x628, 24-bit — validated below
@@ -385,7 +387,7 @@ try {
     Write-Host '--- shared DevTools build (build-paf.ps1)'
     & $sharedBuild -PackageDir $tree -InstallerDir $builderDir `
         -Banner $bannerSrc -Icon $iconSrc -SevenZip $sevenZip `
-        -BuildTimeoutSec 900
+        -BuildTimeoutSec 900 -NoLauncher
 
     $paf = Join-Path $work $pafName
     if (-not (Test-Path -LiteralPath $paf)) {

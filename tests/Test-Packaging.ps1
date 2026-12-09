@@ -76,6 +76,7 @@ if (-not (Test-Path -LiteralPath $pafScriptPath)) {
     if ($pafScript -notmatch 'tools-manifest\.json') { $problems.Add('build-paf.ps1 does not fetch the shared tools-manifest.json (the shared build checks the installer pin against it)') }
     if ($pafScript -notmatch '\$sharedBuild') { $problems.Add('build-paf.ps1 never calls the shared build it fetches') }
     if ($pafScript -notmatch '-Banner \$bannerSrc') { $problems.Add('build-paf.ps1 does not hand the shared build the custom banner (packaging/paf-banner.bmp)') }
+    if ($pafScript -notmatch '-NoLauncher') { $problems.Add('build-paf.ps1 does not pass -NoLauncher to the shared build (Snipit has no PAL launcher; without it the preflight demands one)') }
 }
 
 if (-not (Test-Path -LiteralPath $pinsPath)) {
