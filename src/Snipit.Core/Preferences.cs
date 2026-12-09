@@ -197,7 +197,11 @@ public static class PrefsStore
         }
         catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException or NotSupportedException)
         {
-            string bad = path + ".bad-" + DateTime.UtcNow.ToString("yyyyMMddHHmmss");
+            string stamp = DateTime.UtcNow.ToString("yyyyMMddHHmmss");
+            string bad = path + ".bad-" + stamp;
+            // Two unreadable files inside one second must not collide:
+            // the second move would fail and the file would be lost.
+            for (int n = 2; File.Exists(bad); n++) bad = path + ".bad-" + stamp + "-" + n;
             try { File.Move(path, bad); warning = $"Settings unreadable ({ex.Message}); moved to {Path.GetFileName(bad)}, defaults loaded."; }
             catch (Exception) { warning = $"Settings unreadable ({ex.Message}); defaults loaded."; }
             return new Preferences();
