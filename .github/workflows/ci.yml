@@ -69,6 +69,11 @@ jobs:
       # the app starts on defaults.
       - name: Settings quarantine proof
         run: pwsh -File tests/Test-SettingsQuarantine.ps1
+      # The single-instance hand-off (P1 audit R7): a second launch
+      # must exit 0 at once, write no launch line, and leave the
+      # first instance holding the key.
+      - name: Single-instance proof
+        run: pwsh -File tests/Test-SingleInstance.ps1
 
       # Fails if the CrimsonInstall pin falls behind the latest release, or if the
       # manifest drifts from what the shipped installer depends on (close_running,
