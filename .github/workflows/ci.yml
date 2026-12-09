@@ -73,3 +73,41 @@ jobs:
           # this ceiling only catches a real regression (an accidental dependency, a duplicated
           # runtime), not the WPF baseline.
           if ($mb -gt 260) { throw "single-file publish grew past the 260 MB guard ($line)" }
+
+      # The baseline doc's numbers come from a real start of this same single-file
+      # build on this runner. The app writes one [launch] line to its log when the
+      # tray host is ready (LaunchRecord in Snipit.Core). Launch it twice: the
+      # first start warms the profile, and the baseline rules ask for a normal
+      # start, not a first run. The measured values go to the step summary and a
+      # notice, where they stay readable through the checks API.
+      - name: Launch measurement (CI baseline)
+        shell: pwsh
+        run: |
+          $exe = (Resolve-Path publish/Snipit.exe).Path
+          $logDir = Join-Path $env:APPDATA 'Snipit\logs'
+          $pattern = '\[launch\] startup=(\d+)ms working-set=([\d.]+)MB'
+          function Wait-LaunchLine([int]$minCount) {
+            $deadline = (Get-Date).AddSeconds(120)
+            while ((Get-Date) -lt $deadline) {
+              if (Test-Path $logDir) {
+                $file = Get-ChildItem $logDir -Filter 'sharpsnip-*.log' -ErrorAction SilentlyContinue | Select-Object -First 1
+                if ($file) {
+                  $hits = [regex]::Matches((Get-Content $file.FullName -Raw), $pattern)
+                  if ($hits.Count -ge $minCount) { return $hits[$hits.Count - 1] }
+                }
+              }
+              Start-Sleep -Milliseconds 500
+            }
+            return $null
+          }
+          $first = Start-Process $exe -PassThru
+          if (-not (Wait-LaunchLine 1)) { throw 'First launch wrote no [launch] line in 120 s.' }
+          if (-not $first.HasExited) { Stop-Process -Id $first.Id -Force }
+          $second = Start-Process $exe -PassThru
+          $hit = Wait-LaunchLine 2
+          if (-not $second.HasExited) { Stop-Process -Id $second.Id -Force }
+          if (-not $hit) { throw 'Second launch wrote no [launch] line in 120 s.' }
+          $line = "CI launch (second start): startup=$($hit.Groups[1].Value)ms working-set=$($hit.Groups[2].Value)MB"
+          $line
+          Write-Output "::notice title=Launch baseline::$line"
+          "### $line" >> $env:GITHUB_STEP_SUMMARY
