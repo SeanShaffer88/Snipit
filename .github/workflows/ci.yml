@@ -52,6 +52,12 @@ jobs:
       # at every step.
       - name: Print Screen restore proof
         run: pwsh -File tests/Test-PrintScreenRestore.ps1
+      # The logoff path: Windows ends a session by broadcasting
+      # WM_QUERYENDSESSION, then WM_ENDSESSION, to every top-level
+      # window. The app answers with a clean shutdown, so the Print
+      # Screen switch is restored before the process ends.
+      - name: Logoff restore proof
+        run: pwsh -File tests/Test-LogoffRestore.ps1
       # The two clean restore paths: --clean after a hard kill must hand
       # the key back from the settings record before it deletes the data
       # folder, and a WM_CLOSE exit (the installer's close path) must
