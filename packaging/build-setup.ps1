@@ -54,8 +54,8 @@ $repo = Split-Path -Parent $PSScriptRoot
 
 # v0.13.0 (released 2026-12-05): close-running support, one-installer lock,
 # --verify --repair-if-needed, components, task phases, high contrast.
-$CrimsonVersion = "0.13.0"
-$CrimsonSha256  = "f0492e73f8be98d4094e0848b3ddc30c347a7394260b79a68901c828de60c30a"
+$CrimsonVersion = "0.14.0"
+$CrimsonSha256  = "155e1e26da21bba4d2d329f7579b351cafeaac69fbb03565a0f050d074c84370"
 $CrimsonAsset   = "CrimsonInstall-v$CrimsonVersion-x64-Setup.exe"
 $CrimsonUrl     = "https://github.com/SeanShaffer88/CrimsonInstall/releases/download/v$CrimsonVersion/$CrimsonAsset"
 
