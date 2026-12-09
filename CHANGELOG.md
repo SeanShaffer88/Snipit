@@ -4,6 +4,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [S
 
 ## [Unreleased]
 
+## [0.40.0] - 2026-12-09
+
 ### Added
 
 - **CI now measures a real launch of the shipped build.** The publish job starts the single-file build two times on the CI runner. The job reads the `[launch]` line from the app log on the second start. The job records the startup time and the memory in use. The first row in `docs/PERFORMANCE_BASELINE.md` holds the values. The values come from a CI runner. They are not values from a home machine.
