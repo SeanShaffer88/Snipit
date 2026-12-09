@@ -50,7 +50,18 @@ try {
 
 $new = @(Get-DumpNames | Where-Object { $_ -notin $before })
 try {
-    if ($new.Count -eq 0) { throw 'The crash handler wrote no dump into the log folder.' }
+    if ($new.Count -eq 0) {
+        # Say what the app itself recorded: the handler logs the dump path on
+        # success and the Win32 error on failure, so the log tail names the
+        # cause instead of leaving a bare assertion behind.
+        $diag = @()
+        $logFile = Get-ChildItem -LiteralPath $logDir -Filter 'run-*.log' -ErrorAction SilentlyContinue |
+            Sort-Object LastWriteTime -Descending | Select-Object -First 1
+        if ($logFile) { $diag += Get-Content -LiteralPath $logFile.FullName -Tail 12 }
+        $diag += Get-ChildItem -LiteralPath $logDir -ErrorAction SilentlyContinue |
+            ForEach-Object { "logdir holds: $($_.Name)" }
+        throw ("The crash handler wrote no dump into the log folder. " + ($diag -join ' | '))
+    }
     $dump = Get-Item -LiteralPath (Join-Path $logDir $new[0])
     if ($dump.Length -eq 0) { throw 'The crash dump is empty.' }
     $line = "Crash dump: the crash handler wrote $($dump.Name) ($($dump.Length) bytes) on an unhandled exception"
