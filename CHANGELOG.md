@@ -12,6 +12,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [S
 - **CI now proves the portable trust key store.** The test copies the build to a scratch folder. A data folder beside the exe makes the copy portable. The test runs the copy three times. The key must sit in a wrapped file in the data folder. The host registry must hold no key after the runs.
 - **CI now proves the crash dump path.** A hidden test command kills the app with a real crash. The crash handler must write a dump file to the log folder. The test fails when no dump file appears.
 - **CI now proves the Print Screen restore.** The test starts the app and checks the key takeover. The test kills the app with force. The restore command must hand the key back. A crash must hand the key back too.
+- **CI now proves the clean Print Screen paths.** One test kills the app with force. The clean command must hand the key back and must remove the data folder. One test asks the app to close in the same way the installer asks. The app must end on its own. The app must hand the key back.
 
 ### Changed
 
