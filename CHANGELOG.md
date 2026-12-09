@@ -17,6 +17,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [S
 - **CI now proves the portable Print Screen cycle.** The test builds a portable copy in a scratch folder. The copy takes the key. The record must sit in the copy's own data folder. The copy exits clean and takes the key again. A hard kill and the restore command must hand the key back.
 - **CI now proves the settings safety paths.** The test writes a broken settings file. The app must set the file aside with the text intact. The test writes a settings file from a newer version. The app must set that file aside too. The app must start on safe defaults both times.
 - **A second bad settings file in the same second is no longer lost.** Two bad files once shared one set-aside name. The second file was lost. The name now gains a suffix when the name is in use.
+- **CI now proves the single-instance hand-off.** The test starts the app. The test starts a second copy. The second copy must end at once with success. The second copy must write no start record. One process must remain. The first copy must keep the key.
 
 ### Changed
 
