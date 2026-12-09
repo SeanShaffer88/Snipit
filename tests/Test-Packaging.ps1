@@ -126,6 +126,8 @@ if ($ciYml -notmatch 'Test-PeHardening\.ps1') { $problems.Add('ci.yml does not r
 if (-not (Test-Path -LiteralPath (Join-Path $repoRoot 'tests\Test-PeHardening.ps1'))) { $problems.Add('tests/Test-PeHardening.ps1 is missing') }
 if ($ciYml -notmatch 'Test-TrustKey\.ps1') { $problems.Add('ci.yml does not run the DPAPI trust key proof') }
 if (-not (Test-Path -LiteralPath (Join-Path $repoRoot 'tests\Test-TrustKey.ps1'))) { $problems.Add('tests/Test-TrustKey.ps1 is missing') }
+if ($ciYml -notmatch 'Test-TrustKeyPortable\.ps1') { $problems.Add('ci.yml does not run the portable DPAPI trust key proof') }
+if (-not (Test-Path -LiteralPath (Join-Path $repoRoot 'tests\Test-TrustKeyPortable.ps1'))) { $problems.Add('tests/Test-TrustKeyPortable.ps1 is missing') }
 if ($ciYml -notmatch 'Test-CrashDump\.ps1') { $problems.Add('ci.yml does not run the crash dump proof') }
 if (-not (Test-Path -LiteralPath (Join-Path $repoRoot 'tests\Test-CrashDump.ps1'))) { $problems.Add('tests/Test-CrashDump.ps1 is missing') }
 if ($ciYml -notmatch 'Test-PrintScreenRestore\.ps1') { $problems.Add('ci.yml does not run the Print Screen restore proof') }
