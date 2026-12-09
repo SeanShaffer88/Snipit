@@ -5,7 +5,9 @@ namespace Snipit;
 
 /// <summary>
 /// A hidden top-level window whose only job is to receive <c>WM_CLOSE</c> from outside, so Snipit
-/// can shut down cleanly instead of being terminated.
+/// can shut down cleanly instead of being terminated. The same window also answers the Windows
+/// session-end broadcast (<c>WM_QUERYENDSESSION</c>, then <c>WM_ENDSESSION</c>), so a logoff or
+/// shutdown ends in the same clean shutdown instead of the process-exit safety net alone.
 /// </summary>
 /// <remarks>
 /// Snipit lives entirely in the tray: at rest it owns no visible top-level window, and a
@@ -63,6 +65,23 @@ internal sealed class ShutdownSignal : IDisposable
 
     private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
+        if (msg == NativeMethods.WM_QUERYENDSESSION)
+        {
+            // Windows asks before it ends the session. The answer is always
+            // yes; the real work runs on WM_ENDSESSION.
+            handled = true;
+            return new IntPtr(1);
+        }
+        if (msg == NativeMethods.WM_ENDSESSION)
+        {
+            if (wParam == IntPtr.Zero) return IntPtr.Zero;   // the end was called off
+            handled = true;
+            if (_fired) return IntPtr.Zero;   // one shutdown is enough; the host may already be going
+            _fired = true;
+            Log.Info("The Windows session is ending (logoff or shutdown); shutting down");
+            _shutdown();
+            return IntPtr.Zero;
+        }
         if (msg != NativeMethods.WM_CLOSE) return IntPtr.Zero;
         handled = true;
         if (_fired) return IntPtr.Zero;   // one close request is enough; the host may already be going
