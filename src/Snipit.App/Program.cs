@@ -40,6 +40,7 @@ public static class Program
   Snipit.exe --restore-printscreen   hand the Print Screen key back to Windows (after a crash or before uninstall)
   Snipit.exe --trust-key-check       print a hash of the workflow trust key (proves the DPAPI store round-trips)
   Snipit.exe --crash-test            crash on purpose (checks the crash dump and the Print Screen restore)
+  Snipit.exe --crash-test-gui        crash inside a running GUI session (checks the dump and the restore from a live session)
   Snipit.exe --clean                 delete settings and logs, then exit
   Snipit.exe --verbose               start with debug logging
   Snipit.exe --version | --help";
@@ -86,7 +87,7 @@ public static class Program
         if (Has("--export")) return ExportCli(args);
         if (Has("--interval")) return IntervalCli(args);
         if (Has("--fullscreen")) return OneShot(args);
-        if (args.Length > 0 && !(args.Length == 1 && (Has("--verbose") || Has("--crash-test"))))
+        if (args.Length > 0 && !(args.Length == 1 && (Has("--verbose") || Has("--crash-test") || Has("--crash-test-gui"))))
             return Print("Unknown command. Run Snipit.exe --help for usage.", 2);
 
         using var mutex = new Mutex(true, MutexName, out bool first);
@@ -130,6 +131,19 @@ public static class Program
         // One measured line per launch — the baseline the quality notes point at.
         try { Log.Info(LaunchRecord.Format(Environment.TickCount64 - startTick, System.Diagnostics.Process.GetCurrentProcess().WorkingSet64)); }
         catch (Exception ex) { Log.Error("Launch record failed", ex); }
+        // CI proof hook: crash from a worker thread while the GUI session is
+        // live — host up, Print Screen override held, dispatcher about to
+        // run — so the dump write and the restore run against a real
+        // session, not a bare process. No normal path passes this flag.
+        if (Has("--crash-test-gui"))
+        {
+            var crashThread = new Thread(() =>
+            {
+                Thread.Sleep(2000);
+                throw new InvalidOperationException("Deliberate crash from --crash-test-gui.");
+            });
+            crashThread.Start();
+        }
         return app.Run();
     }
 

@@ -40,6 +40,12 @@ jobs:
       # handler to leave a non-empty dump in the log folder.
       - name: Crash dump proof
         run: pwsh -File tests/Test-CrashDump.ps1
+      # The same crash inside a live GUI session: the built exe starts
+      # its tray host, then a worker thread throws (--crash-test-gui).
+      # The proof requires a dump, a nonzero exit, and the Print Screen
+      # switch restored from the record the session itself wrote.
+      - name: Crash dump proof (GUI session)
+        run: pwsh -File tests/Test-CrashDumpGui.ps1
       # The Print Screen takeover must always hand the key back: this drives
       # the built exe through takeover, a hard kill, --restore-printscreen,
       # a second takeover, and a crash restore, checking the Windows switch

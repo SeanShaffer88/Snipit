@@ -130,6 +130,8 @@ if ($ciYml -notmatch 'Test-TrustKeyPortable\.ps1') { $problems.Add('ci.yml does 
 if (-not (Test-Path -LiteralPath (Join-Path $repoRoot 'tests\Test-TrustKeyPortable.ps1'))) { $problems.Add('tests/Test-TrustKeyPortable.ps1 is missing') }
 if ($ciYml -notmatch 'Test-CrashDump\.ps1') { $problems.Add('ci.yml does not run the crash dump proof') }
 if (-not (Test-Path -LiteralPath (Join-Path $repoRoot 'tests\Test-CrashDump.ps1'))) { $problems.Add('tests/Test-CrashDump.ps1 is missing') }
+if ($ciYml -notmatch 'Test-CrashDumpGui\.ps1') { $problems.Add('ci.yml does not run the GUI-session crash dump proof') }
+if (-not (Test-Path -LiteralPath (Join-Path $repoRoot 'tests\Test-CrashDumpGui.ps1'))) { $problems.Add('tests/Test-CrashDumpGui.ps1 is missing') }
 if ($ciYml -notmatch 'Test-PrintScreenRestore\.ps1') { $problems.Add('ci.yml does not run the Print Screen restore proof') }
 if (-not (Test-Path -LiteralPath (Join-Path $repoRoot 'tests\Test-PrintScreenRestore.ps1'))) { $problems.Add('tests/Test-PrintScreenRestore.ps1 is missing') }
 if ($ciYml -notmatch 'Test-PrintScreenCleanPaths\.ps1') { $problems.Add('ci.yml does not run the Print Screen clean paths proof') }
