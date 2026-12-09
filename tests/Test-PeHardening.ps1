@@ -6,12 +6,11 @@
 # the shipped binary carries is a property of the built file, so CI reads
 # the built file itself (the publish job's single-file exe).
 #
-# Asserted — the .NET apphost carries these; a drop is a regression and
+# Asserted — the published exe carries all four today (first measured in
+# CI run 48241512194, PR #86); a drop in any of them is a regression and
 # fails the job:
-#   HIGH_ENTROPY_VA 0x0020, DYNAMIC_BASE (ASLR) 0x0040, NX_COMPAT (DEP) 0x0100
-# Reported only — its state stays visible in every run, so a change is
-# seen, never silent:
-#   GUARD_CF (CFG) 0x4000 — the apphost is not linked with /guard:cf.
+#   HIGH_ENTROPY_VA 0x0020, DYNAMIC_BASE (ASLR) 0x0040,
+#   NX_COMPAT (DEP) 0x0100, GUARD_CF (CFG) 0x4000
 #
 # Usage: pwsh -File tests/Test-PeHardening.ps1 -Path publish/Snipit.exe
 # Exit 0 = every asserted flag present. Exit 1 = a failure; the output
@@ -49,7 +48,7 @@ $flags = @(
     @{ Bit = 0x0020; Name = 'HIGH_ENTROPY_VA'; Assert = $true }
     @{ Bit = 0x0040; Name = 'DYNAMIC_BASE (ASLR)'; Assert = $true }
     @{ Bit = 0x0100; Name = 'NX_COMPAT (DEP)'; Assert = $true }
-    @{ Bit = 0x4000; Name = 'GUARD_CF (CFG)'; Assert = $false }
+    @{ Bit = 0x4000; Name = 'GUARD_CF (CFG)'; Assert = $true }
 )
 $report = foreach ($f in $flags) {
     $set = ($dc -band $f.Bit) -ne 0

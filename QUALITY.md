@@ -20,6 +20,7 @@ presented as done). Updated with each release; last updated for v0.39.0.
 |---|---|---|
 | Dependencies | **Verified** | Zero NuGet references in the whole tree; encoders, OCR glue and mixing are in-repo. Native surface is in-box Windows plus the bundled, hash-pinned LGPL FFmpeg. |
 | Unsafe code | **Verified** | No `unsafe` blocks in `src/`. |
+| Binary hardening | **Verified** | CI reads the published exe's PE header on every run (`tests/Test-PeHardening.ps1` in the publish job) and asserts the flags the binary carries: HIGH_ENTROPY_VA, DYNAMIC_BASE (ASLR), NX_COMPAT (DEP) and GUARD_CF (CFG) are all set (first measured in CI run 48241512194). A drop fails CI. This closes the P1 audit's R6 for the app exe; the flags are a property of the built file, not of the source. |
 | Layering | **Verified** | Headless `Snipit.Core` (plain net10.0) holds the logic; `Snipit.App` is the Windows surface. Features are implemented as operations first, then wired to the UI/CLI. |
 | Error handling | **Verified (headless) / Partial (runtime)** | Typed `Failure` results, bounded diagnostics channel, settings quarantine (`.bad-<timestamp>`) instead of silent discard, a version gate with upward migrations for the settings schema (`PrefsMigrations`), atomic file writes. |
 | Logging | **Verified (headless)** | Timestamped `run.log` with structural secret redaction in `LogPolicy.Sanitize`; hook threads never do file I/O (deferred queue). |
