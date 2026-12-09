@@ -140,6 +140,8 @@ if ($ciYml -notmatch 'Test-PrintScreenPortable\.ps1') { $problems.Add('ci.yml do
 if (-not (Test-Path -LiteralPath (Join-Path $repoRoot 'tests\Test-PrintScreenPortable.ps1'))) { $problems.Add('tests/Test-PrintScreenPortable.ps1 is missing') }
 if ($ciYml -notmatch 'Test-SettingsQuarantine\.ps1') { $problems.Add('ci.yml does not run the settings quarantine proof') }
 if (-not (Test-Path -LiteralPath (Join-Path $repoRoot 'tests\Test-SettingsQuarantine.ps1'))) { $problems.Add('tests/Test-SettingsQuarantine.ps1 is missing') }
+if ($ciYml -notmatch 'Test-SingleInstance\.ps1') { $problems.Add('ci.yml does not run the single-instance proof') }
+if (-not (Test-Path -LiteralPath (Join-Path $repoRoot 'tests\Test-SingleInstance.ps1'))) { $problems.Add('tests/Test-SingleInstance.ps1 is missing') }
 
 # Numeric dotted-version comparison, no PowerShell 7 requirement.
 function Compare-Version([string]$a, [string]$b) {
