@@ -97,8 +97,22 @@ try {
             $app.WaitForExit()
         }
         if ((Get-Switch) -ne 0) { throw 'A hard kill should leave the switch at 0 (the state the uninstall task exists for).' }
+
+        # The record the pre-uninstall task will read: it must already
+        # stand in the settings file (the app saves it at takeover).
+        $settingsFile = Join-Path $env:APPDATA 'Snipit\settings.json'
+        $settings = Get-Content -LiteralPath $settingsFile -Raw | ConvertFrom-Json
+        Write-Host "Settings record: prior=$($settings.PrintScreenSnippingPrior) recorded=$($settings.PrintScreenPriorRecorded)"
+        if (-not $settings.PrintScreenPriorRecorded) { throw 'The settings file holds no Print Screen record for the uninstall task to read.' }
     } finally {
-        Invoke-Checked $uninstaller @('--uninstall', '--silent') 'The silent uninstall'
+        # Force the uninstaller's session log into the scratch folder
+        # and take its JSON result, so a failure shows the task lines
+        # the uninstaller itself wrote.
+        $script:uninstallLog = Join-Path $scratch 'uninstall-session.log'
+        $script:uninstallOut = Join-Path $scratch 'uninstall-stdout.txt'
+        Remove-Item -LiteralPath (Join-Path $env:TEMP 'Snipit-install.log') -Force -ErrorAction SilentlyContinue
+        $proc = Start-Process -FilePath $uninstaller -ArgumentList @('--uninstall', '--silent', '--json', '--log', $script:uninstallLog) -Wait -PassThru -NoNewWindow -RedirectStandardOutput $script:uninstallOut
+        if ($proc.ExitCode -ne 0) { throw "The silent uninstall exited $($proc.ExitCode)." }
     }
 
     # The uninstaller hands its work to a copy of itself (it cannot
@@ -111,10 +125,13 @@ try {
     if ((Get-Switch) -ne 1) {
         Write-Host "Switch after uninstall: $(Get-Switch)"
         Write-Host "Installed exe still present: $(Test-Path -LiteralPath $installedExe)"
-        $installLog = Join-Path $env:TEMP 'Snipit-install.log'
-        if (Test-Path -LiteralPath $installLog) {
-            Write-Host '--- uninstaller session log (tail) ---'
-            Get-Content -LiteralPath $installLog -Tail 40 | Write-Host
+        if ($script:uninstallOut -and (Test-Path -LiteralPath $script:uninstallOut)) {
+            Write-Host '--- uninstaller stdout ---'
+            Get-Content -LiteralPath $script:uninstallOut | Write-Host
+        }
+        if ($script:uninstallLog -and (Test-Path -LiteralPath $script:uninstallLog)) {
+            Write-Host '--- uninstaller session log ---'
+            Get-Content -LiteralPath $script:uninstallLog | Write-Host
         }
         throw 'The uninstall did not hand the key back (the switch is not 1).'
     }
