@@ -64,6 +64,11 @@ jobs:
       # a second takeover, a hard kill, and --restore-printscreen.
       - name: Print Screen proof (portable)
         run: pwsh -File tests/Test-PrintScreenPortable.ps1
+      # The settings safety paths at runtime: a corrupt settings file
+      # and a newer-schema file must each be quarantined intact while
+      # the app starts on defaults.
+      - name: Settings quarantine proof
+        run: pwsh -File tests/Test-SettingsQuarantine.ps1
 
       # Fails if the CrimsonInstall pin falls behind the latest release, or if the
       # manifest drifts from what the shipped installer depends on (close_running,
