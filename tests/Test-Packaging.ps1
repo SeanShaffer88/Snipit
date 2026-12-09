@@ -122,6 +122,8 @@ if ($releaseYml -match 'Portable\.zip' -or $releaseYml -match 'Compress-Archive'
 if ($releaseYml -notmatch 'build-paf\.ps1') { $problems.Add('release.yml does not run packaging/build-paf.ps1') }
 if ($releaseYml -notmatch '\*\.paf\.exe') { $problems.Add('release.yml does not attach the .paf.exe to the release') }
 if ($ciYml -notmatch 'build-paf\.ps1') { $problems.Add('ci.yml does not validate the portable packaging (the release workflow would be its first run)') }
+if ($ciYml -notmatch 'Test-PeHardening\.ps1') { $problems.Add('ci.yml does not run the PE hardening check on the published exe') }
+if (-not (Test-Path -LiteralPath (Join-Path $repoRoot 'tests\Test-PeHardening.ps1'))) { $problems.Add('tests/Test-PeHardening.ps1 is missing') }
 
 # Numeric dotted-version comparison, no PowerShell 7 requirement.
 function Compare-Version([string]$a, [string]$b) {

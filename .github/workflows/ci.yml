@@ -80,6 +80,13 @@ jobs:
       # first start warms the profile, and the baseline rules ask for a normal
       # start, not a first run. The measured values go to the step summary and a
       # notice, where they stay readable through the checks API.
+      # The PE hardening flags are not visible in source (P1 audit R6), so CI
+      # reads them off this same published exe: the check asserts ASLR, DEP and
+      # high-entropy VA, and reports the CFG state in every run.
+      - name: PE hardening check
+        shell: pwsh
+        run: pwsh -File tests/Test-PeHardening.ps1 -Path publish/Snipit.exe
+
       - name: Launch measurement (CI baseline)
         shell: pwsh
         run: |

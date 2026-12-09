@@ -4,6 +4,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [S
 
 ## [Unreleased]
 
+### Added
+
+- **CI now measures a real launch of the shipped build.** The publish job starts the single-file build two times on the CI runner. The job reads the `[launch]` line from the app log on the second start. The job records the startup time and the memory in use. The first row in `docs/PERFORMANCE_BASELINE.md` holds the values. The values come from a CI runner. They are not values from a home machine.
+- **CI now checks the shipped exe file flags.** The publish job reads the PE header of the built exe. The check proves ASLR, DEP, high-entropy VA, and CFG are on. A lost flag fails the build.
+
 ### Changed
 
 - **The portable build now uses the shared DevTools build tools.** One shared script builds the portable package for all projects. The build fetches the script from the DevTools repo at a pinned commit. A check of the package tree runs before the build. A read-back check runs on the built file after the build. Snipit's own script keeps the tree build and the tool pins.
