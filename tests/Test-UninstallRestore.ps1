@@ -28,7 +28,11 @@ $keyPath = 'HKCU:\Control Panel\Keyboard'
 $valueName = 'PrintScreenKeyForSnippingEnabled'
 $logDir = Join-Path $env:APPDATA 'Snipit\logs'
 $installDir = Join-Path $env:LOCALAPPDATA 'Programs\Snipit'
-$scratch = Join-Path ([IO.Path]::GetTempPath()) ('snipit-uninstall-' + [guid]::NewGuid().ToString('N'))
+# build-setup.ps1 joins -PayloadDir and -OutDir onto the repo root, so
+# the scratch tree lives inside the repo and goes to it in relative
+# form. The CI workspace is disposable; the folder is removed at the end.
+$scratchRel = '.uninstall-proof'
+$scratch = Join-Path $repoRoot $scratchRel
 
 function Get-Switch {
     $item = Get-ItemProperty -Path $keyPath -Name $valueName -ErrorAction SilentlyContinue
@@ -69,7 +73,7 @@ try {
     & dotnet publish (Join-Path $repoRoot 'src\Snipit.App') -c Release -r win-x64 --self-contained true -o $payload
     if ($LASTEXITCODE -ne 0) { throw "dotnet publish exited $LASTEXITCODE." }
 
-    & (Join-Path $repoRoot 'packaging\build-setup.ps1') -PayloadDir $payload -OutDir $outDir
+    & (Join-Path $repoRoot 'packaging\build-setup.ps1') -PayloadDir "$scratchRel\payload" -OutDir "$scratchRel\installer"
     $setup = Get-ChildItem -LiteralPath $outDir -Filter '*-Setup.exe' | Select-Object -First 1
     if ($null -eq $setup) { throw 'build-setup.ps1 produced no Setup.exe.' }
 
