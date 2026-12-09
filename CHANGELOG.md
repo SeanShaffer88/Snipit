@@ -10,6 +10,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [S
 - **CI now checks the shipped exe file flags.** The publish job reads the PE header of the built exe. The check proves ASLR, DEP, high-entropy VA, and CFG are on. A lost flag fails the build.
 - **CI now proves the trust key store.** The build runs the app three times on the CI runner. The first run stores the workflow trust key in wrapped form. The second run must read the same key back. A store that holds junk bytes must fail in a safe way, with no crash. The check proves the wrap and unwrap path works.
 - **CI now proves the crash dump path.** A hidden test command kills the app with a real crash. The crash handler must write a dump file to the log folder. The test fails when no dump file appears.
+- **CI now proves the Print Screen restore.** The test starts the app and checks the key takeover. The test kills the app with force. The restore command must hand the key back. A crash must hand the key back too.
 
 ### Changed
 
