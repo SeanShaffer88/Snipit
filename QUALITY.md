@@ -23,9 +23,9 @@ presented as done). Updated with each release; last updated for v0.39.0.
 | Binary hardening | **Verified** | CI reads the published exe's PE header on every run (`tests/Test-PeHardening.ps1` in the publish job) and asserts the flags the binary carries: HIGH_ENTROPY_VA, DYNAMIC_BASE (ASLR), NX_COMPAT (DEP) and GUARD_CF (CFG) are all set (first measured in CI run 48241512194). A drop fails CI. This closes the P1 audit's R6 for the app exe; the flags are a property of the built file, not of the source. |
 | Layering | **Verified** | Headless `Snipit.Core` (plain net10.0) holds the logic; `Snipit.App` is the Windows surface. Features are implemented as operations first, then wired to the UI/CLI. |
 | Error handling | **Verified (headless) / Partial (runtime)** | Typed `Failure` results, bounded diagnostics channel, settings quarantine (`.bad-<timestamp>`) instead of silent discard, a version gate with upward migrations for the settings schema (`PrefsMigrations`), atomic file writes. |
-| Logging | **Verified (headless)** | Timestamped `run.log` with structural secret redaction in `LogPolicy.Sanitize`; hook threads never do file I/O (deferred queue). |
+| Logging | **Verified (headless)** | Timestamped daily logs (`run-yyyyMMdd.log`; pre-rename `sharpsnip-*.log` files expire under the same retention window) with structural secret redaction in `LogPolicy.Sanitize`; hook threads never do file I/O (deferred queue). |
 | Crash artifact | **Partial** | A fatal crash writes a local minidump beside the log (newest three kept); never transmitted. The write path is Windows runtime — **Unverified**. |
-| Performance budgets | **Partial** | Perf ceilings exist in the self-test for the scroll-stitch, compose, redaction and undo paths. Since v0.38.0 the app writes one `[launch]` line to `run.log` at each start — startup time and working set, measured on the machine. The baseline doc holds its first measured row (CI runner, second start, PR #85); no retail-machine baseline exists yet. |
+| Performance budgets | **Partial** | Perf ceilings exist in the self-test for the scroll-stitch, compose, redaction and undo paths. Since v0.38.0 the app writes one `[launch]` line to the daily log at each start — startup time and working set, measured on the machine. The baseline doc holds its first measured row (CI runner, second start, PR #85); no retail-machine baseline exists yet. |
 | Accessibility | **Partial** | Automation names/help/live regions, high-contrast fallbacks, WCAG contrast math pinned by tests. Screen-reader behaviour of the overlay windows is **Unverified**. |
 | Known large files | **Closed** | `EditorWindow` and `AppHost` are partial classes split by area since v0.37.0 (seven and six files); the split was a pure move, proven by a line-multiset comparison. |
 
@@ -40,5 +40,5 @@ presented as done). Updated with each release; last updated for v0.39.0.
 ## Honest gaps
 
 - No Windows runtime verification for v0.31+ in this workspace; the last field-verified build is v0.30.1 (2026-12-05). Runtime claims stay **Unverified** until a real run proves them.
-- No performance baseline document with measured numbers.
+- No retail-machine performance baseline; the baseline doc's rows are CI-runner measurements.
 - DPI awareness is set by a runtime call, not the manifest (the SDK refuses DPI keys when WinForms is referenced — documented in AUDIT.md).

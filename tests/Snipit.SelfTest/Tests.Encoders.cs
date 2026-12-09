@@ -172,10 +172,11 @@ static partial class Tests
         }
 
         Tests.Area("LogRetention");
-        Check(LogRetention.IsExpired("sharpsnip-20260101.log", new DateOnly(2026, 2, 15), 30), "45-day-old log expired at 30-day retention");
-        Check(!LogRetention.IsExpired("sharpsnip-20260201.log", new DateOnly(2026, 2, 15), 30), "14-day-old log kept");
-        Check(!LogRetention.IsExpired("sharpsnip-20260215.log", new DateOnly(2026, 2, 15), 30), "today's log kept");
-        Check(!LogRetention.IsExpired("notes.txt", new DateOnly(2026, 2, 15), 30) && !LogRetention.IsExpired("sharpsnip-junk.log", new DateOnly(2026, 2, 15), 30), "foreign/unparseable files never expire");
+        Check(LogRetention.IsExpired("run-20260101.log", new DateOnly(2026, 2, 15), 30), "45-day-old log expired at 30-day retention");
+        Check(LogRetention.IsExpired("sharpsnip-20260101.log", new DateOnly(2026, 2, 15), 30), "a pre-rename log still expires under the same window");
+        Check(!LogRetention.IsExpired("run-20260201.log", new DateOnly(2026, 2, 15), 30), "14-day-old log kept");
+        Check(!LogRetention.IsExpired("run-20260215.log", new DateOnly(2026, 2, 15), 30), "today's log kept");
+        Check(!LogRetention.IsExpired("notes.txt", new DateOnly(2026, 2, 15), 30) && !LogRetention.IsExpired("run-junk.log", new DateOnly(2026, 2, 15), 30), "foreign/unparseable files never expire");
 
         Tests.Area("PdfWriter");
         {

@@ -7,8 +7,8 @@ build on a real machine produced it.
 ## Method
 
 Since v0.38.0 the app measures itself at startup. When the tray host is
-built, the app writes one line to its log (`run.log`, in the app's log
-folder):
+built, the app writes one line to its daily log (`run-yyyyMMdd.log`, in
+the app's log folder):
 
 ```
 [launch] startup=<N>ms working-set=<M>MB
