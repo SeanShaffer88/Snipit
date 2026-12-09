@@ -46,6 +46,12 @@ jobs:
       # at every step.
       - name: Print Screen restore proof
         run: pwsh -File tests/Test-PrintScreenRestore.ps1
+      # The two clean restore paths: --clean after a hard kill must hand
+      # the key back from the settings record before it deletes the data
+      # folder, and a WM_CLOSE exit (the installer's close path) must
+      # shut the app down clean with the key restored.
+      - name: Print Screen clean paths proof
+        run: pwsh -File tests/Test-PrintScreenCleanPaths.ps1
 
       # Fails if the CrimsonInstall pin falls behind the latest release, or if the
       # manifest drifts from what the shipped installer depends on (close_running,
