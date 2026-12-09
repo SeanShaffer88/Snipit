@@ -24,6 +24,11 @@ jobs:
         run: dotnet run --project tests/Snipit.SelfTest -c Release
       - name: Command-line smoke checks (no capture)
         run: pwsh -File tests/Test-Cli.ps1
+      # The trust key's DPAPI wrap/unwrap is Windows-only code the headless
+      # self-test cannot reach; this drives the built exe through the real
+      # store (create, unwrap in a second process, corrupt-store fail-closed).
+      - name: DPAPI trust key proof
+        run: pwsh -File tests/Test-TrustKey.ps1
 
       # Fails if the CrimsonInstall pin falls behind the latest release, or if the
       # manifest drifts from what the shipped installer depends on (close_running,

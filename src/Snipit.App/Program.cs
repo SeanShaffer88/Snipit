@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Windows;
 using Snipit.Core;
 using Snipit.Native;
@@ -37,6 +38,7 @@ public static class Program
                                         convert a recording/GIF with the bundled FFmpeg
                                         (presets: webm, av1, h264, mkv, gifhq, mp3, m4a)
   Snipit.exe --restore-printscreen   hand the Print Screen key back to Windows (after a crash or before uninstall)
+  Snipit.exe --trust-key-check       print a hash of the workflow trust key (proves the DPAPI store round-trips)
   Snipit.exe --clean                 delete settings and logs, then exit
   Snipit.exe --verbose               start with debug logging
   Snipit.exe --version | --help";
@@ -68,6 +70,16 @@ public static class Program
             return Print(PrintScreenKey.RestoreFromFile()
                 ? "Print Screen handed back to Windows."
                 : "Nothing to restore (Snipit has no override recorded).", 0);
+        if (Has("--trust-key-check"))
+        {
+            // Prints only a hash of the key, never the key. Two separate runs print
+            // the same hash only when the second process unwrapped what the first
+            // one stored, so CI can prove the DPAPI round-trip end to end. A corrupt
+            // store fails closed inside TrustKey (a fresh key for the run, so a
+            // different hash) instead of crashing.
+            string hash = Convert.ToHexString(SHA256.HashData(TrustKey.Get()));
+            return Print("trust-key-hash=" + hash, 0);
+        }
         if (Has("--record")) return RecordCli(args);
         if (Has("--run-workflow")) return RunWorkflowCli(args);
         if (Has("--export")) return ExportCli(args);
