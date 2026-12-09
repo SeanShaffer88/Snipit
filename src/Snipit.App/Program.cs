@@ -86,7 +86,7 @@ public static class Program
         if (Has("--export")) return ExportCli(args);
         if (Has("--interval")) return IntervalCli(args);
         if (Has("--fullscreen")) return OneShot(args);
-        if (args.Length > 0 && !(args.Length == 1 && Has("--verbose")))
+        if (args.Length > 0 && !(args.Length == 1 && (Has("--verbose") || Has("--crash-test"))))
             return Print("Unknown command. Run Snipit.exe --help for usage.", 2);
 
         using var mutex = new Mutex(true, MutexName, out bool first);

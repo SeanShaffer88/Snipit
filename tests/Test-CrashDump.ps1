@@ -55,6 +55,8 @@ try {
         # success and the Win32 error on failure, so the log tail names the
         # cause instead of leaving a bare assertion behind.
         $diag = @()
+        if ($run.Stderr.Trim()) { $diag += 'stderr: ' + $run.Stderr.Trim() }
+        if ($run.Stdout.Trim()) { $diag += 'stdout: ' + $run.Stdout.Trim() }
         $logFile = Get-ChildItem -LiteralPath $logDir -Filter 'run-*.log' -ErrorAction SilentlyContinue |
             Sort-Object LastWriteTime -Descending | Select-Object -First 1
         if ($logFile) { $diag += Get-Content -LiteralPath $logFile.FullName -Tail 12 }
