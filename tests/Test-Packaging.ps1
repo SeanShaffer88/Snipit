@@ -138,6 +138,8 @@ if ($ciYml -notmatch 'Test-LogoffRestore\.ps1') { $problems.Add('ci.yml does not
 if (-not (Test-Path -LiteralPath (Join-Path $repoRoot 'tests\Test-LogoffRestore.ps1'))) { $problems.Add('tests/Test-LogoffRestore.ps1 is missing') }
 if ($ciYml -notmatch 'Test-UninstallRestore\.ps1') { $problems.Add('ci.yml does not run the uninstall restore proof') }
 if (-not (Test-Path -LiteralPath (Join-Path $repoRoot 'tests\Test-UninstallRestore.ps1'))) { $problems.Add('tests/Test-UninstallRestore.ps1 is missing') }
+if ($ciYml -notmatch 'Test-RuntimeLog\.ps1') { $problems.Add('ci.yml does not run the runtime log proof') }
+if (-not (Test-Path -LiteralPath (Join-Path $repoRoot 'tests\Test-RuntimeLog.ps1'))) { $problems.Add('tests/Test-RuntimeLog.ps1 is missing') }
 if ($ciYml -notmatch 'Test-PrintScreenCleanPaths\.ps1') { $problems.Add('ci.yml does not run the Print Screen clean paths proof') }
 if (-not (Test-Path -LiteralPath (Join-Path $repoRoot 'tests\Test-PrintScreenCleanPaths.ps1'))) { $problems.Add('tests/Test-PrintScreenCleanPaths.ps1 is missing') }
 if ($ciYml -notmatch 'Test-PrintScreenPortable\.ps1') { $problems.Add('ci.yml does not run the portable Print Screen proof') }
