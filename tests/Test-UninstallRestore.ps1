@@ -101,7 +101,23 @@ try {
         Invoke-Checked $uninstaller @('--uninstall', '--silent') 'The silent uninstall'
     }
 
-    if ((Get-Switch) -ne 1) { throw 'The uninstall did not hand the key back (the switch is not 1).' }
+    # The uninstaller hands its work to a copy of itself (it cannot
+    # delete the file it runs from), so the restore can land after the
+    # call returns. Poll for the switch instead of reading it once.
+    $deadline = [DateTime]::UtcNow.AddSeconds(90)
+    while ([DateTime]::UtcNow -lt $deadline -and (Get-Switch) -ne 1) {
+        Start-Sleep -Seconds 2
+    }
+    if ((Get-Switch) -ne 1) {
+        Write-Host "Switch after uninstall: $(Get-Switch)"
+        Write-Host "Installed exe still present: $(Test-Path -LiteralPath $installedExe)"
+        $installLog = Join-Path $env:TEMP 'Snipit-install.log'
+        if (Test-Path -LiteralPath $installLog) {
+            Write-Host '--- uninstaller session log (tail) ---'
+            Get-Content -LiteralPath $installLog -Tail 40 | Write-Host
+        }
+        throw 'The uninstall did not hand the key back (the switch is not 1).'
+    }
     if (Test-Path -LiteralPath $installedExe) { throw 'The uninstall left Snipit.exe in the install folder.' }
 
     $line = 'Uninstall: real Setup, takeover, hard kill, silent uninstall — Print Screen switch restored by the pre-uninstall task'
