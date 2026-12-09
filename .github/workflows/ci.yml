@@ -97,7 +97,7 @@ jobs:
             $deadline = (Get-Date).AddSeconds(120)
             while ((Get-Date) -lt $deadline) {
               if (Test-Path $logDir) {
-                $file = Get-ChildItem $logDir -Filter 'sharpsnip-*.log' -ErrorAction SilentlyContinue | Select-Object -First 1
+                $file = Get-ChildItem $logDir -Filter 'run-*.log' -ErrorAction SilentlyContinue | Select-Object -First 1
                 if ($file) {
                   $hits = [regex]::Matches((Get-Content $file.FullName -Raw), $pattern)
                   if ($hits.Count -ge $minCount) { return $hits[$hits.Count - 1] }
