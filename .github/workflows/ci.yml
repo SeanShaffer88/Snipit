@@ -66,6 +66,12 @@ jobs:
       # the switch back.
       - name: Uninstall restore proof
         run: pwsh -File tests/Test-UninstallRestore.ps1
+      # The runtime log: the real app must write a dated daily log
+      # with timestamped lines, and its first write must prune the
+      # expired daily logs (current and legacy names) while fresh
+      # logs stay.
+      - name: Runtime log proof
+        run: pwsh -File tests/Test-RuntimeLog.ps1
       # The two clean restore paths: --clean after a hard kill must hand
       # the key back from the settings record before it deletes the data
       # folder, and a WM_CLOSE exit (the installer's close path) must
