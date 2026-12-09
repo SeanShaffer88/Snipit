@@ -128,6 +128,8 @@ if ($ciYml -notmatch 'Test-TrustKey\.ps1') { $problems.Add('ci.yml does not run 
 if (-not (Test-Path -LiteralPath (Join-Path $repoRoot 'tests\Test-TrustKey.ps1'))) { $problems.Add('tests/Test-TrustKey.ps1 is missing') }
 if ($ciYml -notmatch 'Test-CrashDump\.ps1') { $problems.Add('ci.yml does not run the crash dump proof') }
 if (-not (Test-Path -LiteralPath (Join-Path $repoRoot 'tests\Test-CrashDump.ps1'))) { $problems.Add('tests/Test-CrashDump.ps1 is missing') }
+if ($ciYml -notmatch 'Test-PrintScreenRestore\.ps1') { $problems.Add('ci.yml does not run the Print Screen restore proof') }
+if (-not (Test-Path -LiteralPath (Join-Path $repoRoot 'tests\Test-PrintScreenRestore.ps1'))) { $problems.Add('tests/Test-PrintScreenRestore.ps1 is missing') }
 
 # Numeric dotted-version comparison, no PowerShell 7 requirement.
 function Compare-Version([string]$a, [string]$b) {

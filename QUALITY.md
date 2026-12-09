@@ -35,7 +35,7 @@ presented as done). Updated with each release; last updated for v0.39.0.
 |---|---|---|
 | No network code | **Verified** | Source search over `src/`: no HttpClient, sockets, telemetry, analytics or update checks. The only downloads in the repo are hash-pinned tools in the release workflow. |
 | Secrets at rest | **Verified (headless) / Partial (runtime)** | The workflow trust key is DPAPI-wrapped (HKCU for installed copies, a wrapped file in `Data` for portable ones) and fails closed on unwrap failure. The round-trip and the fail-closed case are proven end to end in CI on the Windows runner for the installed (registry) store (`tests/Test-TrustKey.ps1`, PR #88): a second process unwraps what the first stored, and a corrupt store yields a fresh key instead of a crash. The portable file store shares the same wrap/unwrap code; its on-disk round-trip stays **Unverified**. |
-| Host state | **Partial** | HKCU only; the Print Screen override is recorded before it is taken and restored on exit, crash, logoff, `--restore-printscreen`, `--clean` and uninstall (`pre_uninstall`). Portable copies keep state in the package `Data` folder. End-to-end residue checks on Windows are **Unverified**. |
+| Host state | **Partial** | HKCU only; the Print Screen override is recorded before it is taken and restored on exit, crash, logoff, `--restore-printscreen`, `--clean` and uninstall (`pre_uninstall`). Portable copies keep state in the package `Data` folder. CI now drives the full cycle on the runner — takeover, a hard kill, `--restore-printscreen`, a second takeover, and a crash restore — and checks the Windows switch at every step (run 48339441020). The exit, logoff, `--clean`, uninstall, and portable-copy paths stay **Unverified**. |
 
 ## Honest gaps
 
