@@ -215,6 +215,18 @@ try {
     if ($hadAppSettings) { Move-Item -LiteralPath $appSettings -Destination $appSettingsAside -Force }
     try {
         New-Item -ItemType Directory -Force $installScratch | Out-Null
+        # A prior proof's uninstaller hands its work to a detached copy
+        # of itself, so an install folder can outlive the proof that
+        # made it. Clear any leftover install first, and wait for the
+        # folder to go, so this leg's install starts from nothing.
+        if (Test-Path -LiteralPath $uninstaller) {
+            Start-Process -FilePath $uninstaller -ArgumentList @('--uninstall', '--silent') -Wait -PassThru -NoNewWindow -ErrorAction SilentlyContinue | Out-Null
+            $deadline = [DateTime]::UtcNow.AddSeconds(90)
+            while ((Test-Path -LiteralPath $installedExe) -and [DateTime]::UtcNow -lt $deadline) {
+                Start-Sleep -Seconds 2
+            }
+            Remove-Item -LiteralPath $installDir -Recurse -Force -ErrorAction SilentlyContinue
+        }
         $payload = Join-Path $installScratch 'payload'
         & dotnet publish (Join-Path $repoRoot 'src\Snipit.App') -c Release -r win-x64 --self-contained true -o $payload
         if ($LASTEXITCODE -ne 0) { throw "dotnet publish exited $LASTEXITCODE." }
@@ -223,8 +235,16 @@ try {
         $setup = Get-ChildItem -LiteralPath (Join-Path $installScratch 'installer') -Filter '*-Setup.exe' | Select-Object -First 1
         if ($null -eq $setup) { throw 'build-setup.ps1 produced no Setup.exe.' }
         Write-Output '::notice title=OCR installed stage::setup built'
-        $proc = Start-Process -FilePath $setup.FullName -ArgumentList @('--install', '--silent') -Wait -PassThru -NoNewWindow
-        if ($proc.ExitCode -ne 0) { throw "The silent install exited $($proc.ExitCode)." }
+        $installLog = Join-Path $installScratch 'install-session.log'
+        $installOut = Join-Path $installScratch 'install-stdout.txt'
+        $proc = Start-Process -FilePath $setup.FullName -ArgumentList @('--install', '--silent', '--json', '--log', $installLog) -Wait -PassThru -NoNewWindow -RedirectStandardOutput $installOut
+        if ($proc.ExitCode -ne 0) {
+            $detail = ''
+            if (Test-Path -LiteralPath $installOut) { $detail += (Get-Content -LiteralPath $installOut -Raw) }
+            if (Test-Path -LiteralPath $installLog) { $detail += (Get-Content -LiteralPath $installLog -Raw) }
+            Write-Output "::error title=OCR install failed::$(Protect-WorkflowText "exit $($proc.ExitCode): $detail")"
+            throw "The silent install exited $($proc.ExitCode)."
+        }
         Write-Output '::notice title=OCR installed stage::install done'
         if (-not (Test-Path -LiteralPath $installedExe)) { throw 'The install did not place Snipit.exe in the install folder.' }
 
