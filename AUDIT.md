@@ -36,7 +36,7 @@ per-version record, kept as written at the time.
 - **0.38.0** — the app records one launch measurement: a `[launch]` line in the log at each start holds the time to ready and the working set, measured on the machine (`LaunchRecord` in Core, format pinned by the self-test). CLI runs write no line.
 - **0.39.0** — settings files gain a migration path: the schema version is checked at load, a step list upgrades an old file in order, a renamed setting keeps its value, a file from a newer build is kept safe and never overwritten, and a successful upgrade keeps a backup. `docs/PERFORMANCE_BASELINE.md` added, naming the launch measurement method.
 - **0.40.0** — the CI-proof release: the publish job measures a real launch of the shipped build and checks the shipped exe's PE flags; CI proofs cover the trust key store (installed and portable), the crash dump path (plain and in a live GUI session), the Print Screen restore paths, the settings safety paths, and the single-instance hand-off. Daily logs are `run-yyyyMMdd.log` now. The portable build uses the shared DevTools build tools at a pinned commit.
-- **After 0.40.0 (unreleased)** — the app ends clean on a Windows logoff or shutdown (the session-end messages run the clean shutdown, not only the process-exit net); the CrimsonInstall pin moved to v0.15.0, whose uninstaller copy now carries the project config so the pre-uninstall task runs; CI proofs cover the logoff path, the uninstall path, the runtime log, the upgrade close path, the portable upgrade path, and the Settings automation surface; the portable data-root defect above is fixed.
+- **After 0.40.0 (unreleased)** — the app ends clean on a Windows logoff or shutdown (the session-end messages run the clean shutdown, not only the process-exit net); the CrimsonInstall pin moved to v0.15.0, whose uninstaller copy now carries the project config so the pre-uninstall task runs; CI proofs cover the logoff path, the uninstall path, the runtime log, the upgrade close path, the portable upgrade path, and the Settings automation surface; the portable data-root defect above is fixed. A later batch (PR #105) proves the still-image encoders, the clipboard formats and the editor automation surface, names the editor's zoom chips and stroke width box for screen readers, and adds a `--editor-test FILE` proof hook; the publish job now records cold and warm launch rows.
 
 ## Release v0.33.3 assets
 
@@ -92,13 +92,13 @@ Evidence labels: **Verified** (run and checked), **Partial** (compiled, reviewed
 | §3D.4 delay + countdown chip | Partial | chip excluded from capture, Esc cancel, logic tested |
 | §3D.5 / §4.2.1 stitching | Verified (geometry) / Unverified (pixels) | placements, gaps, mixed DPI tested on paper-geometry; BitBlt untested |
 | §3D.6 display change mid-countdown | Partial | re-enumerate, fall back to primary monitor |
-| §4.5 clipboard PNG + DIB | Unverified | |
+| §4.5 clipboard PNG + DIB | Verified (CI) | `tests/Test-ClipboardFormats.ps1` (run 48460519936): after a real capture, with the capturing process gone, the clipboard held "PNG" (signature checked, decodes at the capture size) and CF_DIB (BITMAPINFOHEADER of the capture size, 32 bpp, full pixel data). The writer places CF_BITMAP; Windows synthesizes the CF_DIB from it. |
 | §5 editor | Partial | all listed tools except Share (see Deviations) |
-| §6 export | Partial | PNG, JPEG, atomic write; BMP/GIF/TIFF added unreleased (logic Verified, encoders Unverified on Windows) |
+| §6 export | Verified (CI) | `tests/Test-ExportFormats.ps1` (run 48460519936): a real capture written as PNG, JPEG, BMP, GIF and TIFF; each file carries its signature and decodes at the monitor size (1024x768 on the runner) in WIC and GDI+; the atomic write leaves no temp file. PDF, APNG and TGA writers are logic-Verified only. |
 | §11 threading | Partial | UIA on STA thread, overlays on UI thread |
 | §11 watchdog 60 s | Partial | |
 | §11 security / privacy | Partial | no network code, no UIA tree persisted, SetWindowDisplayAffinity on overlays and chip |
-| §11 accessibility | Partial | keyboard-only flow, high-contrast mode, UIA live regions on hint and countdown; screen-reader behaviour of a non-activating window is unverified |
+| §11 accessibility | Partial | keyboard-only flow, high-contrast mode, UIA live regions on hint and countdown. The Settings window (run 48444207537) and the editor window (`tests/Test-EditorA11y.ps1`, run 48460519936) are read through UI Automation in CI: every button and box carries a name and help text. The editor's colour swatches are not exposed to UI Automation (mouse only). Screen-reader behaviour of a non-activating window is unverified |
 | §13 acceptance criteria (latency, ±1 px, Chrome/VS Code/etc.) | Unverified | see docs/TEST-PLAN.md |
 
 ## Added after the blueprint (v0.2)
