@@ -1,17 +1,21 @@
 # Snipit
 
-Screenshot apps,\
-elements, anything!
+Capture a window, area, or individual control on Windows. Edit captures, record your screen, or copy text locally.
+
+Choose the Windows x64 installer or PortableApps edition. Press Print Screen or open the tray menu to choose a capture. See the Print Screen note before switching from another capture tool.
+
+[Download and release notes](https://github.com/SeanShaffer88/Snipit/releases/tag/v0.41.0)
+
+**First capture:** Press **Print Screen**, then choose the kind of capture. You can also open **Capture** or **Record** from the tray menu.
+
+<details>
+<summary>Full guide and reference</summary>
+
+Capture apps, individual controls, or an area of your screen.
 
 Windows capture tool with an **element picker**: hover any button, toolbar, pane or window, click, and capture exactly that rectangle. Region, window and full-screen (single monitor or all monitors, mixed DPI) are built in, plus a capture delay, optional capture-time redaction and text copy, and a recording feature. Captures open in a built-in editor: annotate with pen, arrows, lines, shapes, a highlighter, text, numbered steps and callouts, blur or pixelate sensitive areas, undo and redo, then save, copy or pin the result to the screen. Anything deeper belongs in an external editor you point Settings at.
 
 Offline only. No telemetry, no accounts, no network code.
-
-> **Status v0.33.3.** The capture viewer is a full editor again, and its annotations are objects: draw an arrow, box, ellipse, line or label, then click it to select, drag to move, drag a grip to resize, or press `Delete` — with smooth `Ctrl`+wheel zoom, middle-drag panning, and an undo history measured in bytes rather than steps. Save and Copy flatten the objects into the image at native resolution, off the UI thread. A single tray click now opens a tall panel of cards holding every action instead of a long menu. Also new: a 30-second delay step, the TGA save format, multi-page PDF (tray → **Combine images into a PDF…**), WMV export through the bundled FFmpeg, and mirror and round shaping for the webcam recording overlay. Settings and CLI JSON are source-generated, the OCR engine is released when idle, and element picking no longer walks the UI tree on every pointer move.
-
-> **Status v0.29.0.** Snipit is now a capture-only product: the mini annotation editor and the Draw-on-screen overlay are gone (baked pixels at capture time are the only visual effects). The optional auto-effect, copy-text and sensitivity-redaction are baked into captures at capture time. The capture history opens a thin viewer that hands the capture to the clipboard, file, external editor and Explorer — it edits nothing.
-
-> **Status v0.28.4.** Press Print Screen again while the capture toolbox is open to cancel the activation (an undo — the pick is discarded and no capture is taken), and the capture interface now leaves the screen as soon as the capture is done. v0.28.3 made successful still captures silent (save/clipboard failures can still show alerts), added grouped, scrollable Settings with Save and Cancel always visible, and lets you paste a capture into File Explorer as a JPG. v0.28.2 compressed the portable ZIP, cutting its download size by 58.5% in the Windows benchmark. v0.28.1 added Start at login for installed copies, a Settings option to turn it off, and removal of `Uninstall.exe` while preserving settings. v0.28.0 added Quick Mode for instant Print Screen capture and made normal region capture finish on mouse release. v0.27.0 added click-by-click polygon capture in Freehand mode. v0.26.0: The Connector tool draws an elbow line with endpoint dots (L when single-key shortcuts are enabled). v0.25.8: Self-test split into per-area files; version read from one place. v0.25.7: Uninstall guidance for the Print Screen override. v0.25.6: Release workflow actions and the SeanPak packager are pinned. v0.25.5: Settings Save no longer resets effect settings; editor letter-key shortcuts can be turned off. v0.25.4: Muted text lightened to pass WCAG AA contrast. v0.25.3: Editor edits run off the UI thread; undo history uses a 512 MB estimated budget for whole-image edits. v0.25.2: Triple-Esc panic exit and visible contained errors. v0.25.1: Workflow trust hash is now keyed per user. v0.19.0: Region capture can combine several areas into one image. v0.18.0 added a Cut out tool; the editor has a Cut out tool that removes a strip and joins the sides. v0.17.0 added an Effects… dialog for Frame, Shadow, Torn and Wave sizes. v0.16.0 renamed SharpSnip to Snipit. Earlier releases introduced the movable capture mode bar, colour picker, and Frame, Shadow, Torn and Wave editor effects. See [CHANGELOG.md](CHANGELOG.md) for version history and [AUDIT.md](AUDIT.md) for verification status.
 
 ## Uninstalling and Print Screen
 
@@ -119,3 +123,5 @@ None yet. They must come from real runs on Windows; the exact capture list is in
 ## License
 
 MIT. See [LICENSE](LICENSE).
+
+</details>
