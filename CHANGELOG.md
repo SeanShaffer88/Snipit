@@ -6,6 +6,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [S
 
 ### Added
 
+- **Text reads can now use the LensText engine.** Settings gains an OCR engine choice: Windows OCR (the default) or LensText. Snipit loads lenstext.dll at run time from the lenstext folder beside the program, the folder set in Settings, or the program folder. No LensText file ships with Snipit in this change. Snipit works in full when the DLL or its language data is absent.
+- **A LensText failure falls back to Windows OCR for that capture.** The result panel and the capture toast name the engine that read the capture. The fallback text is exact: "LensText failed. Windows OCR read this capture."
+- **A new test hook, `--text-test X,Y,W,H`, reads one screen rectangle.** The hook runs the same capture, routed OCR, and clipboard path as Text mode. It prints the engine line and the notice line.
+- **CI now proves the OCR engine path.** The test shows a window with known text and reads its rectangle with a portable copy and an installed copy. The clipboard must hold the text after each read. The LensText leg runs only when a bundle is present in CI; the skip reason prints when no bundle is present.
+- **The DPI map is now a tested Core rule.** DIP and physical pixel maps use the scale of the monitor that holds the point. Tests cover simulated mixes of 100%, 150%, and 200% monitors. Real multi-monitor runtime stays Unverified.
+
 - **The app now ends clean on a Windows logoff or shutdown.** Windows sends two session messages before a logoff. The app now answers the messages with a clean exit. The Print Screen key returns at once. The logoff path used the process-exit safety net only before this change.
 - **CI now proves the logoff Print Screen path.** The test sends the real session-end messages to the running app. The app must end on its own. The app must hand the Print Screen key back.
 - **CI now proves the uninstall Print Screen path.** The test packs the real Setup and installs the app. The test takes the Print Screen key and kills the app with force. The silent uninstall must hand the key back through the pre-uninstall task.
