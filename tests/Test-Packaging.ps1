@@ -152,6 +152,14 @@ if ($ciYml -notmatch 'Test-PrintScreenPortable\.ps1') { $problems.Add('ci.yml do
 if (-not (Test-Path -LiteralPath (Join-Path $repoRoot 'tests\Test-PrintScreenPortable.ps1'))) { $problems.Add('tests/Test-PrintScreenPortable.ps1 is missing') }
 if ($ciYml -notmatch 'Test-SettingsQuarantine\.ps1') { $problems.Add('ci.yml does not run the settings quarantine proof') }
 if (-not (Test-Path -LiteralPath (Join-Path $repoRoot 'tests\Test-SettingsQuarantine.ps1'))) { $problems.Add('tests/Test-SettingsQuarantine.ps1 is missing') }
+if ($ciYml -notmatch 'Test-EditorA11y\.ps1') { $problems.Add('ci.yml does not run the editor accessibility proof') }
+if (-not (Test-Path -LiteralPath (Join-Path $repoRoot 'tests\Test-EditorA11y.ps1'))) { $problems.Add('tests/Test-EditorA11y.ps1 is missing') }
+if ($ciYml -notmatch 'Test-ExportFormats\.ps1') { $problems.Add('ci.yml does not run the export formats proof') }
+if (-not (Test-Path -LiteralPath (Join-Path $repoRoot 'tests\Test-ExportFormats.ps1'))) { $problems.Add('tests/Test-ExportFormats.ps1 is missing') }
+if ($ciYml -notmatch 'Test-ClipboardFormats\.ps1') { $problems.Add('ci.yml does not run the clipboard formats proof') }
+if (-not (Test-Path -LiteralPath (Join-Path $repoRoot 'tests\Test-ClipboardFormats.ps1'))) { $problems.Add('tests/Test-ClipboardFormats.ps1 is missing') }
+if ($ciYml -notmatch 'Test-LaunchBaseline\.ps1') { $problems.Add('ci.yml does not run the cold/warm launch baseline proof') }
+if (-not (Test-Path -LiteralPath (Join-Path $repoRoot 'tests\Test-LaunchBaseline.ps1'))) { $problems.Add('tests/Test-LaunchBaseline.ps1 is missing') }
 if ($ciYml -notmatch 'Test-SingleInstance\.ps1') { $problems.Add('ci.yml does not run the single-instance proof') }
 if (-not (Test-Path -LiteralPath (Join-Path $repoRoot 'tests\Test-SingleInstance.ps1'))) { $problems.Add('tests/Test-SingleInstance.ps1 is missing') }
 

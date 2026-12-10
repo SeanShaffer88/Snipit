@@ -41,6 +41,7 @@ public static class Program
   Snipit.exe --trust-key-check       print a hash of the workflow trust key (proves the DPAPI store round-trips)
   Snipit.exe --crash-test            crash on purpose (checks the crash dump and the Print Screen restore)
   Snipit.exe --crash-test-gui        crash inside a running GUI session (checks the dump and the restore from a live session)
+  Snipit.exe --editor-test FILE      start in the tray and open FILE in the editor (checks the editor's automation surface)
   Snipit.exe --clean                 delete settings and logs, then exit
   Snipit.exe --verbose               start with debug logging
   Snipit.exe --version | --help";
@@ -87,7 +88,10 @@ public static class Program
         if (Has("--export")) return ExportCli(args);
         if (Has("--interval")) return IntervalCli(args);
         if (Has("--fullscreen")) return OneShot(args);
-        if (args.Length > 0 && !(args.Length == 1 && (Has("--verbose") || Has("--crash-test") || Has("--crash-test-gui"))))
+        string? editorTest = CliArgs.Value(args, "--editor-test");
+        if (Has("--editor-test") && (editorTest is null || args.Length != 2))
+            return Print("Usage: Snipit.exe --editor-test FILE", 2);
+        if (args.Length > 0 && editorTest is null && !(args.Length == 1 && (Has("--verbose") || Has("--crash-test") || Has("--crash-test-gui"))))
             return Print("Unknown command. Run Snipit.exe --help for usage.", 2);
 
         using var mutex = new Mutex(true, MutexName, out bool first);
@@ -143,6 +147,15 @@ public static class Program
                 throw new InvalidOperationException("Deliberate crash from --crash-test-gui.");
             });
             crashThread.Start();
+        }
+        // CI proof hook: open the editor on a file once the GUI session is
+        // live, the same path the capture history takes, so a proof can read
+        // the real editor window through UI Automation. No normal path passes
+        // this flag.
+        if (editorTest is not null)
+        {
+            string editorPath = Path.GetFullPath(editorTest);
+            app.Dispatcher.BeginInvoke(() => host.OpenEditorImage(editorPath, "Editor test"));
         }
         return app.Run();
     }

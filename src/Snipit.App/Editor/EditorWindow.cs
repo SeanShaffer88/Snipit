@@ -244,6 +244,10 @@ internal sealed partial class EditorWindow : Window
         _actualBtn = ZoomChip("100%", "Show the capture at its real size. Key: Ctrl+1.");
         var zoomOut = ZoomChip("−", "Zoom out. Key: Ctrl+minus.", 30);
         var zoomIn = ZoomChip("+", "Zoom in. Key: Ctrl+plus.", 30);
+        // The glyph chips read as "minus" and "plus" to a screen reader; name them for what they do.
+        System.Windows.Automation.AutomationProperties.SetName(zoomOut, "Zoom out");
+        System.Windows.Automation.AutomationProperties.SetName(zoomIn, "Zoom in");
+        System.Windows.Automation.AutomationProperties.SetName(_actualBtn, "100% (actual size)");
         _fitBtn.Click += (_, _) => _viewport.Fit();
         _actualBtn.Click += (_, _) => _viewport.ActualSize();
         zoomOut.Click += (_, _) => _viewport.ZoomStep(-1);
@@ -306,6 +310,7 @@ internal sealed partial class EditorWindow : Window
             bar.Children.Add(swatch);
         }
 
+        System.Windows.Automation.AutomationProperties.SetName(_widthBox, "Stroke width");
         _widthBox.ItemsSource = new List<double> { 1, 2, 4, 6, 8, 12 };
         _widthBox.SelectedItem = _width;
         _widthBox.SelectionChanged += (_, _) => { if (_widthBox.SelectedItem is double d) { _width = d; ApplyStyleToSelection(); } };
