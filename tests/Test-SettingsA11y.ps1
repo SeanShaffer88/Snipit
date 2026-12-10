@@ -115,24 +115,36 @@ function Find-SettingsWindow([int]$processId, [int]$timeoutSeconds) {
     return $null
 }
 
-function Get-TreeNames($window) {
+function Get-TreeElements($window) {
+    # A name can sit on more than one element (a check box and the
+    # text block inside it share its caption), so keep every named
+    # element, not one per name.
     $all = $window.FindAll([System.Windows.Automation.TreeScope]::Descendants,
         [System.Windows.Automation.Condition]::TrueCondition)
-    $names = @{}
+    $elements = @()
     foreach ($el in $all) {
-        $n = $el.Current.Name
-        if (-not [string]::IsNullOrWhiteSpace($n)) { $names[$n] = $el }
+        if (-not [string]::IsNullOrWhiteSpace($el.Current.Name)) { $elements += $el }
     }
-    return $names
+    return $elements
 }
 
-function Require-Names($names, [string[]]$wanted, [string]$where) {
+function Require-Names($elements, [string[]]$wanted, [string]$where) {
+    $present = @($elements | ForEach-Object { $_.Current.Name })
     foreach ($name in $wanted) {
-        if (-not $names.ContainsKey($name)) {
-            $seen = ($names.Keys | Sort-Object) -join ' | '
+        if ($present -notcontains $name) {
+            $seen = ($present | Sort-Object -Unique) -join ' | '
             throw "The Settings window ($where) has no element named '$name'. Seen: $seen"
         }
     }
+}
+
+function Find-Named($elements, [string]$name, [string]$controlType) {
+    foreach ($el in $elements) {
+        if ($el.Current.Name -eq $name -and $el.Current.ControlType.ProgrammaticName -eq $controlType) {
+            return $el
+        }
+    }
+    return $null
 }
 
 $app = $null
@@ -168,23 +180,27 @@ try {
     $window = Find-SettingsWindow $app.Id 30
     if ($null -eq $window) { throw 'No "Snipit settings" window appeared in UI Automation after the hand-off.' }
 
-    $names = Get-TreeNames $window
-    Require-Names $names @('Settings', 'Settings sections', 'Current settings section',
+    $elements = Get-TreeElements $window
+    Require-Names $elements @('Settings', 'Settings sections', 'Current settings section',
         'General', 'Capture', 'Hotkeys', 'Editor', 'Output', 'Workflows',
         'Save', 'Cancel') 'initial tree'
-    Require-Names $names @('Start at login', 'Show notifications') 'General page'
+    Require-Names $elements @('Start at login', 'Show notifications') 'General page'
 
-    $help = $names['Start at login'].Current.HelpText
-    if ([string]::IsNullOrWhiteSpace($help)) { throw 'The "Start at login" toggle carries no help text.' }
+    # The help text sits on the check box itself (its caption text
+    # block shares the name but carries no help text).
+    $toggle = Find-Named $elements 'Start at login' 'ControlType.CheckBox'
+    if ($null -eq $toggle) { throw 'The "Start at login" check box is not in the automation tree.' }
+    if ([string]::IsNullOrWhiteSpace($toggle.Current.HelpText)) { throw 'The "Start at login" toggle carries no help text.' }
 
     # Select the Capture section through the selection pattern; its
     # page must join the tree with its own named controls.
-    $captureItem = $names['Capture']
+    $captureItem = Find-Named $elements 'Capture' 'ControlType.ListItem'
+    if ($null -eq $captureItem) { throw 'The "Capture" section item is not in the automation tree.' }
     $pattern = $captureItem.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern)
     $pattern.Select()
     Start-Sleep -Milliseconds 800
-    $names = Get-TreeNames $window
-    Require-Names $names @('Copy text after capture', 'Redact sensitive text', 'High-contrast highlight') 'Capture page'
+    $elements = Get-TreeElements $window
+    Require-Names $elements @('Copy text after capture', 'Redact sensitive text', 'High-contrast highlight') 'Capture page'
 
     if (-not [WindowCloser]::CloseHandle($window.Current.NativeWindowHandle)) {
         throw 'The close request to the Settings window failed.'
