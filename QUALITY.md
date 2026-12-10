@@ -3,7 +3,7 @@
 Self-assessment against the Elite Software Master Prompt's quality bar.
 Every claim carries its evidence state: **Verified** (checked, with the check
 named), **Partial** (partly checked), or **Unverified** (not checked — never
-presented as done). Updated with each release; last updated for v0.39.0.
+presented as done). Updated with each release; last updated for v0.40.0 (docs sync 2026-12-09).
 
 ## Gates
 
@@ -39,6 +39,6 @@ presented as done). Updated with each release; last updated for v0.39.0.
 
 ## Honest gaps
 
-- No Windows runtime verification for v0.31+ in this workspace; the last field-verified build is v0.30.1 (2026-12-05). Runtime claims stay **Unverified** until a real run proves them.
+- No field verification on a user machine for v0.31+; the last field-verified build is v0.30.1 (2026-12-05). CI proofs run the real app on Windows runners for the paths they name (logoff, uninstall, upgrade close, portable upgrade, Settings automation, runtime log); every other runtime claim stays **Unverified** until a real run proves it.
 - No retail-machine performance baseline; the baseline doc's rows are CI-runner measurements.
 - DPI awareness is set by a runtime call, not the manifest (the SDK refuses DPI keys when WinForms is referenced — documented in AUDIT.md).
