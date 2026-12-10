@@ -53,6 +53,13 @@ internal sealed partial class AppHost
     /// (owner field report, 2026-11-13: a hotkey owned by another program silently
     /// ate every Settings save). Returns null — no warning path remains.
     /// </summary>
+    /// <summary>Hands the OCR engine choice to the OCR service. Called at start and on each Settings save.</summary>
+    private static void ApplyOcrSettings(Preferences prefs)
+    {
+        OcrService.RequestedEngine = OcrEngineChoice.Parse(prefs.OcrEngine);
+        OcrService.LensTextFolder = prefs.LensTextFolder;
+    }
+
     private string? Apply(Preferences p)
     {
         // The tray can change Quick Mode while the Settings window is open.
@@ -78,6 +85,7 @@ internal sealed partial class AppHost
         _prefs = p.Sanitize();
         _prefs.WorkflowsLocked = false;
         WorkflowTrust.Approve(_prefs, TrustKey.Get());   // the user just reviewed and saved these settings
+        ApplyOcrSettings(_prefs);
         _router.Prefs = _prefs;
         SavePrefs();
         return null;

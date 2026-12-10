@@ -54,6 +54,10 @@ public sealed class Preferences
     public string AutoEffect { get; set; } = AutoEffects.Default;
     /// <summary>Recognise a capture's text with the built-in Windows OCR and copy it to the clipboard alongside the image. Off by default (OCR is not free in time or battery).</summary>
     public bool CopyTextAfterCapture { get; set; }
+    /// <summary>The OCR engine name (OcrEngineChoice): WindowsOcr is the default. LensText is optional and loads only from a user-placed folder. An additive key, so the schema stays at 1.</summary>
+    public string OcrEngine { get; set; } = OcrEngineChoice.WindowsName;
+    /// <summary>The folder that holds lenstext.dll, as set by the user. Empty = search the bundled folder and the program folder only.</summary>
+    public string LensTextFolder { get; set; } = "";
     /// <summary>Scan a capture for sensitive text (emails, cards, IPs, phone numbers, key-shaped tokens) and cover it with black boxes before it is saved. Off by default.</summary>
     public bool RedactAfterCapture { get; set; }
     /// <summary>Preset capture rectangle x,y,width,height in physical pixels; null = not set.</summary>
@@ -130,6 +134,8 @@ public sealed class Preferences
         RecordMaxMinutes = Math.Clamp(RecordMaxMinutes, 0, 1440);
         RecordMaxMb = Math.Clamp(RecordMaxMb, 0, 102400);
         AutoEffect = AutoEffects.Sanitize(AutoEffect);
+        OcrEngine = OcrEngineChoice.Name(OcrEngineChoice.Parse(OcrEngine));
+        LensTextFolder = (LensTextFolder ?? "").Trim();
         ExternalEditorPath = (ExternalEditorPath ?? "").Trim();
         FfmpegPath = (FfmpegPath ?? "").Trim();
         ColorFormatName = ColorFormat.Sanitize(ColorFormatName);

@@ -101,6 +101,14 @@ jobs:
       # capturing process has ended.
       - name: Clipboard formats proof
         run: pwsh -File tests/Test-ClipboardFormats.ps1
+      # The OCR engine path: a window with known text, a real capture of
+      # its rectangle, OCR, and the text on the clipboard — portable and
+      # installed copies, Windows OCR, and the exact LensText fallback
+      # notice when LensText is picked but absent. The LensText bundle
+      # leg runs only when SNIPIT_LENSTEXT_DIR names a real bundle;
+      # without one the proof prints its skip reason.
+      - name: OCR engines proof
+        run: pwsh -File tests/Test-OcrEngines.ps1
       # The runtime log: the real app must write a dated daily log
       # with timestamped lines, and its first write must prune the
       # expired daily logs (current and legacy names) while fresh

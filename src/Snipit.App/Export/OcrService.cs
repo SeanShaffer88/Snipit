@@ -27,6 +27,12 @@ internal static class OcrService
     /// <summary>How long the engine is kept after its last read, before it is released.</summary>
     public static TimeSpan IdleTimeout { get; set; } = TimeSpan.FromSeconds(5);
 
+    /// <summary>The engine the user picked in Settings. Set at start and on each Settings save.</summary>
+    public static OcrEngineKind RequestedEngine { get; set; } = OcrEngineKind.WindowsOcr;
+
+    /// <summary>The user-set LensText folder from Settings. Empty = the bundled and program folders only.</summary>
+    public static string LensTextFolder { get; set; } = "";
+
     private static readonly object Gate = new();
     private static OcrEngine? _engine;
     private static System.Threading.Timer? _idleTimer;
@@ -37,7 +43,7 @@ internal static class OcrService
         get { lock (Gate) return _engine is not null; }
     }
 
-    /// <summary>Releases the engine now (called on exit, and by the idle timer).</summary>
+    /// <summary>Releases the engines now (called on exit, and by the idle timer).</summary>
     public static void ReleaseEngine()
     {
         lock (Gate)
@@ -46,6 +52,7 @@ internal static class OcrService
             _idleTimer = null;
             _engine = null;
         }
+        LensTextEngineHost.Release();
     }
 
     /// <summary>The lazily created engine, or null when no OCR language is installed.</summary>
@@ -72,11 +79,55 @@ internal static class OcrService
     }
 
     /// <summary>
+    /// One routed read: the engine from Settings runs, and a LensText
+    /// failure falls back to Windows OCR for this capture. The outcome
+    /// names the engine that read the capture, so the caller can show it.
+    /// </summary>
+    public static async Task<OcrOutcome> RecognizeRoutedAsync(BitmapSource image)
+    {
+        var requested = RequestedEngine;
+        string lensFolder = LensTextFolder;
+        return await OcrRouter.RouteAsync(requested,
+            () => Task.Run(() => RecognizeLensTextWords(image, lensFolder)),
+            () => RecognizeWindowsWordsAsync(image));
+    }
+
+    /// <summary>
     /// Recognised words with their boxes in the pixel space of <paramref name="image"/>.
     /// Small captures are read at an integer upscale (<see cref="OcrScale"/>) and the boxes
     /// are mapped back, so callers always work in the capture's own coordinates.
     /// </summary>
     public static async Task<(IReadOnlyList<Core.OcrWord>? Words, string? Error)> RecognizeWordsAsync(BitmapSource image)
+    {
+        var outcome = await RecognizeRoutedAsync(image);
+        return (outcome.Attempt.Words, outcome.Attempt.Error);
+    }
+
+    /// <summary>The LensText read: the capture as straight RGBA, in its own pixels.</summary>
+    private static OcrAttempt RecognizeLensTextWords(BitmapSource image, string lensFolder)
+    {
+        var src = image.Format == PixelFormats.Bgra32 ? image : new FormatConvertedBitmap(image, PixelFormats.Bgra32, null, 0);
+        int w = src.PixelWidth, h = src.PixelHeight, stride = w * 4;
+        var bgra = new byte[stride * h];
+        src.CopyPixels(bgra, stride, 0);
+        var rgba = new byte[bgra.Length];
+        for (int i = 0; i < bgra.Length; i += 4)
+        {
+            rgba[i] = bgra[i + 2];
+            rgba[i + 1] = bgra[i + 1];
+            rgba[i + 2] = bgra[i];
+            rgba[i + 3] = 0xFF;   // Straight alpha: the capture is opaque.
+        }
+        return LensTextEngineHost.RecognizeRgba(rgba, w, h, lensFolder);
+    }
+
+    private static async Task<OcrAttempt> RecognizeWindowsWordsAsync(BitmapSource image)
+    {
+        var (words, error) = await RecognizeWindowsWordsCoreAsync(image);
+        return words is null ? OcrAttempt.Fail(error ?? "Windows OCR is unavailable.") : OcrAttempt.Ok(words);
+    }
+
+    private static async Task<(IReadOnlyList<Core.OcrWord>? Words, string? Error)> RecognizeWindowsWordsCoreAsync(BitmapSource image)
     {
         var engine = Engine();
         if (engine is null)

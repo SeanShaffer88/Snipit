@@ -42,6 +42,7 @@ public static class Program
   Snipit.exe --crash-test            crash on purpose (checks the crash dump and the Print Screen restore)
   Snipit.exe --crash-test-gui        crash inside a running GUI session (checks the dump and the restore from a live session)
   Snipit.exe --editor-test FILE      start in the tray and open FILE in the editor (checks the editor's automation surface)
+  Snipit.exe --text-test X,Y,W,H     read the text in that screen rectangle with the OCR engine from Settings, copy it to the clipboard, and print the engine line (checks the OCR path end to end)
   Snipit.exe --clean                 delete settings and logs, then exit
   Snipit.exe --verbose               start with debug logging
   Snipit.exe --version | --help";
@@ -88,6 +89,7 @@ public static class Program
         if (Has("--export")) return ExportCli(args);
         if (Has("--interval")) return IntervalCli(args);
         if (Has("--fullscreen")) return OneShot(args);
+        if (Has("--text-test")) return TextTest(args);
         string? editorTest = CliArgs.Value(args, "--editor-test");
         if (Has("--editor-test") && (editorTest is null || args.Length != 2))
             return Print("Usage: Snipit.exe --editor-test FILE", 2);
@@ -232,6 +234,51 @@ public static class Program
             Log.Error("One-shot capture failed", ex);
             return Print("Capture failed: " + ex.Message, 1);
         }
+    }
+
+    /// <summary>
+    /// The OCR proof hook, in the style of --trust-key-check: one headless
+    /// read of a screen rectangle through the same capture, routed OCR and
+    /// clipboard path as Text mode. The engine comes from Settings, so a
+    /// proof can pick LensText (or a broken LensText) by writing the
+    /// settings file first. Prints the engine line and the notice line;
+    /// exit 0 only when text was read and copied.
+    /// </summary>
+    private static int TextTest(string[] args)
+    {
+        string? spec = CliArgs.Value(args, "--text-test");
+        var parts = spec?.Split(',') ?? Array.Empty<string>();
+        if (parts.Length != 4 || !int.TryParse(parts[0], out int x) || !int.TryParse(parts[1], out int y)
+            || !int.TryParse(parts[2], out int w) || !int.TryParse(parts[3], out int h) || w < 16 || h < 16)
+            return Print("--text-test must be X,Y,W,H in physical pixels (at least 16x16).", 2);
+
+        try
+        {
+            var prefs = PrefsStore.Load(AppPaths.PrefsPath, out _);
+            OcrService.RequestedEngine = OcrEngineChoice.Parse(prefs.OcrEngine);
+            OcrService.LensTextFolder = prefs.LensTextFolder;
+            var monitors = MonitorEnumerator.Refresh(log: false);
+            var rect = new RectPx(x, y, w, h).Intersect(VirtualDesktop.Union(monitors));
+            if (rect.IsEmpty) return Print("The rectangle is off screen.", 2);
+            var cap = CaptureEngine.Capture(rect, monitors, prefs.MatteArgb);
+            // The picker's prescan reads on a worker thread the same way; the hook does the same.
+            var outcome = Task.Run(() => OcrService.RecognizeRoutedAsync(cap.Image)).GetAwaiter().GetResult();
+            var words = outcome.Attempt.Words;
+            if (words is null || outcome.Used is null)
+                return Print("Text read failed: " + (outcome.Attempt.Error ?? "no engine could read the rectangle."), 1);
+            string text = OcrText.Assemble(words);
+            if (text.Length == 0) return Print("Text read found no text in the rectangle.", 1);
+            if (!ClipboardWriter.SetText(text)) return Print("Text was read but the clipboard write failed.", 1);
+            Print("engine=" + OcrEngineChoice.Display(outcome.Used.Value), 0);
+            Print("notice=" + OcrNotice.ForOutcome(outcome), 0);
+            return Print("text=" + text.Replace("\n", "\\n"), 0);
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Text test failed", ex);
+            return Print("Text test failed: " + ex.Message, 1);
+        }
+        finally { OcrService.ReleaseEngine(); }
     }
 
     private static int RecordCli(string[] args)

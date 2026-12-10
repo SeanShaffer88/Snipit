@@ -264,7 +264,11 @@ internal sealed class ModeRouter
         try
         {
             var cap = CaptureEngine.Capture(rect, monitors, Prefs.MatteArgb);
-            var (words, reason) = await OcrService.RecognizeWordsAsync(cap.Image);
+            var outcome = await OcrService.RecognizeRoutedAsync(cap.Image);
+            var words = outcome.Attempt.Words;
+            string? notice = outcome.Used is null ? null : OcrNotice.ForOutcome(outcome);
+            if (outcome.FellBack)
+                Log.Warn("LensText failed (" + (outcome.LensTextError ?? "no reason given") + "); Windows OCR read this capture.");
             if (words is null)
             {
                 // The picker's prescan already read this area of the screen; when only this read
@@ -272,9 +276,10 @@ internal sealed class ModeRouter
                 var prescan = result.Words?.Where(w => w.Rect.IntersectsWith(rect)).ToList();
                 if (prescan is { Count: > 0 })
                     read = TextRead.From(prescan.Select(w => w with { Rect = w.Rect.Offset(-rect.X, -rect.Y) }).ToList());
-                else read = TextReadResult.Failed(reason ?? "the OCR engine is unavailable");
+                else read = TextReadResult.Failed(outcome.Attempt.Error ?? "the OCR engine is unavailable");
             }
             else read = TextRead.From(words);   // already in the capture's own pixels
+            if (read.Error is null) read = read with { Notice = notice };
         }
         catch (Exception ex)
         {
@@ -321,12 +326,17 @@ internal sealed class ModeRouter
         string? text = null, note = null;
         try
         {
-            var (words, error) = await OcrService.RecognizeWordsAsync(src);
+            var outcome = await OcrService.RecognizeRoutedAsync(src);
+            var words = outcome.Attempt.Words;
             if (words is null)
             {
-                if (error is not null) Log.Warn("Capture-time OCR unavailable: " + error);
+                if (outcome.Attempt.Error is not null) Log.Warn("Capture-time OCR unavailable: " + outcome.Attempt.Error);
                 return (src, null, null);
             }
+            if (outcome.Used is { } usedEngine)
+                Log.Info("Capture text read by " + OcrEngineChoice.Display(usedEngine) + ".");
+            // A fallback is never silent: the toast names the engine that read the capture.
+            if (outcome.FellBack) note = OcrNotice.LensTextFallbackText;
             if (Prefs.CopyTextAfterCapture)
             {
                 var assembled = OcrText.Assemble(words);
@@ -340,7 +350,8 @@ internal sealed class ModeRouter
                     var (px, w, h) = ReadPixels(src);
                     Redaction.FillRectangles(px, w, h, hits.Select(h => h.Rect).ToList());
                     src = FreezeBaked(px, w, h);
-                    note = $"Redacted {hits.Count} item(s): {string.Join(", ", hits.GroupBy(h => h.Kind).Select(g => $"{g.Count()} {g.Key}"))}";
+                    string redactNote = $"Redacted {hits.Count} item(s): {string.Join(", ", hits.GroupBy(h => h.Kind).Select(g => $"{g.Count()} {g.Key}"))}";
+                    note = note is null ? redactNote : note + " " + redactNote;
                     // A capture flagged with sensitive text does not put that text on the clipboard.
                     text = null;
                 }

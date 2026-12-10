@@ -16,6 +16,7 @@ Tests.Effects();
 Tests.Commands();
 Tests.Editor();
 Tests.Text();
+Tests.OcrEngines();
 Tests.Canvas();
 Tests.Perf();
 Console.WriteLine($"\n{Tests.Passed} passed, {Tests.Failed} failed");

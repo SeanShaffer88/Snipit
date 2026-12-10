@@ -21,6 +21,8 @@ internal sealed class SettingsWindow : Window
     private readonly Button _wfManage = new() { Content = "Manage workflows…", Padding = new Thickness(8, 3, 8, 3) };
     private List<WorkflowDef> _workflows = new();
     private readonly ComboBox _format = new(), _target = new(), _delay = new(), _matte = new(), _effect = new();
+    private readonly ComboBox _ocrEngine = new();
+    private readonly TextBox _lensFolder = new();
     private readonly CheckBox _startAtLogin = new() { Content = "Start at login" };
     private readonly bool? _initialStartAtLogin;
     private readonly CheckBox _toasts = new() { Content = "Show notifications" };
@@ -49,6 +51,10 @@ internal sealed class SettingsWindow : Window
         _delay.ItemsSource = DelayCycle.Steps;
         _matte.ItemsSource = new[] { "Transparent", "Black", "White" };
         _effect.ItemsSource = AutoEffects.All;
+        _ocrEngine.ItemsSource = new[] { "Windows OCR", "LensText" };
+        _ocrEngine.SelectedIndex = OcrEngineChoice.Parse(prefs.OcrEngine) == OcrEngineKind.LensText ? 1 : 0;
+        _ocrEngine.ToolTip = "The engine that reads text in Text mode and in Copy text after capture. Windows OCR ships with Windows. LensText is optional: put lenstext.dll and its tessdata folder in the LensText folder. If LensText cannot start, Windows OCR reads the capture and the result says so.";
+        _lensFolder.Text = prefs.LensTextFolder; _lensFolder.ToolTip = "The folder that holds lenstext.dll and its tessdata folder. Empty = look in the lenstext folder beside Snipit, then beside Snipit itself.";
 
         _folder.Text = prefs.OutputFolder; _folder.ToolTip = "Where captures are saved. Empty = your Pictures folder.";
         _extEditor.Text = prefs.ExternalEditorPath; _extEditor.ToolTip = "Path to an image editor program (for example paint.net or GIMP). The viewer's Open in editor button opens the saved capture in it. Empty = none.";
@@ -105,7 +111,7 @@ internal sealed class SettingsWindow : Window
         {
             Background = SettingsChrome.Background;
             Foreground = SettingsChrome.Ink;
-            foreach (var textBox in new[] { _folder, _fixW, _fixH, _interval, _extEditor, _ffmpeg })
+            foreach (var textBox in new[] { _folder, _fixW, _fixH, _interval, _extEditor, _ffmpeg, _lensFolder })
             {
                 textBox.Background = SettingsChrome.Panel;
                 textBox.Foreground = SettingsChrome.Ink;
@@ -114,7 +120,7 @@ internal sealed class SettingsWindow : Window
                 textBox.GotKeyboardFocus += (_, _) => textBox.BorderBrush = SettingsChrome.Accent;
                 textBox.LostKeyboardFocus += (_, _) => textBox.BorderBrush = SettingsChrome.Edge;
             }
-            foreach (var combo in new[] { _format, _target, _delay, _matte, _effect, _wfCapture, _wfRecording })
+            foreach (var combo in new[] { _format, _target, _delay, _matte, _effect, _wfCapture, _wfRecording, _ocrEngine })
             {
                 combo.Background = SettingsChrome.Panel;
                 combo.Foreground = SettingsChrome.Ink;
@@ -181,7 +187,8 @@ internal sealed class SettingsWindow : Window
             ("Full-screen target", _target), ("Default delay (s)", _delay), ("Preset region", _presetInfo),
             (null, _useLast), ("Fixed region width", _fixW), ("Fixed region height", _fixH),
             ("Interval (seconds)", _interval), ("Gap fill", _matte), ("Dimmer darkness", _dim),
-            ("Copy text", _copyText), ("Redact sensitive text", _redact)));
+            ("Copy text", _copyText), ("Redact sensitive text", _redact),
+            ("OCR engine", _ocrEngine), ("LensText folder", _lensFolder)));
         AddToggle(capture, _contrast);
         AddPage("Capture", capture);
 
@@ -350,6 +357,8 @@ internal sealed class SettingsWindow : Window
         p.AutoEffect = (string)_effect.SelectedItem;
         p.CopyTextAfterCapture = _copyText.IsChecked == true;
         p.RedactAfterCapture = _redact.IsChecked == true;
+        p.OcrEngine = OcrEngineChoice.Name(_ocrEngine.SelectedIndex == 1 ? OcrEngineKind.LensText : OcrEngineKind.WindowsOcr);
+        p.LensTextFolder = _lensFolder.Text.Trim();
         // Per-field validation (owner field report, 2026-11-13): one bad field must
         // never discard the whole save — an invalid entry keeps its previous value
         // and is named in the warning, everything else applies and persists.
