@@ -56,4 +56,8 @@ $result = Invoke-Snipit @('--not-a-command')
 if ($result.ExitCode -ne 2 -or $result.Stdout -ne '' -or $result.Stderr -notmatch 'Unknown command') {
     throw 'An unknown command must not start the tray app.'
 }
+$result = Invoke-Snipit @('--editor-test')
+if ($result.ExitCode -ne 2 -or $result.Stdout -ne '' -or $result.Stderr -notmatch 'editor-test FILE') {
+    throw 'The editor proof hook must refuse to start without a file.'
+}
 Write-Host 'Snipit command-line smoke checks passed without taking a screenshot.'

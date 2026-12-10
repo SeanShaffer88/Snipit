@@ -85,6 +85,22 @@ jobs:
       # through UI Automation against the real window.
       - name: Settings accessibility proof
         run: pwsh -File tests/Test-SettingsA11y.ps1
+      # The editor's accessibility surface: the --editor-test hook opens
+      # a real capture in the editor along the history's path; the proof
+      # reads the toolbar, zoom, tool, stroke width and metadata names
+      # through UI Automation and requires no nameless control.
+      - name: Editor accessibility proof
+        run: pwsh -File tests/Test-EditorA11y.ps1
+      # The still-image encoders: a real capture written as PNG, JPEG,
+      # BMP, GIF and TIFF; each file must carry its signature and decode
+      # at the monitor's size in both WIC and GDI+.
+      - name: Export formats proof
+        run: pwsh -File tests/Test-ExportFormats.ps1
+      # The clipboard formats: a real capture to the clipboard must
+      # leave both the PNG and the CF_DIB data, readable after the
+      # capturing process has ended.
+      - name: Clipboard formats proof
+        run: pwsh -File tests/Test-ClipboardFormats.ps1
       # The runtime log: the real app must write a dated daily log
       # with timestamped lines, and its first write must prune the
       # expired daily logs (current and legacy names) while fresh
@@ -163,12 +179,6 @@ jobs:
           # runtime), not the WPF baseline.
           if ($mb -gt 260) { throw "single-file publish grew past the 260 MB guard ($line)" }
 
-      # The baseline doc's numbers come from a real start of this same single-file
-      # build on this runner. The app writes one [launch] line to its log when the
-      # tray host is ready (LaunchRecord in Snipit.Core). Launch it twice: the
-      # first start warms the profile, and the baseline rules ask for a normal
-      # start, not a first run. The measured values go to the step summary and a
-      # notice, where they stay readable through the checks API.
       # The PE hardening flags are not visible in source (P1 audit R6), so CI
       # reads them off this same published exe: the check asserts ASLR, DEP and
       # high-entropy VA, and reports the CFG state in every run.
@@ -176,34 +186,14 @@ jobs:
         shell: pwsh
         run: pwsh -File tests/Test-PeHardening.ps1 -Path publish/Snipit.exe
 
-      - name: Launch measurement (CI baseline)
+      # The baseline doc's rows come from real starts of this same
+      # single-file build on this runner (the app writes one [launch]
+      # line per start; LaunchRecord in Snipit.Core). The proof times a
+      # cold start — the first start of a fresh portable copy, with a
+      # fresh bundle extraction — and the median of five warm starts,
+      # closing each start clean, then adds both rows to the checked-out
+      # baseline file and reports them as notices and in the step
+      # summary, where they stay readable through the checks API.
+      - name: Launch measurement (cold + warm baseline)
         shell: pwsh
-        run: |
-          $exe = (Resolve-Path publish/Snipit.exe).Path
-          $logDir = Join-Path $env:APPDATA 'Snipit\logs'
-          $pattern = '\[launch\] startup=(\d+)ms working-set=([\d.]+)MB'
-          function Wait-LaunchLine([int]$minCount) {
-            $deadline = (Get-Date).AddSeconds(120)
-            while ((Get-Date) -lt $deadline) {
-              if (Test-Path $logDir) {
-                $file = Get-ChildItem $logDir -Filter 'run-*.log' -ErrorAction SilentlyContinue | Select-Object -First 1
-                if ($file) {
-                  $hits = [regex]::Matches((Get-Content $file.FullName -Raw), $pattern)
-                  if ($hits.Count -ge $minCount) { return $hits[$hits.Count - 1] }
-                }
-              }
-              Start-Sleep -Milliseconds 500
-            }
-            return $null
-          }
-          $first = Start-Process $exe -PassThru
-          if (-not (Wait-LaunchLine 1)) { throw 'First launch wrote no [launch] line in 120 s.' }
-          if (-not $first.HasExited) { Stop-Process -Id $first.Id -Force }
-          $second = Start-Process $exe -PassThru
-          $hit = Wait-LaunchLine 2
-          if (-not $second.HasExited) { Stop-Process -Id $second.Id -Force }
-          if (-not $hit) { throw 'Second launch wrote no [launch] line in 120 s.' }
-          $line = "CI launch (second start): startup=$($hit.Groups[1].Value)ms working-set=$($hit.Groups[2].Value)MB"
-          $line
-          Write-Output "::notice title=Launch baseline::$line"
-          "### $line" >> $env:GITHUB_STEP_SUMMARY
+        run: pwsh -File tests/Test-LaunchBaseline.ps1 -Executable publish/Snipit.exe -BaselineFile docs/PERFORMANCE_BASELINE.md

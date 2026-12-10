@@ -1,0 +1,243 @@
+# Test-EditorA11y.ps1 — prove the editor window's automation surface
+# end to end.
+#
+# The Settings window's automation surface is proven in CI
+# (tests/Test-SettingsA11y.ps1); the editor window was not. The editor
+# opens only from deliberate user actions (capture history, Open
+# image), so the app carries a proof hook: --editor-test FILE starts
+# the normal GUI session and opens FILE in the editor along the same
+# path the history takes. This script drives the real app on the
+# runner:
+#   1. Copy the built app into a scratch folder with a "data" folder
+#      beside the exe (a portable copy; no host state is touched
+#      beyond the Print Screen switch).
+#   2. Take one real capture into the scratch folder with
+#      --fullscreen --monitor 1 --no-clipboard --out <file>.png.
+#   3. Start the copy with --editor-test <file>. Find the
+#      "Snipit viewer" window through UI Automation and read its
+#      whole tree. It must carry the toolbar actions (Copy, Undo,
+#      Redo, Pin, Reveal, Save), the zoom controls (Zoom out, Fit,
+#      100% (actual size), Zoom in), every annotation tool (Arrow,
+#      Line, Box, Oval, Text, Step 1, Blur, Mosaic), Delete, the
+#      "Stroke width" box and the "Capture metadata" panel.
+#   4. Every button and combo box in the tree must carry a name, and
+#      every toolbar action and tool a help text.
+#   5. The metadata panel's value must name the mode and the
+#      capture's exact pixel size.
+#   6. Close the editor, then close the app clean (exit 0, the switch
+#      handed back).
+# The scratch folder is deleted and the switch value removed when the
+# script ends, so the machine is left as it was found.
+#
+# Usage: pwsh -File tests/Test-EditorA11y.ps1 [-Executable <path>]
+# Exit 0 = the editor's automation surface held.
+
+param(
+    [string]$Executable = (Join-Path $PSScriptRoot '..\src\Snipit.App\bin\Release\net10.0-windows10.0.19041.0\win-x64\Snipit.exe')
+)
+
+$ErrorActionPreference = 'Stop'
+$exe = (Resolve-Path -LiteralPath $Executable).Path
+$sourceDir = Split-Path $exe
+$keyPath = 'HKCU:\Control Panel\Keyboard'
+$valueName = 'PrintScreenKeyForSnippingEnabled'
+$scratch = Join-Path ([IO.Path]::GetTempPath()) ('snipit-editor-' + [Guid]::NewGuid().ToString('N'))
+$portableDir = Join-Path $scratch 'app'
+$dataDir = Join-Path $portableDir 'data'
+$logDir = Join-Path $dataDir 'logs'
+$portableExe = Join-Path $portableDir 'Snipit.exe'
+$capturePath = Join-Path $scratch 'editor-proof.png'
+
+Add-Type -AssemblyName UIAutomationClient
+Add-Type -AssemblyName UIAutomationTypes
+Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class WindowCloser
+{
+    private delegate bool EnumProc(IntPtr hWnd, IntPtr lParam);
+    [DllImport("user32.dll")] private static extern bool EnumWindows(EnumProc cb, IntPtr lParam);
+    [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
+    [DllImport("user32.dll")] private static extern bool PostMessage(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
+    private const uint WM_CLOSE = 0x0010;
+    public static int CloseAll(int pid)
+    {
+        int sent = 0;
+        EnumWindows((h, l) =>
+        {
+            uint owner;
+            GetWindowThreadProcessId(h, out owner);
+            if (owner == (uint)pid) { PostMessage(h, WM_CLOSE, IntPtr.Zero, IntPtr.Zero); sent++; }
+            return true;
+        }, IntPtr.Zero);
+        return sent;
+    }
+    public static bool CloseHandle(long handle)
+    {
+        return PostMessage(new IntPtr(handle), WM_CLOSE, IntPtr.Zero, IntPtr.Zero);
+    }
+}
+'@
+
+function Get-Switch {
+    $item = Get-ItemProperty -Path $keyPath -Name $valueName -ErrorAction SilentlyContinue
+    if ($null -eq $item) { return $null }
+    return $item.$valueName
+}
+
+function Get-LaunchCount {
+    $file = Get-ChildItem -LiteralPath $logDir -Filter 'run-*.log' -ErrorAction SilentlyContinue |
+        Sort-Object LastWriteTime -Descending | Select-Object -First 1
+    if ($null -eq $file) { return 0 }
+    return @(Select-String -LiteralPath $file.FullName -Pattern '\[launch\]' -ErrorAction SilentlyContinue).Count
+}
+
+function Wait-LaunchCount([int]$target, [string]$what) {
+    $deadline = [DateTime]::UtcNow.AddSeconds(60)
+    while ([DateTime]::UtcNow -lt $deadline) {
+        if ((Get-LaunchCount) -ge $target) { return }
+        Start-Sleep -Milliseconds 500
+    }
+    throw "Timed out waiting for $what."
+}
+
+function Find-AppWindow([int]$processId, [string]$name, [int]$timeoutSeconds) {
+    $root = [System.Windows.Automation.AutomationElement]::RootElement
+    $pidCond = [System.Windows.Automation.PropertyCondition]::new(
+        [System.Windows.Automation.AutomationElement]::ProcessIdProperty, $processId)
+    $deadline = [DateTime]::UtcNow.AddSeconds($timeoutSeconds)
+    do {
+        $windows = $root.FindAll([System.Windows.Automation.TreeScope]::Children, $pidCond)
+        foreach ($w in $windows) {
+            if ($w.Current.Name -eq $name) { return $w }
+        }
+        if ($timeoutSeconds -gt 0) { Start-Sleep -Milliseconds 500 }
+    } while ([DateTime]::UtcNow -lt $deadline)
+    return $null
+}
+
+function Get-AllElements($window) {
+    $all = $window.FindAll([System.Windows.Automation.TreeScope]::Descendants,
+        [System.Windows.Automation.Condition]::TrueCondition)
+    $elements = @()
+    foreach ($el in $all) { $elements += $el }
+    return $elements
+}
+
+function Find-Named($elements, [string]$name, [string]$controlType) {
+    foreach ($el in $elements) {
+        if ($el.Current.Name -eq $name -and $el.Current.ControlType.ProgrammaticName -eq $controlType) {
+            return $el
+        }
+    }
+    return $null
+}
+
+function Require-Control($elements, [string]$name, [string]$controlType, [switch]$WithHelp) {
+    $el = Find-Named $elements $name $controlType
+    if ($null -eq $el) {
+        $seen = ($elements | Where-Object { -not [string]::IsNullOrWhiteSpace($_.Current.Name) } |
+            ForEach-Object { "$($_.Current.Name) [$($_.Current.ControlType.ProgrammaticName -replace '^ControlType\.', '')]" } |
+            Sort-Object -Unique) -join ' | '
+        throw "The editor window has no $controlType named '$name'. Seen: $seen"
+    }
+    if ($WithHelp -and [string]::IsNullOrWhiteSpace($el.Current.HelpText)) {
+        throw "The editor's '$name' $controlType carries no help text."
+    }
+    return $el
+}
+
+$app = $null
+try {
+    New-Item -ItemType Directory -Path $portableDir -Force | Out-Null
+    Copy-Item -Path (Join-Path $sourceDir '*') -Destination $portableDir -Recurse -Force
+    New-Item -ItemType Directory -Path $dataDir -Force | Out-Null
+
+    # A real capture is the image the editor opens.
+    $info = [System.Diagnostics.ProcessStartInfo]::new($portableExe)
+    $info.UseShellExecute = $false
+    $info.CreateNoWindow = $true
+    $info.RedirectStandardOutput = $true
+    $info.RedirectStandardError = $true
+    $info.WorkingDirectory = $portableDir
+    foreach ($item in @('--fullscreen', '--monitor', '1', '--no-clipboard', '--out', $capturePath)) { $info.ArgumentList.Add($item) }
+    $shot = [System.Diagnostics.Process]::Start($info)
+    try {
+        $null = $shot.StandardOutput.ReadToEndAsync()
+        $null = $shot.StandardError.ReadToEndAsync()
+        if (-not $shot.WaitForExit(60000)) { $shot.Kill(); throw 'The capture did not exit within 60 s.' }
+        if ($shot.ExitCode -ne 0) { throw "The capture exited with code $($shot.ExitCode)." }
+    } finally {
+        $shot.Dispose()
+    }
+    Add-Type -AssemblyName PresentationCore
+    $frame = [System.Windows.Media.Imaging.BitmapDecoder]::Create([Uri]::new($capturePath),
+        [System.Windows.Media.Imaging.BitmapCreateOptions]::None,
+        [System.Windows.Media.Imaging.BitmapCacheOption]::OnLoad).Frames[0]
+    $width = $frame.PixelWidth
+    $height = $frame.PixelHeight
+
+    Set-ItemProperty -Path $keyPath -Name $valueName -Value 1 -Type DWord
+    $app = Start-Process -FilePath $portableExe -ArgumentList @('--editor-test', "`"$capturePath`"") -WorkingDirectory $portableDir -PassThru
+    Wait-LaunchCount 1 'the GUI session start'
+    if ((Get-Switch) -ne 0) { throw 'Takeover failed: the switch is not 0 while the copy runs.' }
+
+    $window = Find-AppWindow $app.Id 'Snipit viewer' 30
+    if ($null -eq $window) { throw 'No "Snipit viewer" window appeared in UI Automation after --editor-test.' }
+    Start-Sleep -Milliseconds 800   # let Loaded fit the stage and theme the chrome
+    $elements = Get-AllElements $window
+
+    foreach ($name in @('Copy', 'Undo', 'Redo', 'Pin', 'Reveal', 'Save')) {
+        $null = Require-Control $elements $name 'ControlType.Button' -WithHelp
+    }
+    foreach ($name in @('Zoom out', 'Fit', '100% (actual size)', 'Zoom in')) {
+        $null = Require-Control $elements $name 'ControlType.Button' -WithHelp
+    }
+    foreach ($name in @('Arrow', 'Line', 'Box', 'Oval', 'Text', 'Step 1', 'Blur', 'Mosaic', 'Delete')) {
+        $null = Require-Control $elements $name 'ControlType.Button' -WithHelp
+    }
+    $null = Require-Control $elements 'Stroke width' 'ControlType.ComboBox' -WithHelp
+    $meta = Require-Control $elements 'Capture metadata' 'ControlType.Edit'
+
+    # No interactive control may be nameless: a screen reader would
+    # announce it as just "button".
+    $unnamed = @($elements | Where-Object {
+        $_.Current.ControlType.ProgrammaticName -in @('ControlType.Button', 'ControlType.ComboBox', 'ControlType.CheckBox', 'ControlType.Edit') -and
+        [string]::IsNullOrWhiteSpace($_.Current.Name)
+    })
+    if ($unnamed.Count -gt 0) {
+        $what = ($unnamed | ForEach-Object { "$($_.Current.ControlType.ProgrammaticName) '$($_.Current.AutomationId)'" }) -join ', '
+        throw "The editor has $($unnamed.Count) interactive control(s) with no automation name: $what"
+    }
+
+    $value = $meta.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value
+    if ($value -notmatch 'Mode: Editor test') { throw "The metadata panel does not name the mode. Value: $value" }
+    if ($value -notmatch "Size: $width × $height px") { throw "The metadata panel does not carry the capture's ${width}x${height} size. Value: $value" }
+
+    if (-not [WindowCloser]::CloseHandle($window.Current.NativeWindowHandle)) {
+        throw 'The close request to the editor window failed.'
+    }
+    $deadline = [DateTime]::UtcNow.AddSeconds(10)
+    while ([DateTime]::UtcNow -lt $deadline -and $null -ne (Find-AppWindow $app.Id 'Snipit viewer' 0)) { Start-Sleep -Milliseconds 250 }
+    if ($null -ne (Find-AppWindow $app.Id 'Snipit viewer' 0)) { throw 'The editor window did not close within 10 s of the close request.' }
+    if ($app.HasExited) { throw 'Closing the editor ended the app; the tray session must outlive its windows.' }
+
+    $sent = [WindowCloser]::CloseAll($app.Id)
+    if ($sent -lt 1) { throw 'No top-level window of the copy took the close request.' }
+    if (-not $app.WaitForExit(30000)) { throw 'The copy did not exit within 30 s of the close request.' }
+    if ($app.ExitCode -ne 0) { throw "The graceful exit ended with code $($app.ExitCode), not 0." }
+    $app = $null
+    if ((Get-Switch) -ne 1) { throw 'The graceful exit did not hand the key back (the switch is not 1).' }
+
+    $line = "Accessibility: editor window read through UI Automation — toolbar, zoom, tools, stroke width and metadata all carry their names; no nameless control (${width}x${height} capture)"
+    Write-Host $line
+    Write-Output "::notice title=Editor accessibility::$line"
+    if ($env:GITHUB_STEP_SUMMARY) { "### $line" >> $env:GITHUB_STEP_SUMMARY }
+} finally {
+    if ($null -ne $app) {
+        Stop-Process -Id $app.Id -Force -ErrorAction SilentlyContinue
+        $app.WaitForExit()
+    }
+    Remove-Item -LiteralPath $scratch -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-ItemProperty -Path $keyPath -Name $valueName -ErrorAction SilentlyContinue
+}

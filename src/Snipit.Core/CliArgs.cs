@@ -10,7 +10,7 @@ public static class CliArgs
     private static readonly HashSet<string> ValueFlags = new(StringComparer.OrdinalIgnoreCase)
     {
         "--monitor", "--delay", "--out", "--file", "--export", "--run-workflow", "--record", "--interval", "--count",
-        "--fps", "--quality", "--size", "--region", "--max-mb", "--at", "--webcam-corner",
+        "--fps", "--quality", "--size", "--region", "--max-mb", "--at", "--webcam-corner", "--editor-test",
     };
 
     public static bool TakesValue(string flag) => ValueFlags.Contains(flag);

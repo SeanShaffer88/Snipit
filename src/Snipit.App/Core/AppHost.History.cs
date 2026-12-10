@@ -128,7 +128,7 @@ internal sealed partial class AppHost
         return img;
     }
 
-    private void OpenEditorImage(string path, string mode)
+    internal void OpenEditorImage(string path, string mode)
     {
         try
         {

@@ -21,6 +21,19 @@ The line format is fixed by `LaunchRecord` in `Snipit.Core` and pinned
 by the self-test. CLI runs write no line. A failed measurement logs an
 error and never blocks the start.
 
+CI takes two kinds of row from the single-file publish build
+(`tests/Test-LaunchBaseline.ps1`, publish job):
+
+- **Cold start** — the first start of a fresh portable copy: an empty
+  profile and a fresh extraction of the bundle's native libraries. The
+  OS file cache is not flushed, so this is not a cold disk.
+- **Warm start** — the median of five starts after the cold start; the
+  notes give the range.
+
+Each start is closed clean (exit code 0) before the next. The proof
+adds both rows to this table in the CI checkout and reports them in the
+run's notices and step summary; the rows below are copied from there.
+
 ## Baseline
 
 | Build | Machine | startup | working set | Notes |

@@ -14,6 +14,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [S
 - **CI now proves the portable upgrade path.** The test lays out the real package shape and runs the portable copy. The test replaces the whole program side and keeps the Data folder. The trust key, the settings record, and a marker file must stay the same.
 - **The portable package now uses its own Data folder.** The path rule read the program folder with a trailing separator and missed the package layout. The portable copy wrote settings and logs to the host profile. The rule now trims the separator. A headless test covers the real path shape.
 - **CI now proves the Settings accessibility surface.** The test opens the real Settings window and reads it through UI Automation. The window name, the section list, the page controls, and the help text must carry their names.
+- **CI now proves the BMP, GIF, and TIFF encoders.** The test takes a real capture and writes it as PNG, JPEG, BMP, GIF, and TIFF. Each file must start with the signature of its format. Each file must open in two decoders, WIC and GDI+, at the size of the monitor.
+- **CI now proves the clipboard formats.** The test empties the clipboard and runs a real capture to the clipboard. After the capture process ends, the clipboard must hold the PNG data and the DIB data. Both must hold an image at the size of the capture.
+- **CI now proves the editor accessibility surface.** A new test hook, `--editor-test FILE`, starts the app and opens the file in the editor. The test reads the real editor window through UI Automation. The toolbar, the zoom controls, the tools, the stroke width box, and the metadata panel must carry their names. No button or box may lack a name.
+- **CI now measures cold and warm starts.** The publish job times the first start of a fresh portable copy and five more starts. The job adds a cold row and a warm row to the baseline file and reports both rows. The rows come from a CI runner, not a home machine.
+
+### Fixed
+
+- **The editor zoom buttons and the stroke width box now have screen-reader names.** The zoom buttons read as "minus" and "plus" before. They now read as "Zoom out" and "Zoom in". The 100% button reads as "100% (actual size)". The stroke width box had no name.
 
 ## [0.40.0] - 2026-12-09
 
