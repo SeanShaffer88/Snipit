@@ -7,6 +7,13 @@ namespace Snipit.Core;
 /// <param name="Hint">Help for the common empty case ("select a little more", "nothing to read here"); null when text was found.</param>
 public sealed record TextReadResult(string Text, IReadOnlyList<string> Lines, string? Error, string? Hint)
 {
+    /// <summary>
+    /// The engine line for this read (from OcrNotice): the name of the
+    /// engine that read the capture, or the fallback text when LensText
+    /// failed and Windows OCR read the capture. Null = no engine ran.
+    /// </summary>
+    public string? Notice { get; init; }
+
     public static TextReadResult Failed(string error) => new("", Array.Empty<string>(), error, null);
 
     public bool HasText => Text.Length > 0;
@@ -58,14 +65,19 @@ public static class TextRead
     /// </summary>
     public static IReadOnlyList<TextRange> LineSpans(TextReadResult result) => TextSelection.LineSpans(result.Lines);
 
-    /// <summary>A calm status for the panel: what happened, and the next thing to try.</summary>
+    /// <summary>
+    /// A calm status for the panel: what happened, and the next thing to try.
+    /// The engine line comes first when a read ran, so the panel always
+    /// names the engine that read the capture.
+    /// </summary>
     public static string Explain(TextReadResult result, bool autoCopied)
     {
         if (result.Error is not null) return result.Error;
-        if (!result.HasText) return result.Hint ?? EmptyHint(null);
+        string engine = result.Notice is null ? "" : result.Notice + " ";
+        if (!result.HasText) return engine + (result.Hint ?? EmptyHint(null));
         string lead = autoCopied
             ? "The whole text is on the clipboard."
             : "Select the text you want, then Copy selection (Ctrl+C works too).";
-        return lead + " " + (result.Lines.Count == 1 ? "1 line recognised." : $"{result.Lines.Count} lines recognised.");
+        return engine + lead + " " + (result.Lines.Count == 1 ? "1 line recognised." : $"{result.Lines.Count} lines recognised.");
     }
 }
