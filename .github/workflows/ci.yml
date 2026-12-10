@@ -66,6 +66,13 @@ jobs:
       # the switch back.
       - name: Uninstall restore proof
         run: pwsh -File tests/Test-UninstallRestore.ps1
+      # The upgrade path: an install over a running copy must close
+      # the copy first (close_running in the installer manifest, the
+      # app's hidden close window answering). This packs the real
+      # Setup, installs it, starts the copy, and runs the Setup again
+      # over it; the copy must end clean and the reinstall must pass.
+      - name: Upgrade close proof
+        run: pwsh -File tests/Test-UpgradeClose.ps1
       # The runtime log: the real app must write a dated daily log
       # with timestamped lines, and its first write must prune the
       # expired daily logs (current and legacy names) while fresh
