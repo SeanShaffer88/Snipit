@@ -2,7 +2,7 @@
 
 Capture a window, area, or individual control on Windows. Edit captures, record your screen, or copy text locally.
 
-Choose the Windows x64 installer or PortableApps edition. Press Print Screen or open the tray menu to choose a capture. See the Print Screen note before switching from another capture tool.
+Choose the Windows x64 installer or PortableApps edition. Press Print Screen or open the tray menu to choose a capture. See the Print Screen note before switching from another capture tool. Windows reads text by default. To use LensText instead, [download the separate bundle](https://github.com/SeanShaffer88/LensText/releases/tag/v1.2.0), select LensText in Settings, and point Snipit to the extracted folder.
 
 [Download and release notes](https://github.com/SeanShaffer88/Snipit/releases/tag/v0.41.0)
 
@@ -33,7 +33,7 @@ The installer enables **Start at login** by default. To turn it off, clear **Sta
 | Scrolling | Pick a scrollable element (tray → Scrolling capture…, or `C` in the mode menu) and capture its full content as one tall image — UIA ScrollPattern when available, wheel-and-stitch otherwise. |
 | Region | Drag and release to capture. To adjust or combine areas, hold Shift when starting the first drag. Move or resize the staged selection, or press A to keep it and draw another. Click inside the current selection or press Enter to capture. |
 | Freehand | Drag an outline, or click corners for a polygon (click the first point, double-click the last point or press Enter to finish; Backspace undoes) (`H` in the menu); the bounding box is captured. Save as PNG to preserve transparency outside the outline. |
-| Text | Drag a box around on-screen text (`T` in the menu, or tray → **Copy text from screen…**): the built-in Windows OCR reads it, the whole text lands on the clipboard, and a themed panel over the box opens the text for selecting — copy the selection or everything. No image is saved. |
+| Text | Drag a box around on-screen text (`T` in the menu, or tray → **Copy text from screen…**): Windows text recognition, or the optional LensText engine, reads it, the whole text lands on the clipboard, and a themed panel over the box opens the text for selecting — copy the selection or everything. No image is saved. |
 | Recording | Record a monitor or region to MP4 — system sound and microphone mixed in, optional webcam picture-in-picture, quality presets, time/size limits, one-shot scheduling — or straight to animated GIF. Tray → Record screen…, or `--record`. |
 | Window | Window under cursor, full frame or client area only (`C`). |
 | Full screen | One monitor, all monitors, or a chosen monitor (`1`..`9`). Mixed DPI and L-shaped layouts are stitched 1:1 in physical pixels. |
@@ -42,7 +42,7 @@ The installer enables **Start at login** by default. To turn it off, clear **Sta
 | Delay | 0 / 3 / 5 / 10 / 30 s countdown for menus and tooltips. `Esc` cancels. The countdown chip never appears in the image. |
 | Capture editor | Shows a recent capture from the tray menu (or the one just taken), its metadata and capture details, and edits it: arrow, line, rectangle, ellipse, text and numbered steps as separate objects, plus privacy tools (blur, mosaic) that bake in. **Click any annotation to select it, drag to move, drag a handle to resize, Delete to remove, double-click a label to retype it**, nudge with the arrow keys and step through objects with Tab. `Ctrl`+wheel or `Ctrl`+`+`/`-` zooms (10–800%) around the pointer, middle-drag pans, `Ctrl+0` fits and `Ctrl+1` shows 100%; captures larger than the window scroll. Bounded undo/redo (`Ctrl+Z`/`Ctrl+Y`). Copy and Save flatten the objects into pixels off the UI thread; pin keeps the result on screen. |
 | Auto-effect | Optional Border or Grayscale applied to every still capture (baked in, at capture time). |
-| Copy text | Optional: recognise the text in a capture with the built-in Windows OCR and copy it to the clipboard alongside the image. |
+| Copy text | Optional: recognise the text in a capture with the selected text reader and copy it to the clipboard alongside the image. |
 | Redact | Optional: scan the capture's text for emails, cards, IPs, phone numbers and key-shaped tokens, and cover every match with a black box before it is saved. |
 | Pin to screen | Editor → **Pin**: the capture floats above every window; drag to move, mouse wheel to resize, ✕ or Esc to unpin. |
 | Combine to PDF | Tray → **Combine images into a PDF…**: pick several images, get one multi-page PDF in the output folder. |
