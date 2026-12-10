@@ -16,10 +16,10 @@
 #   3. The upgrade: wipe App\Snipit and copy the build in fresh,
 #      exactly what a package upgrade does to the App side. Data is
 #      not touched.
-#   4. Start the copy again. The trust key hash must be unchanged,
-#      the settings file must still hold the restore record, the
-#      marker must be byte-identical, and the copy must run and
-#      close clean again.
+#   4. Start the copy again. The restore record must stand in the
+#      same package settings while it holds the key, the trust key
+#      hash must be unchanged, the marker must be byte-identical,
+#      and the copy must close clean again.
 # The scratch folder is deleted and the switch value removed when
 # the script ends, so the machine is left as it was found.
 #
@@ -128,11 +128,28 @@ function Get-TrustHash {
     return $Matches[1]
 }
 
-function Start-And-Close([int]$launchTarget, [string]$what) {
+function Start-Run([int]$launchTarget, [string]$what) {
     $proc = Start-Process -FilePath $portableExe -WorkingDirectory $appDir -PassThru
     try {
         Wait-LaunchCount $launchTarget $what
         if ((Get-Switch) -ne 0) { throw "Takeover failed for ${what}: the switch is not 0 while the portable copy runs." }
+        # The restore record stands in the package settings while the
+        # copy holds the key (a clean exit consumes it by design).
+        if (-not (Test-Path -LiteralPath $prefsFile)) { throw "The portable copy wrote no settings file into the package Data folder ($what)." }
+        $text = Get-Content -LiteralPath $prefsFile -Raw
+        if ($text -notmatch 'PrintScreenPriorRecorded"\s*:\s*true') { throw "The package settings hold no Print Screen restore record ($what)." }
+        if ($text -notmatch 'PrintScreenSnippingPrior"\s*:\s*1') { throw "The package settings did not record the prior switch state (1) ($what)." }
+        return $proc
+    } catch {
+        Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
+        $proc.WaitForExit()
+        $proc.Dispose()
+        throw
+    }
+}
+
+function Close-Run($proc, [string]$what) {
+    try {
         $sent = [WindowCloser]::CloseAll($proc.Id)
         if ($sent -lt 1) { throw "No top-level window of the portable copy took the close request ($what)." }
         if (-not $proc.WaitForExit(30000)) { throw "The portable copy did not exit within 30 s of the close request ($what)." }
@@ -153,8 +170,8 @@ try {
     Copy-Item -Path (Join-Path $sourceDir '*') -Destination $appDir -Recurse -Force
 
     Set-Switch 1
-    Start-And-Close 1 'the first portable start'
-    if (-not (Test-Path -LiteralPath $prefsFile)) { throw 'The portable copy wrote no settings file into the package Data folder.' }
+    $run = Start-Run 1 'the first portable start'
+    Close-Run $run 'the first portable start'
     $hashBefore = Get-TrustHash
     if (-not (Test-Path -LiteralPath $trustFile)) { throw 'The portable copy holds no trust key file in the package Data folder.' }
     [IO.File]::WriteAllText($markerFile, $markerText)
@@ -165,14 +182,13 @@ try {
     Copy-Item -Path (Join-Path $sourceDir '*') -Destination $appDir -Recurse -Force
 
     Set-Switch 1
-    Start-And-Close 2 'the upgraded portable start'
+    $run = Start-Run 2 'the upgraded portable start'
+    Close-Run $run 'the upgraded portable start'
 
     $hashAfter = Get-TrustHash
     if ($hashAfter -ne $hashBefore) { throw 'The trust key changed across the upgrade; the upgraded copy is a new identity.' }
     if (-not (Test-Path -LiteralPath $markerFile)) { throw 'The upgrade lost a file from the package Data folder.' }
     if ([IO.File]::ReadAllText($markerFile) -ne $markerText) { throw 'The upgrade changed a file in the package Data folder.' }
-    $prefsText = Get-Content -LiteralPath $prefsFile -Raw
-    if ($prefsText -notmatch 'PrintScreenPriorRecorded"\s*:\s*true') { throw 'The upgraded copy lost the Print Screen restore record from the package settings.' }
 
     $line = 'Portable upgrade: package layout, App side replaced, Data kept — trust key, settings record and marker file all survived'
     Write-Host $line
