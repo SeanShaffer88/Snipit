@@ -12,6 +12,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [S
 - **CI now proves the runtime log.** The test seeds old log files and starts the real app. The app must delete the old files and keep the new files. The log for the day must hold a launch line with a time stamp and a level tag.
 - **CI now proves the upgrade close path.** The test packs the real Setup and installs the app. The test starts the installed copy and runs the Setup again over the copy. The installer must close the copy clean. The copy must end with exit code 0 and hand the Print Screen key back.
 - **CI now proves the portable upgrade path.** The test lays out the real package shape and runs the portable copy. The test replaces the whole program side and keeps the Data folder. The trust key, the settings record, and a marker file must stay the same.
+- **The portable package now uses its own Data folder.** The path rule read the program folder with a trailing separator and missed the package layout. The portable copy wrote settings and logs to the host profile. The rule now trims the separator. A headless test covers the real path shape.
 
 ## [0.40.0] - 2026-12-09
 
