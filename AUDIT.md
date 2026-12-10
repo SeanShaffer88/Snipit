@@ -1,7 +1,7 @@
 # Audit — current state v0.40.0 (published; runtime unverified)
 
-Snapshot 2026-12-09, repo at v0.40.0 plus the proof batch merged after the
-release (main `1101162`). This header is the only part of this
+Snapshot 2026-12-10, repo at v0.40.0 plus the proof batches merged after the
+release (main `c5bd888`, through PR #105). This header is the only part of this
 file that tracks the present; everything from *Audit — v0.2.0* down is the historical
 per-version record, kept as written at the time.
 
@@ -19,7 +19,7 @@ per-version record, kept as written at the time.
 | Setup running on Windows | **Partial** | Packed by CrimsonInstall v0.15.0. CI now runs the real Snipit install, uninstall and upgrade-close end to end on the runner (`tests/Test-UninstallRestore.ps1`, `tests/Test-UpgradeClose.ps1`). A field run on a user machine has not happened. |
 | **Closing a running copy on upgrade** | **Verified** | CI proof `tests/Test-UpgradeClose.ps1` (run 48436375439): the packed Setup ran over the running installed copy; the copy ended on its own with exit code 0 and handed the Print Screen key back; the reinstall succeeded. |
 | Portable runtime (install, upgrade keeping Data, residue) | **Verified** | CI proof `tests/Test-PortableUpgrade.ps1` (run 48441003806): the package layout ran in place, the whole program side was replaced, and the Data folder (trust key, settings, a marker file) survived unchanged. The proof found a real defect first: the data-root rule missed the package layout when the program path ended in a separator, so the shipped portables v0.35.0–v0.40.0 wrote settings and logs to the host profile. The rule is fixed on main, a headless test covers the real path shape, and the fix ships in the next release. |
-| The app itself (capture, editor, recorder, OCR, tray) | **Unverified for 0.31–0.40.0** | No Windows execution in this workspace beyond the CI proofs above. The last field-verified build is **v0.30.1** (owner, 2026-12-05). |
+| The app itself (capture, editor, recorder, OCR, tray) | **Unverified for 0.31–0.40.0 outside CI** | CI runs real parts of it on the runner: full-screen captures written in five formats and to the clipboard (§4.5, §6), the tray host's start, single-instance hand-off and clean exits, and the Settings and editor windows read through UI Automation. Interactive capture (overlays, pickers), recording and OCR have not run anywhere. The last field-verified build is **v0.30.1** (owner, 2026-12-05). |
 
 ## What changed since the last verified build (v0.30.1 → v0.40.0)
 
