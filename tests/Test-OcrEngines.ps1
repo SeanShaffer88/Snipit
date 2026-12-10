@@ -111,8 +111,18 @@ function Invoke-TextTest([string]$exePath, [string]$workDir) {
     }
 }
 
+function Protect-WorkflowText([string]$text) {
+    if ($null -eq $text) { return '' }
+    return $text.Replace('%', '%25').Replace("`r", '%0D').Replace("`n", '%0A')
+}
+
 function Assert-Read([hashtable]$run, [string]$wantEngine, [string]$wantNotice, [string]$leg) {
-    if ($run.Code -ne 0) { throw "$leg exited $($run.Code): $($run.Out) $($run.Err)" }
+    if ($run.Code -ne 0) {
+        # Annotations are the one part of a failed step that stays
+        # readable without the job log, so name the leg and its output.
+        Write-Output "::error title=OCR leg failed::$(Protect-WorkflowText "$leg exited $($run.Code): $($run.Out) $($run.Err)")"
+        throw "$leg exited $($run.Code): $($run.Out) $($run.Err)"
+    }
     if ($run.Out -notmatch [regex]::Escape("engine=$wantEngine")) { throw "$leg did not name the engine '$wantEngine'. Output: $($run.Out)" }
     if ($run.Out -notmatch [regex]::Escape("notice=$wantNotice")) { throw "$leg did not give the notice '$wantNotice'. Output: $($run.Out)" }
     $clip = [ClipboardText]::ReadText()
@@ -208,11 +218,14 @@ try {
         $payload = Join-Path $installScratch 'payload'
         & dotnet publish (Join-Path $repoRoot 'src\Snipit.App') -c Release -r win-x64 --self-contained true -o $payload
         if ($LASTEXITCODE -ne 0) { throw "dotnet publish exited $LASTEXITCODE." }
+        Write-Output '::notice title=OCR installed stage::publish done'
         & (Join-Path $repoRoot 'packaging\build-setup.ps1') -PayloadDir "$installScratchRel\payload" -OutDir "$installScratchRel\installer"
         $setup = Get-ChildItem -LiteralPath (Join-Path $installScratch 'installer') -Filter '*-Setup.exe' | Select-Object -First 1
         if ($null -eq $setup) { throw 'build-setup.ps1 produced no Setup.exe.' }
+        Write-Output '::notice title=OCR installed stage::setup built'
         $proc = Start-Process -FilePath $setup.FullName -ArgumentList @('--install', '--silent') -Wait -PassThru -NoNewWindow
         if ($proc.ExitCode -ne 0) { throw "The silent install exited $($proc.ExitCode)." }
+        Write-Output '::notice title=OCR installed stage::install done'
         if (-not (Test-Path -LiteralPath $installedExe)) { throw 'The install did not place Snipit.exe in the install folder.' }
 
         $run = Invoke-TextTest $installedExe $installDir
