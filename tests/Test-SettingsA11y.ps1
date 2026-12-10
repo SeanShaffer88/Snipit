@@ -100,10 +100,10 @@ function Wait-LaunchCount([int]$target, [string]$what) {
     throw "Timed out waiting for $what."
 }
 
-function Find-SettingsWindow([int]$pid, [int]$timeoutSeconds) {
+function Find-SettingsWindow([int]$processId, [int]$timeoutSeconds) {
     $root = [System.Windows.Automation.AutomationElement]::RootElement
     $pidCond = [System.Windows.Automation.PropertyCondition]::new(
-        [System.Windows.Automation.AutomationElement]::ProcessIdProperty, $pid)
+        [System.Windows.Automation.AutomationElement]::ProcessIdProperty, $processId)
     $deadline = [DateTime]::UtcNow.AddSeconds($timeoutSeconds)
     while ([DateTime]::UtcNow -lt $deadline) {
         $windows = $root.FindAll([System.Windows.Automation.TreeScope]::Children, $pidCond)
