@@ -73,6 +73,13 @@ jobs:
       # over it; the copy must end clean and the reinstall must pass.
       - name: Upgrade close proof
         run: pwsh -File tests/Test-UpgradeClose.ps1
+      # The portable upgrade: a package upgrade replaces the App
+      # side and keeps the package Data folder. This lays out the
+      # real package shape, runs the copy, replaces the App side,
+      # and requires the trust key, the settings record and a
+      # marker file in Data to survive.
+      - name: Portable upgrade proof
+        run: pwsh -File tests/Test-PortableUpgrade.ps1
       # The runtime log: the real app must write a dated daily log
       # with timestamped lines, and its first write must prune the
       # expired daily logs (current and legacy names) while fresh
