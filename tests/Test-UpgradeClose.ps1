@@ -82,6 +82,15 @@ try {
     Set-Switch 1
     $launches = Get-LaunchCount
 
+    # An earlier proof's uninstall leaves the install folder behind
+    # without its install.json (an empty subfolder is enough), and the
+    # installer refuses a foreign folder. The runner is disposable
+    # and this proof owns the target: clear any leftover first.
+    if (Test-Path -LiteralPath $installDir) {
+        Remove-Item -LiteralPath $installDir -Recurse -Force -ErrorAction SilentlyContinue
+    }
+    if (Test-Path -LiteralPath $installDir) { throw 'A leftover install folder would not clear.' }
+
     Invoke-Checked $setup.FullName @('--install', '--silent') 'The silent install'
     if (-not (Test-Path -LiteralPath $installedExe)) { throw 'The install did not place Snipit.exe in the install folder.' }
 
