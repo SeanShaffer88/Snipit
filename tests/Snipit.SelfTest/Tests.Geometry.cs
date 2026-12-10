@@ -61,6 +61,13 @@ static partial class Tests
                 Directory.CreateDirectory(stray);
                 Check(AppDataPath.Resolve(payload, package.FullName) == pafData, "package Data wins over a stray data folder inside App");
                 Check(AppDataPath.Resolve(package.FullName, package.FullName) == pafData, "the package-root launcher copy resolves to the same Data folder");
+                // The runtime caller passes AppContext.BaseDirectory, which
+                // always ends with a directory separator. The package layout
+                // must resolve for that shape too.
+                string runtimeShape = payload + Path.DirectorySeparatorChar;
+                Check(AppDataPath.PortableAppsData(runtimeShape) == pafData, "package Data folder is found from a trailing-separator path");
+                Check(AppDataPath.Resolve(runtimeShape, package.FullName) == pafData, "PortableApps Data wins for a trailing-separator path");
+                Check(AppDataPath.IsPortable(runtimeShape), "the PortableApps layout is portable for a trailing-separator path");
             }
             finally { package.Delete(recursive: true); }
         }

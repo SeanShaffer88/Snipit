@@ -26,7 +26,12 @@ public static class AppDataPath
     /// </summary>
     public static string? PortableAppsData(string appDirectory)
     {
-        string? app = Path.GetDirectoryName(appDirectory);
+        // The runtime caller passes AppContext.BaseDirectory, which always
+        // ends with a directory separator. GetDirectoryName on such a path
+        // returns the folder itself, not its parent, so the package layout
+        // would never match. Trim the trailing separators first.
+        string trimmed = appDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        string? app = Path.GetDirectoryName(trimmed);
         if (app is null || !string.Equals(Path.GetFileName(app), "App", StringComparison.OrdinalIgnoreCase))
             return null;
         string? packageRoot = Path.GetDirectoryName(app);
