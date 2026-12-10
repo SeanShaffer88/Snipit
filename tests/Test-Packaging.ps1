@@ -140,6 +140,8 @@ if ($ciYml -notmatch 'Test-UninstallRestore\.ps1') { $problems.Add('ci.yml does 
 if (-not (Test-Path -LiteralPath (Join-Path $repoRoot 'tests\Test-UninstallRestore.ps1'))) { $problems.Add('tests/Test-UninstallRestore.ps1 is missing') }
 if ($ciYml -notmatch 'Test-UpgradeClose\.ps1') { $problems.Add('ci.yml does not run the upgrade close proof') }
 if (-not (Test-Path -LiteralPath (Join-Path $repoRoot 'tests\Test-UpgradeClose.ps1'))) { $problems.Add('tests/Test-UpgradeClose.ps1 is missing') }
+if ($ciYml -notmatch 'Test-PortableUpgrade\.ps1') { $problems.Add('ci.yml does not run the portable upgrade proof') }
+if (-not (Test-Path -LiteralPath (Join-Path $repoRoot 'tests\Test-PortableUpgrade.ps1'))) { $problems.Add('tests/Test-PortableUpgrade.ps1 is missing') }
 if ($ciYml -notmatch 'Test-RuntimeLog\.ps1') { $problems.Add('ci.yml does not run the runtime log proof') }
 if (-not (Test-Path -LiteralPath (Join-Path $repoRoot 'tests\Test-RuntimeLog.ps1'))) { $problems.Add('tests/Test-RuntimeLog.ps1 is missing') }
 if ($ciYml -notmatch 'Test-PrintScreenCleanPaths\.ps1') { $problems.Add('ci.yml does not run the Print Screen clean paths proof') }
