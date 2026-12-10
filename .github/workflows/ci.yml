@@ -80,6 +80,11 @@ jobs:
       # marker file in Data to survive.
       - name: Portable upgrade proof
         run: pwsh -File tests/Test-PortableUpgrade.ps1
+      # The Settings accessibility surface: the window's automation
+      # names, section list, page controls and help text, read back
+      # through UI Automation against the real window.
+      - name: Settings accessibility proof
+        run: pwsh -File tests/Test-SettingsA11y.ps1
       # The runtime log: the real app must write a dated daily log
       # with timestamped lines, and its first write must prune the
       # expired daily logs (current and legacy names) while fresh
