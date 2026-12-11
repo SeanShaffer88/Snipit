@@ -351,8 +351,18 @@ try {
     # ---- 3. complete the tree for Snipit --------------------------------
     Write-Host '--- complete the tree'
     $payloadInTree = Join-Path $tree 'App\Snipit'
-    if (-not (Test-Path (Join-Path $payloadInTree 'Snipit.exe'))) {
+    $payloadExe = Join-Path $payloadInTree 'Snipit.exe'
+    if (-not (Test-Path -LiteralPath $payloadExe)) {
         throw "The tree holds no payload exe at App\Snipit\Snipit.exe."
+    }
+    # paf-tree also copies the apphost to the root. That copy cannot find
+    # Snipit.dll. appinfo.ini already points to the app inside App\Snipit.
+    $unusedCopy = Join-Path $tree 'SnipitPortable.exe'
+    if (Test-Path -LiteralPath $unusedCopy) {
+        if ((Sha256 $unusedCopy) -ne (Sha256 $payloadExe)) {
+            throw 'The root SnipitPortable.exe differs from the payload; refusing to remove it.'
+        }
+        Remove-Item -LiteralPath $unusedCopy
     }
     # The upgrade rule, written out (the PortableApps.com defaults):
     # App and Other are replaced on upgrade, Data is preserved.
@@ -396,6 +406,11 @@ try {
     $bytes = [System.IO.File]::ReadAllBytes($paf)
     if ($bytes.Length -lt 2 -or $bytes[0] -ne 0x4D -or $bytes[1] -ne 0x5A) {
         throw "$pafName does not start with MZ: it is not a Windows program."
+    }
+    $inventory = Invoke-Program $sevenZip @('l', '-slt', $paf) 120
+    if ($inventory.Code -ne 0 -or $inventory.Out -notmatch '(?m)^Path = App[\\/]Snipit[\\/]Snipit\.exe\r?$' -or
+        $inventory.Out -match '(?m)^Path = SnipitPortable\.exe\r?$') {
+        throw "$pafName must contain App\Snipit\Snipit.exe and no standalone apphost copy at its root."
     }
 
     $outFile = Join-Path $OutputDir $pafName
