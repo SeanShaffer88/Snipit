@@ -40,6 +40,7 @@ internal sealed partial class EditorWindow
         EditTool.Step => "Numbered step: click to place the next number.",
         EditTool.Blur => "Blur: drag a rectangle.",
         EditTool.Pixelate => "Mosaic: drag a rectangle.",
+        EditTool.Redact => "Redact: drag a box over sensitive information. This flattens existing annotations. Ctrl+Z restores them.",
         _ => "Pointer: click an annotation to select it, then drag to move or use a handle to resize.",
     };
 

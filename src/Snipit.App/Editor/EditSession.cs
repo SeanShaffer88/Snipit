@@ -33,11 +33,14 @@ internal sealed class EditSession
     private readonly Dictionary<byte[], int> _heldPixels = new(ReferenceEqualityComparer.Instance);
     private int _nextStep = 1;
 
-    public EditSession(BitmapSource source, long historyBudgetBytes = HistoryBudgetBytes)
+    public EditSession(BitmapSource source, long historyBudgetBytes = HistoryBudgetBytes,
+        IReadOnlyList<EditShape>? shapes = null, int nextStep = 1)
     {
         _w = source.PixelWidth;
         _h = source.PixelHeight;
         _base = ToBgra(source);
+        if (shapes is not null) _shapes.AddRange(shapes);
+        _nextStep = nextStep;
         BaseBitmap = MakeBitmap();
         _history = new UndoBudget<Memento>(historyBudgetBytes)
         {
@@ -136,6 +139,22 @@ internal sealed class EditSession
     public void ApplyPixelate(RectPx region, int block) => ApplyPixels(b => EditEffects.Pixelate(b, _w, _h, region, block));
 
     public void ApplyBlur(RectPx region, int radius) => ApplyPixels(b => EditEffects.Blur(b, _w, _h, region, radius));
+
+    public bool ApplyRedaction(RectPx region)
+    {
+        region = region.Intersect(new RectPx(0, 0, _w, _h));
+        if (region.IsEmpty) return false;
+        // Cover what the editor actually shows, including annotations. Retaining the previous
+        // vectors in a saved project would let a recipient move sensitive text out of the box.
+        byte[] next = _shapes.Count == 0 ? (byte[])_base.Clone() : ToBgra(Flatten());
+        Redaction.FillRectangles(next, _w, _h, [region]);
+        Push();
+        _base = next;
+        _shapes.Clear();
+        BaseBitmap = MakeBitmap();
+        Changed?.Invoke();
+        return true;
+    }
 
     public bool Undo()
     {

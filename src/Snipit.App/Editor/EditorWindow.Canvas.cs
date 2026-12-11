@@ -32,8 +32,8 @@ internal sealed partial class EditorWindow
                 return;
             }
             if (_tool == EditTool.Text) { OpenTextEditor(_viewport.ToStage(img.X, img.Y), null); return; }
-            _live = _tool is EditTool.Blur or EditTool.Pixelate
-                ? new EditShape(EditShapeKind.Rectangle, img.X, img.Y, img.X, img.Y, _color, 1)
+            _live = _tool is EditTool.Blur or EditTool.Pixelate or EditTool.Redact
+                ? new EditShape(EditShapeKind.Rectangle, img.X, img.Y, img.X, img.Y, _tool == EditTool.Redact ? "#111111" : _color, 1)
                 : new EditShape(KindOf(_tool), img.X, img.Y, img.X, img.Y, _color, _width);
             _annotation.CaptureMouse();
             _annotation.SetLive(_live);
@@ -108,6 +108,12 @@ internal sealed partial class EditorWindow
             var live = _live with { X2 = at.X, Y2 = at.Y };
             CancelLive();
             var bounds = live.Bounds();
+            if (_tool == EditTool.Redact)
+            {
+                if (_session.ApplyRedaction(bounds))
+                    _status.Text = "Area covered with black. Ctrl+Z restores the previous image.";
+                return;
+            }
             if (_tool is EditTool.Blur or EditTool.Pixelate)
             {
                 if (bounds.Width >= 4 && bounds.Height >= 4)

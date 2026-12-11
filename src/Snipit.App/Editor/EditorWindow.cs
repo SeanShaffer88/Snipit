@@ -27,7 +27,7 @@ namespace Snipit;
 /// </remarks>
 internal sealed partial class EditorWindow : Window
 {
-    private enum EditTool { None, Arrow, Line, Rect, Ellipse, Text, Step, Blur, Pixelate }
+    private enum EditTool { None, Arrow, Line, Rect, Ellipse, Text, Step, Blur, Pixelate, Redact }
 
     private static readonly (string Name, string Hex)[] Palette =
     {
@@ -106,7 +106,8 @@ internal sealed partial class EditorWindow : Window
     private Point _panOrigin;           // press position, device-independent
     private bool _busyFlattening;
 
-    public EditorWindow(CaptureResult cap, CaptureMeta meta, int monitorCount, int delay, Preferences prefs, Action persist, Action<string, string, string?> notify)
+    public EditorWindow(CaptureResult cap, CaptureMeta meta, int monitorCount, int delay, Preferences prefs, Action persist,
+        Action<string, string, string?> notify, EditorDocument.Contents? project = null, string? projectPath = null)
     {
         _prefs = prefs; _persist = persist; _notify = notify;
         Title = "Snipit";
@@ -115,7 +116,8 @@ internal sealed partial class EditorWindow : Window
         ShowInTaskbar = true;
         System.Windows.Automation.AutomationProperties.SetName(this, "Snipit viewer");
 
-        _session = new EditSession(cap.Image);
+        _session = new EditSession(cap.Image, shapes: project?.Shapes, nextStep: project?.NextStep ?? 1);
+        _projectPath = projectPath;
         _session.Changed += RefreshFromSession;
         _session.ShapesChanged += RefreshShapes;
 
@@ -216,8 +218,10 @@ internal sealed partial class EditorWindow : Window
         _scroll.SizeChanged += (_, _) => { if (_refitOnResize) _viewport.Fit(); };
 
         CommandBindings.Add(new CommandBinding(ApplicationCommands.Save, (_, _) => Save()));
+        CommandBindings.Add(new CommandBinding(ApplicationCommands.SaveAs, (_, _) => _ = SaveProjectAsync()));
         CommandBindings.Add(new CommandBinding(ApplicationCommands.Copy, (_, _) => _ = CopyImageAsync()));
         InputBindings.Add(new KeyBinding(ApplicationCommands.Save, Key.S, ModifierKeys.Control));
+        InputBindings.Add(new KeyBinding(ApplicationCommands.SaveAs, Key.S, ModifierKeys.Control | ModifierKeys.Shift));
         InputBindings.Add(new KeyBinding(ApplicationCommands.Copy, Key.C, ModifierKeys.Control));
         PreviewKeyDown += OnPreviewKey;
 
@@ -298,6 +302,7 @@ internal sealed partial class EditorWindow : Window
         Tool("Step 1", EditTool.Step, "Numbered step: click to place the next number.");
         Tool("Blur", EditTool.Blur, "Privacy: drag a rectangle to blur it.");
         Tool("Mosaic", EditTool.Pixelate, "Privacy: drag a rectangle to pixelate it.");
+        Tool("Redact", EditTool.Redact, "Draw a black box over sensitive information. Existing annotations become part of the image. Undo restores your edits.");
 
         foreach (var (name, hex) in Palette)
         {
@@ -348,7 +353,17 @@ internal sealed partial class EditorWindow : Window
             ToolTip = "Capture metadata, handy for bug reports. Select and copy as needed.",
         };
         System.Windows.Automation.AutomationProperties.SetName(tb, "Capture metadata");
-        return new Border { Width = 260, Background = _chrome.Surface, BorderBrush = _chrome.Edge, BorderThickness = new Thickness(1, 0, 0, 0), Child = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = tb } };
+        var panel = new DockPanel();
+        var saveProject = ZoomChip("Save editable project…", "Save an editable copy with your annotations. Key: Ctrl+Shift+S.", 154);
+        System.Windows.Automation.AutomationProperties.SetName(saveProject, "Save editable project");
+        System.Windows.Automation.AutomationProperties.SetHelpText(saveProject, (string)saveProject.ToolTip);
+        saveProject.Margin = new Thickness(6);
+        saveProject.HorizontalAlignment = HorizontalAlignment.Left;
+        saveProject.Click += (_, _) => _ = SaveProjectAsync();
+        panel.Children.Add(saveProject);
+        DockPanel.SetDock(saveProject, Dock.Top);
+        panel.Children.Add(new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = tb });
+        return new Border { Width = 260, Background = _chrome.Surface, BorderBrush = _chrome.Edge, BorderThickness = new Thickness(1, 0, 0, 0), Child = panel };
     }
 
 }

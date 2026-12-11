@@ -193,7 +193,7 @@ try {
     foreach ($name in @('Zoom out', 'Fit', '100% (actual size)', 'Zoom in')) {
         $null = Require-Control $elements $name 'ControlType.Button' -WithHelp
     }
-    foreach ($name in @('Arrow', 'Line', 'Box', 'Oval', 'Text', 'Step 1', 'Blur', 'Mosaic', 'Delete')) {
+    foreach ($name in @('Arrow', 'Line', 'Box', 'Oval', 'Text', 'Step 1', 'Blur', 'Mosaic', 'Redact', 'Delete')) {
         $null = Require-Control $elements $name 'ControlType.Button' -WithHelp
     }
     $colors = @{}
@@ -210,6 +210,7 @@ try {
         throw 'Choosing a color did not select it and clear the previous color.'
     }
     $null = Require-Control $elements 'Stroke width' 'ControlType.ComboBox' -WithHelp
+    $null = Require-Control $elements 'Save editable project' 'ControlType.Button' -WithHelp
     $meta = Require-Control $elements 'Capture metadata' 'ControlType.Edit'
 
     # No interactive control may be nameless: a screen reader would
