@@ -15,6 +15,7 @@ public static class Program
 @"Snipit " + Version + @"
   Snipit.exe                         start in the tray
   Snipit.exe --list-monitors           list monitor numbers and bounds as JSON (no capture)
+  Snipit.exe --list-captures           list saved captures and tags as JSON (no capture or text scan)
   Snipit.exe --fullscreen [options]  one-shot capture, then exit
       --all            capture every monitor (default: monitor under the cursor)
       --monitor N      capture monitor N (see --list-monitors)
@@ -42,6 +43,7 @@ public static class Program
   Snipit.exe --crash-test            crash on purpose (checks the crash dump and the Print Screen restore)
   Snipit.exe --crash-test-gui        crash inside a running GUI session (checks the dump and the restore from a live session)
   Snipit.exe --editor-test FILE      start in the tray and open FILE in the editor (checks the editor's automation surface)
+  Snipit.exe --library-test          open only the capture library without taking the Print Screen key (test hook)
   Snipit.exe --text-test X,Y,W,H     read the text in that screen rectangle with the OCR engine from Settings, copy it to the clipboard, and print the engine line (checks the OCR path end to end)
   Snipit.exe --clean                 delete settings and logs, then exit
   Snipit.exe --verbose               start with debug logging
@@ -67,6 +69,15 @@ public static class Program
         // Discovery never loads settings, writes logs, or runs another command.
         if (Has("--list-monitors"))
             return args.Length == 1 ? ListMonitors() : Print("Use --list-monitors by itself.", 2);
+        if (Has("--list-captures"))
+            return args.Length == 1 ? ListCaptures() : Print("Use --list-captures by itself.", 2);
+        if (Has("--library-test"))
+        {
+            if (args.Length != 1) return Print("Use --library-test by itself.", 2);
+            var prefs = PrefsStore.ReadOnly(AppPaths.PrefsPath);
+            var proofApp = new Application();
+            return proofApp.Run(new CaptureLibraryWindow(CaptureLibrary.Local(), Exporter.OutputFolder(prefs), _ => { }, () => { }));
+        }
         if (Has("--help") || Has("-h") || Has("/?")) return Print(Usage, 0);
         if (Has("--version")) return Print("Snipit " + Version, 0);
         if (Has("--clean")) return Clean();
@@ -160,6 +171,19 @@ public static class Program
             app.Dispatcher.BeginInvoke(() => host.OpenEditorImage(editorPath, "Editor test"));
         }
         return app.Run();
+    }
+
+    private static int ListCaptures()
+    {
+        try
+        {
+            var prefs = PrefsStore.ReadOnly(AppPaths.PrefsPath);
+            var items = CaptureLibrary.Local().List(Exporter.OutputFolder(prefs));
+            return Print(System.Text.Json.JsonSerializer.Serialize(new { captures = items.Select(entry => new
+                { path = entry.Path, savedAt = entry.SavedAt, type = entry.Kind.ToString().ToLowerInvariant(), tags = entry.Tags }) }), 0);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        { return Print("Could not read the capture library: " + ex.Message, 1); }
     }
 
     private static int ExportCli(string[] args)
@@ -334,8 +358,9 @@ public static class Program
                 : monitors.FirstOrDefault(m => m.IsPrimary) ?? (monitors.Count > 0 ? monitors[0] : null);
             if (monitor is null) return Print(mon > 0 ? $"Monitor {mon} not found." : "No monitors found.", 2);
             bool gif = CliArgs.Has(args, "--gif");
-            string path = Value("--out") ?? Path.Combine(Exporter.OutputFolder(prefs),
-                gif ? RecordingPlan.GifFileName(DateTime.Now) : RecordingPlan.FileName(DateTime.Now));
+            DateTime time = DateTime.Now;
+            string path = Value("--out") ?? Exporter.AutomaticPath(prefs,
+                gif ? RecordingPlan.GifFileName(time) : RecordingPlan.FileName(time), time);
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             var audio = new AudioOptions(System: !CliArgs.Has(args, "--no-audio"),
                                          Mic: CliArgs.Has(args, "--mic"));
@@ -364,6 +389,7 @@ public static class Program
                 Thread.Sleep(secs * 1000);
                 rec.StopAsync().GetAwaiter().GetResult();
             }
+            if (Value("--out") is null) CaptureLibrary.TrackSaved(path, LibraryKind.Recording);
             return Print(path, 0);
         }
         catch (Exception ex)
@@ -387,7 +413,8 @@ public static class Program
             var prefs = PrefsStore.Load(AppPaths.PrefsPath, out _);
             var requested = CliArgs.Has(args, "--all") ? FullScreenTarget.All : mon > 0 ? FullScreenTarget.Monitor(mon) : FullScreenTarget.Current;
             var target = IntervalCapture.ResolveStartTarget(requested);
-            string folder = Value("--out") ?? Path.Combine(Exporter.OutputFolder(prefs), IntervalPlan.FolderName(DateTime.Now));
+            DateTime time = DateTime.Now;
+            string folder = Value("--out") ?? Path.Combine(Exporter.DatedOutputFolder(prefs, time), IntervalPlan.FolderName(time));
             if (AnimationPlan.Kind(prefs.ImageFormat) == "gif")
             {
                 // GIF format = one animated file for the whole run, frame delay = the interval.

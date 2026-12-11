@@ -127,6 +127,15 @@ static partial class Tests
         Tests.Area("OutputNaming");
         Check(OutputNaming.FileName(new DateTime(2026, 11, 12, 9, 8, 7, 6), "png") == "20261112-090807-006.png", "timestamp name");
         Check(OutputNaming.ResolveFolder("", @"C:\Users\x\Pictures") == @"C:\Users\x\Pictures" && OutputNaming.ResolveFolder("  ", @"C:\Users\x\Pictures") == @"C:\Users\x\Pictures" && OutputNaming.ResolveFolder("D:\\shots", "x") == "D:\\shots", "output folder resolution: unset = Pictures, set wins");
+        var fixtureTime = new DateTime(2026, 11, 12, 9, 8, 7, 6);
+        string root = Path.Combine("fixtures", "captures"), dated = Path.Combine(root, "2026", "11");
+        Check(OutputNaming.Automatic(root, "", "", "recording-20261112-090807.mp4", fixtureTime, _ => false)
+            == Path.Combine(root, "recording-20261112-090807.mp4"), "blank patterns retain old recording names");
+        Check(OutputNaming.Automatic(root, "{yyyy}/{MM}", "Screen-{n}", "backup.png", fixtureTime,
+            p => p == Path.Combine(dated, "Screen-1.png")) == Path.Combine(dated, "Screen-2.png"),
+            "custom name and folder choose the first unused numbered file");
+        Check(NamePattern.ResolveFolder(root, "../{date}", fixtureTime) == Path.Combine(root, "capture", "20261112"),
+            "folder templates cannot navigate out of the selected output folder");
 
         Tests.Area("GifPlan");
         Check(GifPlan.DelayHundredths(5) == 500 && GifPlan.DelayHundredths(1) == 100, "delay seconds -> hundredths");

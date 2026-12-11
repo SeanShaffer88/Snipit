@@ -10,15 +10,31 @@ internal static class Exporter
     public static string OutputFolder(Preferences prefs) =>
         OutputNaming.ResolveFolder(prefs.OutputFolder, Environment.GetFolderPath(Environment.SpecialFolder.MyPictures));
 
+    public static string DatedOutputFolder(Preferences prefs, DateTime time) =>
+        NamePattern.ResolveFolder(OutputFolder(prefs), prefs.CaptureFolderPattern, time);
+
+    public static string AutomaticPath(Preferences prefs, string defaultName, DateTime time) =>
+        OutputNaming.Automatic(OutputFolder(prefs), prefs.CaptureFolderPattern, prefs.CaptureNamePattern,
+            defaultName, time, path => File.Exists(path) || Directory.Exists(path));
+
     /// <summary>Write the image atomically (temp file, flush, move). Returns the final path.</summary>
     public static string Save(BitmapSource image, Preferences prefs, string? pathOverride = null)
     {
         // Generated names never overwrite an earlier capture (two saves can land in the
         // same millisecond); a path the user named explicitly may overwrite, as asked.
-        string path = pathOverride ?? OutputNaming.UniquePath(
-            Path.Combine(OutputFolder(prefs), OutputNaming.FileName(DateTime.Now, prefs.Extension)), File.Exists);
+        DateTime time = DateTime.Now;
+        string Automatic() => AutomaticPath(prefs, OutputNaming.FileName(time, prefs.Extension), time);
+        string path = pathOverride ?? Automatic();
         string dir = Path.GetDirectoryName(Path.GetFullPath(path))!;
         Directory.CreateDirectory(dir);
+        string Finish(Action<FileStream> write)
+        {
+            string saved = WriteAtomic(path, write, pathOverride is null ? Automatic : null);
+            Log.Info($"Saved {saved}");
+            if (pathOverride is null) CaptureLibrary.TrackSaved(saved, Path.GetExtension(saved).Equals(".pdf", StringComparison.OrdinalIgnoreCase)
+                ? LibraryKind.Pdf : LibraryKind.Image);
+            return saved;
+        }
 
         // The bytes written always match the file name: the format comes from the
         // path's extension (falling back to the configured format), never silently PNG.
@@ -33,17 +49,13 @@ internal static class Exporter
             using var ms = new MemoryStream();
             pngEnc.Save(ms);
             byte[] png = ms.ToArray();
-            WriteAtomic(path, fs => { using var w = new ApngWriter(fs, png, 0); });
-            Log.Info($"Saved {path}");
-            return path;
+            return Finish(fs => { using var w = new ApngWriter(fs, png, 0); });
         }
 
         if (format == "pdf")
         {
             // Pixels embedded losslessly as RGB (no alpha).
-            WriteAtomic(path, fs => fs.Write(PdfWriter.BuildPages(new[] { ToPdfPage(image) }, "Snipit capture")));
-            Log.Info($"Saved {path}");
-            return path;
+            return Finish(fs => fs.Write(PdfWriter.BuildPages(new[] { ToPdfPage(image) }, "Snipit capture")));
         }
 
         if (format == "tga")
@@ -53,9 +65,7 @@ internal static class Exporter
             int w = bgra32.PixelWidth, h = bgra32.PixelHeight, stride = w * 4;
             var pixels = new byte[stride * h];
             bgra32.CopyPixels(pixels, stride, 0);
-            WriteAtomic(path, fs => TgaWriter.Write(fs, pixels, w, h));
-            Log.Info($"Saved {path}");
-            return path;
+            return Finish(fs => TgaWriter.Write(fs, pixels, w, h));
         }
 
         BitmapSource src = ImageFormats.FlattensAlpha(format)
@@ -71,9 +81,7 @@ internal static class Exporter
         };
         enc.Frames.Add(BitmapFrame.Create(src));
 
-        WriteAtomic(path, fs => enc.Save(fs));
-        Log.Info($"Saved {path}");
-        return path;
+        return Finish(fs => enc.Save(fs));
     }
 
     /// <summary>Converts an image into a PDF page (opaque RGB, the form the PDF writer embeds).</summary>
@@ -91,24 +99,43 @@ internal static class Exporter
     /// <summary>Writes pages as one PDF with a unique timestamped name in the output folder. Returns the path.</summary>
     public static string SavePdf(IReadOnlyList<PdfWriter.Page> pages, Preferences prefs, string title)
     {
-        string path = OutputNaming.UniquePath(
-            Path.Combine(OutputFolder(prefs), OutputNaming.FileName(DateTime.Now, "pdf")), File.Exists);
+        DateTime time = DateTime.Now;
+        string Automatic() => AutomaticPath(prefs, OutputNaming.FileName(time, "pdf"), time);
+        string path = Automatic();
         string dir = Path.GetDirectoryName(Path.GetFullPath(path))!;
         Directory.CreateDirectory(dir);
-        WriteAtomic(path, fs => fs.Write(PdfWriter.BuildPages(pages, title)));
+        path = WriteAtomic(path, fs => fs.Write(PdfWriter.BuildPages(pages, title)), Automatic);
         Log.Info($"Saved {path} ({pages.Count} page(s))");
+        CaptureLibrary.TrackSaved(path, LibraryKind.Pdf);
         return path;
     }
 
-    private static void WriteAtomic(string path, Action<FileStream> write)
+    private static string WriteAtomic(string path, Action<FileStream> write, Func<string>? nextAutomaticPath)
     {
-        string tmp = path + ".tmp";
-        using (var fs = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None))
+        string tmp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        bool created = false;
+        try
         {
-            write(fs);
-            fs.Flush(true);
+            using (var fs = new FileStream(tmp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                created = true;
+                write(fs);
+                fs.Flush(true);
+            }
+            for (int attempt = 0; ; attempt++)
+            {
+                try
+                {
+                    File.Move(tmp, path, overwrite: nextAutomaticPath is null);
+                    return path;
+                }
+                catch (IOException) when (nextAutomaticPath is not null && attempt < 32
+                    && (File.Exists(path) || Directory.Exists(path)))
+                {
+                    path = nextAutomaticPath();
+                }
+            }
         }
-        if (File.Exists(path)) File.Replace(tmp, path, null);
-        else File.Move(tmp, path);
+        finally { if (created) File.Delete(tmp); }
     }
 }

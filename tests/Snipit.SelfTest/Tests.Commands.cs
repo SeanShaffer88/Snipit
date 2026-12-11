@@ -29,7 +29,7 @@ static partial class Tests
             CommandIds.CaptureRepeatLast, CommandIds.CapturePresetRegion, CommandIds.CapturePrintScreen,
             CommandIds.RecordScreen, CommandIds.RecordIntervalToggle, CommandIds.RecordStop, CommandIds.RecordExport,
             CommandIds.LibraryRecent, CommandIds.LibraryOpenImage, CommandIds.LibraryOpenOutput, CommandIds.LibraryOpenLog,
-            CommandIds.LibraryImagesPdf,
+            CommandIds.LibraryImagesPdf, CommandIds.LibraryBrowse,
             CommandIds.AppSettings, CommandIds.AppHideTray, CommandIds.AppPrintScreenBack, CommandIds.AppExit,
         };
         Check(ids.Distinct().Count() == ids.Length, $"all {ids.Length} command ids are unique");

@@ -24,6 +24,8 @@ jobs:
         run: dotnet run --project tests/Snipit.SelfTest -c Release
       - name: Command-line smoke checks (no capture)
         run: pwsh -File tests/Test-Cli.ps1
+      - name: Capture Library proof (no capture)
+        run: pwsh -File tests/Test-Library.ps1 -VerifyWindow
       # The trust key's DPAPI wrap/unwrap is Windows-only code the headless
       # self-test cannot reach; this drives the built exe through the real
       # store (create, unwrap in a second process, corrupt-store fail-closed).

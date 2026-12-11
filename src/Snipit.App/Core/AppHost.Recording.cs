@@ -39,8 +39,8 @@ internal sealed partial class AppHost
             if (RegionCrop.Resolve(region, monitorsNow) is not { } hit) return "The recording region is not on any current monitor.";
             target = monitorsNow[hit.MonitorIndex]; crop = hit.Crop;
         }
-        string path = Path.Combine(Exporter.OutputFolder(_prefs),
-            req.Gif ? RecordingPlan.GifFileName(DateTime.Now) : RecordingPlan.FileName(DateTime.Now));
+        DateTime time = DateTime.Now;
+        string path = Exporter.AutomaticPath(_prefs, req.Gif ? RecordingPlan.GifFileName(time) : RecordingPlan.FileName(time), time);
         IRecording? rec = req.Gif
             ? await GifRecorder.StartAsync(target, path, req.Fps, crop,
                 new WebcamOptions(req.Webcam, req.WebcamCorner, req.WebcamMirror, req.WebcamRound), req.MaxMinutes * 60, req.MaxMb * 1_000_000L, req.SizeName)
@@ -193,6 +193,7 @@ internal sealed partial class AppHost
         rec.Dispose();
         if (warning is not null) Notify("Recording saved with a problem", warning, File.Exists(path) ? path : null);
         else Notify("Recording saved", Path.GetFileName(path), path);
+        CaptureLibrary.TrackSaved(path, LibraryKind.Recording);
         WorkflowRunner.MaybeRun(_prefs, "Recording", path, Notify);
     }
 
@@ -206,7 +207,8 @@ internal sealed partial class AppHost
         var prefs = _prefs;
         int seconds = IntervalPlan.SanitizeSeconds(prefs.IntervalSeconds);
         var target = IntervalCapture.ResolveStartTarget(FullScreenTarget.Parse(prefs.FullScreenTarget));
-        string folder = Path.Combine(Exporter.OutputFolder(prefs), IntervalPlan.FolderName(DateTime.Now));
+        DateTime time = DateTime.Now;
+        string folder = Path.Combine(Exporter.DatedOutputFolder(prefs, time), IntervalPlan.FolderName(time));
         _interval = new CancellationTokenSource();
         var ct = _interval.Token;
         Notify("Interval capture started", $"Every {seconds} s into {folder}. Stop it from the tray menu.", folder);
@@ -258,6 +260,7 @@ internal sealed partial class AppHost
             _interval.Dispose();
             _interval = null;
             string? animPath = gif is not null && gif.Frames > 0 ? gif.FinalPath : apng is not null && apng.Frames > 0 ? apng.FinalPath : null;
+            if (shots > 0) CaptureLibrary.TrackSaved(animPath ?? folder, animPath is null ? LibraryKind.Frames : LibraryKind.Recording);
             Notify("Interval capture finished",
                    animPath is not null ? $"{shots} frame(s) animated in {animPath}" : $"{shots} frame(s) in {folder}",
                    animPath ?? folder);

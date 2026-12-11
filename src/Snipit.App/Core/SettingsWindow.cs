@@ -14,6 +14,7 @@ internal sealed class SettingsWindow : Window
     private readonly Func<Preferences, string?> _apply;
     private readonly Action<string>? _warn;
     private readonly TextBox _folder = new(), _fixW = new(), _fixH = new(), _interval = new(), _extEditor = new(), _ffmpeg = new();
+    private readonly TextBox _filePattern = new() { MaxLength = NamePattern.MaxLength }, _folderPattern = new() { MaxLength = NamePattern.MaxLength };
     private readonly TextBlock _presetInfo = new() { VerticalAlignment = VerticalAlignment.Center };
     private readonly Button _useLast = new() { Content = "Use last capture region", Padding = new Thickness(8, 3, 8, 3) };
     private int[]? _presetRect;
@@ -57,6 +58,10 @@ internal sealed class SettingsWindow : Window
         _lensFolder.Text = prefs.LensTextFolder; _lensFolder.ToolTip = "The folder that holds lenstext.dll and its tessdata folder. Empty = look in the lenstext folder beside Snipit, then beside Snipit itself.";
 
         _folder.Text = prefs.OutputFolder; _folder.ToolTip = "Where captures are saved. Empty = your Pictures folder.";
+        _filePattern.Text = prefs.CaptureNamePattern;
+        _filePattern.ToolTip = "Leave empty to keep the usual names. Try Shot-{date}-{n}. Snipit adds the file extension.";
+        _folderPattern.Text = prefs.CaptureFolderPattern;
+        _folderPattern.ToolTip = "A folder below the output folder. Try {yyyy}/{MM}. Leave empty to save directly in the output folder.";
         _extEditor.Text = prefs.ExternalEditorPath; _extEditor.ToolTip = "Path to an image editor program (for example paint.net or GIMP). The viewer's Open in editor button opens the saved capture in it. Empty = none.";
         _ffmpeg.Text = prefs.FfmpegPath; _ffmpeg.ToolTip = "Path to your own ffmpeg.exe, used instead of the bundled FFmpeg for exports. Empty = the bundled copy.";
         _format.SelectedItem = prefs.ImageFormat; _format.ToolTip = "File format for saved captures. PNG and TIFF keep transparency; JPEG, BMP, GIF and PDF drop it. A still GIF is a single frame; interval captures in GIF become one animated file. PDF holds one image, losslessly.";
@@ -111,7 +116,7 @@ internal sealed class SettingsWindow : Window
         {
             Background = SettingsChrome.Background;
             Foreground = SettingsChrome.Ink;
-            foreach (var textBox in new[] { _folder, _fixW, _fixH, _interval, _extEditor, _ffmpeg, _lensFolder })
+            foreach (var textBox in new[] { _folder, _filePattern, _folderPattern, _fixW, _fixH, _interval, _extEditor, _ffmpeg, _lensFolder })
             {
                 textBox.Background = SettingsChrome.Panel;
                 textBox.Foreground = SettingsChrome.Ink;
@@ -201,7 +206,8 @@ internal sealed class SettingsWindow : Window
         });
         AddPage("Hotkeys", hotkeys);
         AddPage("Editor", FormRows(("Auto effect", _effect), ("External editor", _extEditor)));
-        AddPage("Output", FormRows(("Output folder", _folder), ("Image format", _format), ("FFmpeg override", _ffmpeg)));
+        AddPage("Output", FormRows(("Output folder", _folder), ("Image format", _format),
+            ("File name pattern", _filePattern), ("Subfolder pattern", _folderPattern), ("FFmpeg override", _ffmpeg)));
         AddPage("Workflows", FormRows(("After capture", _wfCapture), ("After recording", _wfRecording), (null, _wfManage)));
 
         var scroll = new ScrollViewer
@@ -341,6 +347,8 @@ internal sealed class SettingsWindow : Window
         // options, recording workflows, ...) are carried over instead of being reset to defaults.
         var p = _prefs.Clone();
         p.OutputFolder = _folder.Text.Trim();
+        p.CaptureNamePattern = _filePattern.Text.Trim();
+        p.CaptureFolderPattern = _folderPattern.Text.Trim();
         p.ImageFormat = (string)_format.SelectedItem;
         p.PresetRect = _presetRect;
         p.ExternalEditorPath = _extEditor.Text.Trim();
