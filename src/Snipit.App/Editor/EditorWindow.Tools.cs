@@ -46,16 +46,11 @@ internal sealed partial class EditorWindow
     private void SetColor(string hex)
     {
         _color = hex;
-        foreach (var s in _swatches)
-        {
-            bool sel = s.Tag as string == hex;
-            s.BorderBrush = sel ? Brushes.White : _chrome.Edge;
-            s.BorderThickness = sel ? new Thickness(2) : new Thickness(1);
-        }
         // Choosing a colour with an annotation selected restyles it, which is what the click means.
         if (_selected >= 0 && _selected < _session.Shapes.Count)
         {
             var shape = _session.Shapes[_selected];
+            if (shape.Color == hex) return;
             _session.Replace(_selected, shape with { Color = hex });
             _status.Text = "Colour applied to the selected annotation.";
         }
@@ -67,13 +62,6 @@ internal sealed partial class EditorWindow
         var shape = _session.Shapes[_selected];
         if (Math.Abs(shape.Width - _width) < 0.001) return;
         _session.Replace(_selected, shape with { Width = _width });
-    }
-
-    private static Brush Brush(string hex)
-    {
-        var b = new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex));
-        b.Freeze();
-        return b;
     }
 
 }

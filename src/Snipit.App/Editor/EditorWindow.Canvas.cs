@@ -17,6 +17,7 @@ internal sealed partial class EditorWindow
     private void OnCanvasDown(object sender, MouseButtonEventArgs e)
     {
         if (_textBox is not null) { CommitText(); return; }
+        _annotation.Focus();
         var img = e.GetPosition(_annotation);   // the layer's space is image pixels
         _dragOrigin = img;
         _dragChanged = false;

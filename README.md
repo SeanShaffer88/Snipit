@@ -52,7 +52,7 @@ The installer enables **Start at login** by default. To turn it off, clear **Sta
 | One-shot full screen | From the command line (`--fullscreen`, also `--all` / `--monitor N`): capture straight to clipboard and file, no UI. |
 | Active window | The foreground window, from the menu's Window mode. |
 | Delay | 0 / 3 / 5 / 10 / 30 s countdown for menus and tooltips. `Esc` cancels. The countdown chip never appears in the image. |
-| Capture editor | Shows a recent capture from the tray menu (or the one just taken), its metadata and capture details, and edits it: arrow, line, rectangle, ellipse, text and numbered steps as separate objects, plus privacy tools (blur, mosaic) that bake in. **Click any annotation to select it, drag to move, drag a handle to resize, Delete to remove, double-click a label to retype it**, nudge with the arrow keys and step through objects with Tab. `Ctrl`+wheel or `Ctrl`+`+`/`-` zooms (10–800%) around the pointer, middle-drag pans, `Ctrl+0` fits and `Ctrl+1` shows 100%; captures larger than the window scroll. Bounded undo/redo (`Ctrl+Z`/`Ctrl+Y`). Copy and Save flatten the objects into pixels off the UI thread; pin keeps the result on screen. |
+| Capture editor | Shows a recent capture from the tray menu (or the one just taken), its metadata and capture details, and edits it: arrow, line, rectangle, ellipse, text and numbered steps as separate objects, plus privacy tools (blur, mosaic) that bake in. **Click any annotation to select it, drag to move, drag a handle to resize, Delete to remove, double-click a label to retype it.** Use `Tab` to move between controls, `Space` to select a color, and `F6` or `Shift+F6` to move between annotations. Arrow keys move the selected annotation when the canvas has focus. `Ctrl`+wheel or `Ctrl`+`+`/`-` zooms (10–800%) around the pointer, middle-drag pans, `Ctrl+0` fits and `Ctrl+1` shows 100%; captures larger than the window scroll. Bounded undo/redo (`Ctrl+Z`/`Ctrl+Y`). Copy and Save flatten the objects into pixels off the UI thread; pin keeps the result on screen. |
 | Auto-effect | Optional Border or Grayscale applied to every still capture (baked in, at capture time). |
 | Copy text | Optional: recognise the text in a capture with the selected text reader and copy it to the clipboard alongside the image. |
 | Redact | Covers detected emails, card numbers, IP addresses, phone numbers, and keys. If the text check fails, Snipit does not save or copy the capture. This option does not apply to command-line or interval captures. Review the result before sharing. |
@@ -76,7 +76,7 @@ Paste a capture into an image-aware app as PNG or bitmap, or paste into a File E
 | Tray panel | left-click the tray icon (right-click keeps the short menu) |
 | Quit Snipit | **Exit** at the bottom of the tray menu |
 | Select an annotation | click it — a dash outline and grips appear |
-| Move / resize / delete an annotation | drag the object, drag a grip, `Delete` (arrow keys nudge, `Tab` steps through objects) |
+| Move / resize / delete an annotation | drag the object, drag a grip, `Delete` (arrow keys move the selected annotation, `F6` / `Shift+F6` moves between annotations) |
 | Zoom / pan the editor canvas | `Ctrl`+wheel or `Ctrl` `+`/`-`, middle-drag; `Ctrl+0` fits, `Ctrl+1` is 100% |
 | Retype a text label | double-click it |
 

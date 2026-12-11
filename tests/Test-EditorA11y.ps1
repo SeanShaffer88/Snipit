@@ -19,7 +19,7 @@
 #      Redo, Pin, Reveal, Save), the zoom controls (Zoom out, Fit,
 #      100% (actual size), Zoom in), every annotation tool (Arrow,
 #      Line, Box, Oval, Text, Step 1, Blur, Mosaic), Delete, the
-#      "Stroke width" box and the "Capture metadata" panel.
+#      "Stroke width" box, the named color choices and the "Capture metadata" panel.
 #   4. Every button and combo box in the tree must carry a name, and
 #      every toolbar action and tool a help text.
 #   5. The metadata panel's value must name the mode and the
@@ -196,13 +196,26 @@ try {
     foreach ($name in @('Arrow', 'Line', 'Box', 'Oval', 'Text', 'Step 1', 'Blur', 'Mosaic', 'Delete')) {
         $null = Require-Control $elements $name 'ControlType.Button' -WithHelp
     }
+    $colors = @{}
+    foreach ($name in @('Red', 'Orange', 'Yellow', 'Green', 'Blue', 'White', 'Black')) {
+        $swatch = Require-Control $elements "$name annotation colour" 'ControlType.RadioButton' -WithHelp
+        if (-not $swatch.Current.IsKeyboardFocusable) { throw "The '$name' color does not accept keyboard focus." }
+        $colors[$name] = $swatch.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern)
+        if ($colors[$name].Current.IsSelected -ne ($name -eq 'Red')) {
+            throw "The '$name' color has the wrong initial selection state."
+        }
+    }
+    $colors['Blue'].Select()
+    if (-not $colors['Blue'].Current.IsSelected -or $colors['Red'].Current.IsSelected) {
+        throw 'Choosing a color did not select it and clear the previous color.'
+    }
     $null = Require-Control $elements 'Stroke width' 'ControlType.ComboBox' -WithHelp
     $meta = Require-Control $elements 'Capture metadata' 'ControlType.Edit'
 
     # No interactive control may be nameless: a screen reader would
     # announce it as just "button".
     $unnamed = @($elements | Where-Object {
-        $_.Current.ControlType.ProgrammaticName -in @('ControlType.Button', 'ControlType.ComboBox', 'ControlType.CheckBox', 'ControlType.Edit') -and
+        $_.Current.ControlType.ProgrammaticName -in @('ControlType.Button', 'ControlType.ComboBox', 'ControlType.CheckBox', 'ControlType.RadioButton', 'ControlType.Edit') -and
         [string]::IsNullOrWhiteSpace($_.Current.Name)
     })
     if ($unnamed.Count -gt 0) {
@@ -229,7 +242,7 @@ try {
     $app = $null
     if ((Get-Switch) -ne 1) { throw 'The graceful exit did not hand the key back (the switch is not 1).' }
 
-    $line = "Accessibility: editor window read through UI Automation — toolbar, zoom, tools, stroke width and metadata all carry their names; no nameless control (${width}x${height} capture)"
+    $line = "Accessibility: editor controls have names; all seven palette colors take focus and expose their selection (${width}x${height} capture)"
     Write-Host $line
     Write-Output "::notice title=Editor accessibility::$line"
     if ($env:GITHUB_STEP_SUMMARY) { "### $line" >> $env:GITHUB_STEP_SUMMARY }

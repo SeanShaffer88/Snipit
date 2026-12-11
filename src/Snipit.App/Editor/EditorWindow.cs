@@ -29,7 +29,11 @@ internal sealed partial class EditorWindow : Window
 {
     private enum EditTool { None, Arrow, Line, Rect, Ellipse, Text, Step, Blur, Pixelate }
 
-    private static readonly string[] Palette = { "#E5484D", "#F76B15", "#F2CC39", "#46A758", "#2D9CFF", "#FFFFFF", "#111111" };
+    private static readonly (string Name, string Hex)[] Palette =
+    {
+        ("Red", "#E5484D"), ("Orange", "#F76B15"), ("Yellow", "#F2CC39"), ("Green", "#46A758"),
+        ("Blue", "#2D9CFF"), ("White", "#FFFFFF"), ("Black", "#111111"),
+    };
 
     private readonly Preferences _prefs;
 
@@ -61,8 +65,6 @@ internal sealed partial class EditorWindow : Window
 
     private readonly Dictionary<EditTool, Button> _toolButtons = new();
 
-    private readonly List<Border> _swatches = new();
-
     private Button _undoBtn = new(), _redoBtn = new(), _deleteBtn = new(), _fitBtn = new(), _actualBtn = new();
 
     private TextBlock? _zoomLabel;
@@ -73,7 +75,7 @@ internal sealed partial class EditorWindow : Window
 
     private EditTool _tool = EditTool.None;
 
-    private string _color = Palette[0];
+    private string _color = Palette[0].Hex;
 
     private double _width = 4;
 
@@ -126,6 +128,9 @@ internal sealed partial class EditorWindow : Window
         _image.VerticalAlignment = VerticalAlignment.Top;
         _annotation.HorizontalAlignment = HorizontalAlignment.Left;
         _annotation.VerticalAlignment = VerticalAlignment.Top;
+        _annotation.Focusable = true;
+        KeyboardNavigation.SetIsTabStop(_annotation, false);
+        System.Windows.Automation.AutomationProperties.SetName(_annotation, "Capture canvas");
         _scroll = new ScrollViewer
         {
             Content = _stage,
@@ -294,19 +299,12 @@ internal sealed partial class EditorWindow : Window
         Tool("Blur", EditTool.Blur, "Privacy: drag a rectangle to blur it.");
         Tool("Mosaic", EditTool.Pixelate, "Privacy: drag a rectangle to pixelate it.");
 
-        foreach (var hex in Palette)
+        foreach (var (name, hex) in Palette)
         {
-            var swatch = new Border
-            {
-                Width = 16, Height = 16, CornerRadius = new CornerRadius(3), Margin = new Thickness(6, 0, 6, 0),
-                Background = Brush(hex), Cursor = Cursors.Hand, Tag = hex,
-                ToolTip = "Annotation colour.",
-                BorderBrush = hex == _color ? Brushes.White : _chrome.Edge,
-                BorderThickness = hex == _color ? new Thickness(2) : new Thickness(1),
-            };
-            var captured = hex;
-            swatch.MouseDown += (_, _) => SetColor(captured);
-            _swatches.Add(swatch);
+            var swatch = _chrome.ColorSwatch(name, hex, hex == _color);
+            swatch.Checked += (_, _) => SetColor(hex);
+            // Clicking the current swatch still applies it to an annotation made in a different colour.
+            swatch.Click += (_, _) => SetColor(hex);
             bar.Children.Add(swatch);
         }
 
