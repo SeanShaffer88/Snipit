@@ -35,15 +35,17 @@ internal sealed partial class EditorWindow
                 _session.Redo();
                 e.Handled = true;
                 return;
-            case Key.Delete or Key.Back when _selected >= 0:
+            case Key.Delete or Key.Back when _selected >= 0 && _annotation.IsKeyboardFocused:
                 DeleteSelected();
                 e.Handled = true;
                 return;
-            case Key.Tab:
+            case Key.F6 when !ctrl:
+                if (_session.Shapes.Count == 0) return;
+                _annotation.Focus();
                 SelectNext(shift ? -1 : 1);
                 e.Handled = true;
                 return;
-            case Key.Left or Key.Right or Key.Up or Key.Down when _selected >= 0:
+            case Key.Left or Key.Right or Key.Up or Key.Down when _selected >= 0 && _annotation.IsKeyboardFocused:
             {
                 double step = shift ? 10 : 1;
                 if (e.Key == Key.Left) Nudge(-step, 0);

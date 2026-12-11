@@ -122,6 +122,20 @@ internal sealed class EditorChrome
 
     public ControlTemplate ChipTemplate => ButtonTemplate;
 
+    public RadioButton ColorSwatch(string name, string hex, bool isSelected)
+    {
+        string tip = $"Use {name.ToLowerInvariant()} for annotations.";
+        var swatch = new RadioButton
+        {
+            Width = 24, Height = 24, Margin = new Thickness(2, 3, 2, 3), Cursor = System.Windows.Input.Cursors.Hand,
+            Background = Br(hex), Template = SwatchTemplate, Tag = Keep,
+            GroupName = "AnnotationColours", IsChecked = isSelected, FocusVisualStyle = null,
+        };
+        Name(swatch, $"{name} annotation colour", tip);
+        System.Windows.Automation.AutomationProperties.SetHelpText(swatch, tip);
+        return swatch;
+    }
+
     // ---- templates (XAML text, colours filled from the palette) ---------------------------------
 
     private const string Ns = "xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\"";
@@ -134,7 +148,20 @@ internal sealed class EditorChrome
 
     private ControlTemplate Load(string xaml) => (ControlTemplate)XamlReader.Parse(Fill(xaml));
 
-    private ControlTemplate? _button, _save;
+    private ControlTemplate? _button, _save, _swatch;
+
+    private ControlTemplate SwatchTemplate => _swatch ??= Load($@"
+<ControlTemplate {Ns} TargetType=""RadioButton"">
+  <Grid Background=""Transparent"">
+    <Border x:Name=""focus"" CornerRadius=""5"" BorderBrush=""Transparent"" BorderThickness=""1""/>
+    <Border x:Name=""selection"" Margin=""3"" CornerRadius=""4"" BorderBrush=""Transparent"" BorderThickness=""1""/>
+    <Border Margin=""5"" CornerRadius=""2"" BorderBrush=""@EDGE@"" BorderThickness=""1"" Background=""{{TemplateBinding Background}}""/>
+  </Grid>
+  <ControlTemplate.Triggers>
+    <Trigger Property=""IsChecked"" Value=""True""><Setter TargetName=""selection"" Property=""BorderBrush"" Value=""@INK@""/></Trigger>
+    <Trigger Property=""IsKeyboardFocused"" Value=""True""><Setter TargetName=""focus"" Property=""BorderBrush"" Value=""@FOCUS@""/></Trigger>
+  </ControlTemplate.Triggers>
+</ControlTemplate>");
 
     private ControlTemplate ButtonTemplate => _button ??= Load($@"
 <ControlTemplate {Ns} TargetType=""Button"">
