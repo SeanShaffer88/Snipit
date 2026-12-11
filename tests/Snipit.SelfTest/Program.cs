@@ -4,6 +4,7 @@ using Snipit.SelfTest;
 // Add a new area as Tests.<Area>.cs with one static method and list it here.
 Tests.Geometry();
 Tests.Settings();
+Tests.StillSchedule();
 Tests.Migrations();
 Tests.Encoders();
 Tests.Imaging();

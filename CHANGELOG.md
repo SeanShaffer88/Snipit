@@ -6,6 +6,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [S
 
 ### Added
 
+- Schedule one screenshot of a monitor. Close the schedule window or select Cancel capture to stop it.
+
 - Draw freehand lines, highlight an area, and add a label that points to part of the image.
 - Crop, rotate, flip, or change the colors in the editor. Use Undo to restore the previous image and its editable annotations.
 - Use Redact to cover sensitive information with a solid black box.

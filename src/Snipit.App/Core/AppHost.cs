@@ -148,6 +148,7 @@ internal sealed partial class AppHost : IDisposable
         _trayOverlay?.Close();
         _exportWindow?.Close();
         _recorderWindow?.Close();
+        _scheduledStillWindow?.Close();
         CancelSchedule();
         if (_recorder is not null && OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041))
         {

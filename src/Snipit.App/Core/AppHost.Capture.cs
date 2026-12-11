@@ -43,6 +43,19 @@ internal sealed partial class AppHost
     private Task MeasureAreaAsync() => DispatchCaptureActionAsync(() => _router.RunSessionAsync(measured: rect =>
         Notify("Area measured", $"{rect.Width} x {rect.Height} pixels.", null)));
 
+    private ScheduledStillWindow? _scheduledStillWindow;
+
+    private void ShowScheduledStill()
+    {
+        if (_scheduledStillWindow is not null) { _scheduledStillWindow.Activate(); return; }
+        var window = new ScheduledStillWindow(() => _prefs,
+            () => !_disposed && !_router.IsBusy && _recorder is null && _interval is null,
+            ApplyOcrSettings);
+        _scheduledStillWindow = window;
+        window.Closed += (_, _) => _scheduledStillWindow = null;
+        window.Show();
+    }
+
     private Task CaptureColorAsync() => DispatchCaptureActionAsync(() => _router.RunColorPickAsync());
 
     private Task CaptureFullScreenAsync() => DispatchCaptureActionAsync(() => _router.RunInstantFullScreenAsync());
