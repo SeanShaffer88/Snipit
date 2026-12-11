@@ -35,6 +35,7 @@ internal sealed partial class EditorWindow
             _live = _tool is EditTool.Blur or EditTool.Pixelate or EditTool.Redact
                 ? new EditShape(EditShapeKind.Rectangle, img.X, img.Y, img.X, img.Y, _tool == EditTool.Redact ? "#111111" : _color, 1)
                 : new EditShape(KindOf(_tool), img.X, img.Y, img.X, img.Y, _color, _width);
+            if (_tool == EditTool.Pen) _live = ExtendPen(_live, img);
             _annotation.CaptureMouse();
             _annotation.SetLive(_live);
             return;
@@ -82,7 +83,7 @@ internal sealed partial class EditorWindow
         var img = e.GetPosition(_annotation);
         if (_live is not null && _tool != EditTool.None)
         {
-            _live = _live with { X2 = img.X, Y2 = img.Y };
+            _live = _tool == EditTool.Pen ? ExtendPen(_live, img) : _live with { X2 = img.X, Y2 = img.Y };
             _annotation.SetLive(_live);
             return;
         }
@@ -105,7 +106,7 @@ internal sealed partial class EditorWindow
         if (_live is not null && _tool != EditTool.None)
         {
             var at = e.GetPosition(_annotation);
-            var live = _live with { X2 = at.X, Y2 = at.Y };
+            var live = _tool == EditTool.Pen ? ExtendPen(_live, at) : _live with { X2 = at.X, Y2 = at.Y };
             CancelLive();
             var bounds = live.Bounds();
             if (_tool == EditTool.Redact)
@@ -126,6 +127,11 @@ internal sealed partial class EditorWindow
                 return;
             }
             if (bounds.Width < 2 && bounds.Height < 2) return;
+            if (_tool == EditTool.Callout)
+            {
+                OpenTextEditor(StagePointOf(live), live);
+                return;
+            }
             _session.Add(live);
             Select(_session.Shapes.Count - 1);
             return;
@@ -190,13 +196,42 @@ internal sealed partial class EditorWindow
         EditTool.Line => EditShapeKind.Line,
         EditTool.Rect => EditShapeKind.Rectangle,
         EditTool.Ellipse => EditShapeKind.Ellipse,
+        EditTool.Pen => EditShapeKind.Pen,
+        EditTool.Highlight => EditShapeKind.Highlight,
+        EditTool.Callout => EditShapeKind.Callout,
         _ => EditShapeKind.Line,
     };
+
+    private EditShape ExtendPen(EditShape stroke, Point at)
+    {
+        double x = Math.Clamp(at.X, 0, _session.Width), y = Math.Clamp(at.Y, 0, _session.Height);
+        if (_penPoints.Count > 0)
+        {
+            double dx = x - _penPoints[^2], dy = y - _penPoints[^1];
+            if (dx * dx + dy * dy < 1) return stroke;
+            // Long gestures keep a bounded preview and a bounded editable stroke.
+            if (_penPoints.Count >= MaxPenPoints * 2)
+            {
+                _penPoints[^2] = x;
+                _penPoints[^1] = y;
+            }
+            else { _penPoints.Add(x); _penPoints.Add(y); }
+        }
+        else { _penPoints.Add(x); _penPoints.Add(y); }
+
+        return stroke with
+        {
+            X1 = Math.Min(stroke.X1, x), Y1 = Math.Min(stroke.Y1, y),
+            X2 = Math.Max(stroke.X2, x), Y2 = Math.Max(stroke.Y2, y),
+            Points = _penPoints.ToArray(),
+        };
+    }
 
     private void CancelLive()
     {
         if (_annotation.IsMouseCaptured && !_panning) _annotation.ReleaseMouseCapture();
         _live = null;
+        _penPoints.Clear();
         _annotation.SetLive(null);
     }
 

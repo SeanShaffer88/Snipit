@@ -193,7 +193,7 @@ try {
     foreach ($name in @('Zoom out', 'Fit', '100% (actual size)', 'Zoom in')) {
         $null = Require-Control $elements $name 'ControlType.Button' -WithHelp
     }
-    foreach ($name in @('Arrow', 'Line', 'Box', 'Oval', 'Text', 'Step 1', 'Blur', 'Mosaic', 'Redact', 'Delete')) {
+    foreach ($name in @('Arrow', 'Line', 'Box', 'Oval', 'Text', 'Step 1', 'Pen', 'Highlight', 'Callout', 'Blur', 'Mosaic', 'Redact', 'Delete')) {
         $null = Require-Control $elements $name 'ControlType.Button' -WithHelp
     }
     $colors = @{}

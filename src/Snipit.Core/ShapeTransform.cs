@@ -31,6 +31,9 @@ public static class ShapeTransform
     /// <summary>Shapes drawn as one segment between two adjustable ends (line, arrow, callout stem).</summary>
     public static bool IsSegment(EditShape s) => s.Kind is EditShapeKind.Line or EditShapeKind.Arrow;
 
+    /// <summary>Whether the canvas presents two individually editable endpoints.</summary>
+    public static bool HasEndpointHandles(EditShape s) => IsSegment(s) || s.Kind == EditShapeKind.Callout;
+
     /// <summary>
     /// The shape a click at <paramref name="p"/> selects: the topmost (last drawn) shape whose
     /// outline or body is within <paramref name="tolerance"/> of the point. Later shapes win,
@@ -64,7 +67,7 @@ public static class ShapeTransform
             if (x >= box.X - t && x <= box.Right + t && y >= box.Y - t && y <= box.Bottom + t) return true;
             return SegmentDistance(s.X1, s.Y1, s.X2, s.Y2, x, y) <= t;
         }
-        if (IsSegment(s)) return SegmentDistance(s.X1, s.Y1, s.X2, s.Y2, x, y) <= t;
+        if (HasEndpointHandles(s)) return SegmentDistance(s.X1, s.Y1, s.X2, s.Y2, x, y) <= t;
         if (s.Kind == EditShapeKind.Pen) return PolygonDistance(s.Points, x, y) <= t;
 
         // Rectangle, ellipse, highlight: the outline, plus the interior for a filled shape.
@@ -96,13 +99,13 @@ public static class ShapeTransform
     public static HandleGrip GripAt(EditShape s, double x, double y, double tolerance = GripTolerance)
     {
         ArgumentNullException.ThrowIfNull(s);
-        if (IsSegment(s))
+        if (HasEndpointHandles(s))
         {
             if (Near(s.X1, s.Y1, x, y, tolerance)) return HandleGrip.Start;
             if (Near(s.X2, s.Y2, x, y, tolerance)) return HandleGrip.End;
             return Contains(s, x, y, tolerance) ? HandleGrip.Body : HandleGrip.None;
         }
-        var b = IsPointLike(s) || s.Kind == EditShapeKind.Callout ? AnchorBox(s) : Normalised(s);
+        var b = IsPointLike(s) ? AnchorBox(s) : Normalised(s);
         // Corners before edges: a point near a corner is a corner drag.
         if (Near(b.X, b.Y, x, y, tolerance)) return HandleGrip.TopLeft;
         if (Near(b.Right, b.Y, x, y, tolerance)) return HandleGrip.TopRight;
@@ -134,14 +137,14 @@ public static class ShapeTransform
     public static EditShape Resize(EditShape s, HandleGrip grip, double x, double y, RectPx? bounds = null)
     {
         ArgumentNullException.ThrowIfNull(s);
-        if (IsSegment(s) && grip is HandleGrip.Start or HandleGrip.End)
+        if (HasEndpointHandles(s) && grip is HandleGrip.Start or HandleGrip.End)
         {
             var moved = grip == HandleGrip.Start ? s with { X1 = x, Y1 = y } : s with { X2 = x, Y2 = y };
             return Clamp(moved, bounds);
         }
         if (UsesPointHandles(s) && grip == HandleGrip.Body) return Move(s, x - s.X1, y - s.Y1);
 
-        var b = IsPointLike(s) || s.Kind == EditShapeKind.Callout ? AnchorBox(s) : Normalised(s);
+        var b = IsPointLike(s) ? AnchorBox(s) : Normalised(s);
         double left = b.X, top = b.Y, right = b.Right, bottom = b.Bottom;
         switch (grip)
         {
@@ -158,7 +161,20 @@ public static class ShapeTransform
         var box = new RectPx((int)Math.Round(Math.Min(left, right)), (int)Math.Round(Math.Min(top, bottom)),
                              Math.Max(1, (int)Math.Round(Math.Abs(right - left))), Math.Max(1, (int)Math.Round(Math.Abs(bottom - top))));
         if (bounds is { } area && !area.IsEmpty) box = ClampBox(box, area);
-        return s with { X1 = box.X, Y1 = box.Y, X2 = box.Right, Y2 = box.Bottom };
+        double[]? points = s.Points;
+        if (s.Kind == EditShapeKind.Pen && points is not null)
+        {
+            points = (double[])points.Clone();
+            // A straight stroke has no extent along one axis. Center that axis if resized.
+            var extentX = Math.Abs(s.X2 - s.X1);
+            var extentY = Math.Abs(s.Y2 - s.Y1);
+            for (int i = 0; i + 1 < points.Length; i += 2)
+            {
+                points[i] = box.X + (extentX == 0 ? 0.5 : (points[i] - Math.Min(s.X1, s.X2)) / extentX) * box.Width;
+                points[i + 1] = box.Y + (extentY == 0 ? 0.5 : (points[i + 1] - Math.Min(s.Y1, s.Y2)) / extentY) * box.Height;
+            }
+        }
+        return s with { X1 = box.X, Y1 = box.Y, X2 = box.Right, Y2 = box.Bottom, Points = points };
     }
 
     /// <summary>The grip a pointer should show for, as a readable name (status text and tests).</summary>
@@ -173,7 +189,7 @@ public static class ShapeTransform
 
     // ---- helpers --------------------------------------------------------------------------------
 
-    private static bool UsesPointHandles(EditShape s) => IsPointLike(s) || s.Kind == EditShapeKind.Callout;
+    private static bool UsesPointHandles(EditShape s) => IsPointLike(s);
 
     /// <summary>A one-point shape's grab box: the badge, or the text's first line.</summary>
     private static RectPx AnchorBox(EditShape s) =>

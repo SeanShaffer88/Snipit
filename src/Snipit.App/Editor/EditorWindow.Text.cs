@@ -18,7 +18,7 @@ internal sealed partial class EditorWindow
     private void OpenTextEditor(Point at, EditShape? callout)
     {
         if (_textBox is not null) CommitText();
-        var box = TextBoxAt(at, callout is null ? "" : "Note",
+        var box = TextBoxAt(at, "",
             "Type the annotation, then press Enter. Emojis work too.");
         _pendingCallout = callout;
         _editingIndex = -1;
@@ -44,7 +44,8 @@ internal sealed partial class EditorWindow
     }
 
     /// <summary>An image-pixel point as a position on the stage (which is laid out, then scaled by the zoom).</summary>
-    private Point StagePointOf(EditShape shape) => StagePointOf(shape.X1, shape.Y1);
+    private Point StagePointOf(EditShape shape) => shape.Kind == EditShapeKind.Callout
+        ? StagePointOf(shape.X2, shape.Y2) : StagePointOf(shape.X1, shape.Y1);
 
     private Point StagePointOf(double imageX, double imageY) => _viewport.ToStage(imageX, imageY);
 

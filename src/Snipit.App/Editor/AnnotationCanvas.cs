@@ -45,6 +45,8 @@ internal sealed class AnnotationCanvas : FrameworkElement
 
     protected override void OnRender(DrawingContext dc)
     {
+        // A bare FrameworkElement has no hit surface on the unpainted parts of the image.
+        dc.DrawRectangle(Brushes.Transparent, null, new Rect(RenderSize));
         AnnotationRenderer.Draw(dc, _shapes);
         if (_live is not null) AnnotationRenderer.Draw(dc, _live);
         if (_selected >= 0 && _selected < _shapes.Count) DrawChrome(dc, _shapes[_selected]);
@@ -68,14 +70,14 @@ internal sealed class AnnotationCanvas : FrameworkElement
             dc.DrawRectangle(fill, new Pen(accent, 1), r);
         }
 
-        if (ShapeTransform.IsSegment(s))
+        if (ShapeTransform.HasEndpointHandles(s))
         {
             dc.DrawLine(dash, new Point(s.X1, s.Y1), new Point(s.X2, s.Y2));
             Grip(s.X1, s.Y1);
             Grip(s.X2, s.Y2);
             return;
         }
-        var b = ShapeTransform.IsPointLike(s) || s.Kind == EditShapeKind.Callout ? ShapeTransform.CalloutBox(s) : ShapeTransform.Normalised(s);
+        var b = ShapeTransform.IsPointLike(s) ? ShapeTransform.CalloutBox(s) : ShapeTransform.Normalised(s);
         if (s.Kind == EditShapeKind.Step) b = new RectPx((int)(s.X1 - 12), (int)(s.Y1 - 12), 24, 24);
         dc.DrawRectangle(null, dash, new Rect(b.X, b.Y, b.Width, b.Height));
         Grip(b.X, b.Y); Grip(b.X + b.Width / 2.0, b.Y); Grip(b.Right, b.Y);
