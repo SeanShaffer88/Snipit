@@ -68,8 +68,8 @@ internal sealed partial class AppHost
     {
         var picker = new Microsoft.Win32.OpenFileDialog
         {
-            Title = "Open image in Snipit",
-            Filter = "Image files|*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.tif;*.tiff",
+            Title = "Open image or project in Snipit",
+            Filter = "Images and Snipit projects|*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.tif;*.tiff;*.snipit",
         };
         if (picker.ShowDialog() == true)
             OpenEditorImage(picker.FileName, "Opened image");
@@ -132,17 +132,20 @@ internal sealed partial class AppHost
     {
         try
         {
-            var img = LoadImage(path);
+            var project = Path.GetExtension(path).Equals(EditorDocument.Extension, StringComparison.OrdinalIgnoreCase)
+                ? EditorDocument.Open(path) : null;
+            var img = project?.Image ?? LoadImage(path);
             var cap = new CaptureResult(img, new RectPx(0, 0, img.PixelWidth, img.PixelHeight), false,
                 img.PixelWidth * (double)img.PixelHeight / 1_000_000, 1);
-            var win = new EditorWindow(cap, new CaptureMeta(mode), 1, 0, _prefs, SavePrefs, Notify);
+            var win = new EditorWindow(cap, new CaptureMeta(project is null ? mode : "Editable project"), 1, 0,
+                _prefs, SavePrefs, Notify, project, project is null ? null : path);
             win.Show();
             win.Activate();
         }
         catch (Exception ex)
         {
             Log.Error("Could not open " + path, ex);
-            Notify("Snipit", "Could not open the image: " + ex.Message, null);
+            Notify("Snipit", "Could not open the file: " + ex.Message, null);
         }
     }
 

@@ -24,6 +24,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Snipit.Core\Snipit.Core.csproj" />
     <InternalsVisibleTo Include="Snipit.WindowsOcrTest" />
+    <InternalsVisibleTo Include="Snipit.WindowsEditorTest" />
     <EmbeddedResource Include="..\..\assets\icon.ico" LogicalName="icon.ico" />
   </ItemGroup>
   <ItemGroup>
