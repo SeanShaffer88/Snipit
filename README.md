@@ -10,7 +10,7 @@ Choose the Windows x64 installer or PortableApps edition. Press Print Screen or 
 
 [Download and release notes](https://github.com/SeanShaffer88/Snipit/releases/latest)
 
-**Portable without the menu:** Open `App\Snipit\Snipit.exe` in the portable folder. Use this file if an older copy still has `SnipitPortable.exe` at the top level.
+**Portable without the menu:** Open `SnipitPortable.exe` in the portable folder. For command-line use, run `App\Snipit\Snipit.exe` directly.
 
 **First capture:** Press **Print Screen**, then choose the kind of capture. You can also open **Capture** or **Record** from the tray menu.
 
