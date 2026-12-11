@@ -101,13 +101,14 @@ function Assert-OneInstall {
 }
 
 # A system-scope dry run must refuse before it can offer a second copy.
-# It never runs an elevated install. Exercise both results even if one fails.
+# It never runs an elevated install. Stop on a missing guard before any real install.
 $systemPlan = Invoke-Setup '--install --scope system --silent --dry-run --json' 'system-preview'
-$same = Invoke-Setup '--install --scope user --silent --json' 'same-scope'
 Assert-PreservedData
 if ($systemPlan.ok -or $systemPlan.error -notmatch '\buninstall\b') {
     throw 'Setup did not block a parallel all-users install with clear uninstall-first guidance.'
 }
+$same = Invoke-Setup '--install --scope user --silent --json' 'same-scope'
+Assert-PreservedData
 if ($same.ok) {
     Assert-OneInstall
 } else {
