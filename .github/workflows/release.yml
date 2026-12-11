@@ -1,23 +1,29 @@
 name: Release
 
-# Tag-triggered release: build + self-test, publish the app self-contained,
-# package it with CrimsonInstall (the standing packager for Snipit — per-user,
-# x64, desktop/start-menu shortcuts + Start at login; see packaging/), and
-# attach the three assets to the GitHub Release.
-# Release notes are this version's own CHANGELOG.md section, nothing else.
-
+# Pull requests and manual runs rehearse only. A successful version-tag
+# run publishes the exact packages that passed the checks.
 on:
   push:
     tags: ["v*"]
+  pull_request:
+    paths:
+      - '.github/workflows/release.yml'
+      - 'packaging/**'
+      - 'tests/Test-CrimsonInstallReleasePin*.ps1'
+      - 'tests/Test-LegacySetupUpgrade.ps1'
+  workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  release:
+  package:
     runs-on: windows-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
@@ -45,11 +51,9 @@ jobs:
           Copy-Item ffmpeg-bundle/*/LICENSE.txt dist/files/ffmpeg/
           Copy-Item THIRD-PARTY-NOTICES.md dist/files/
 
-      - name: Packaging check (packager pin + manifest)
+      - name: Packaging check (manifest and matching pins)
         shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: ./tests/Test-Packaging.ps1
+        run: ./tests/Test-Packaging.ps1 -SkipLatest
 
       - name: Build the installer (CrimsonInstall)
         shell: pwsh
@@ -58,6 +62,37 @@ jobs:
         # dist-installer/Snipit-v<Version>-x64-Setup.exe, and
         # inspect-verifies the stamped identity before succeeding.
         run: ./packaging/build-setup.ps1 -PayloadDir dist/files -OutDir dist-installer
+
+      - name: Run packaging guard regression checks
+        shell: pwsh
+        run: ./tests/Test-CrimsonInstallReleasePin.Tests.ps1
+
+      - name: Require a current verified CrimsonInstall
+        id: packager
+        continue-on-error: true
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./tests/Test-CrimsonInstallReleasePin.ps1 -PinFile packaging/crimsoninstall.json
+
+      - name: Prove the actual Setup handles the older Snipit install
+        id: legacy_upgrade
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $setup = @(Get-ChildItem -LiteralPath dist-installer -Filter '*-Setup.exe' -File)
+          if ($setup.Count -ne 1) { throw "Expected exactly one Setup.exe; found $($setup.Count)." }
+          ./tests/Test-LegacySetupUpgrade.ps1 -Setup $setup[0].FullName -PayloadExe dist/files/Snipit.exe
+
+      - name: Require both release checks
+        shell: pwsh
+        env:
+          PACKAGER_CHECK: ${{ steps.packager.outcome }}
+          UPGRADE_CHECK: ${{ steps.legacy_upgrade.outcome }}
+        run: |
+          if ($env:PACKAGER_CHECK -ne 'success' -or $env:UPGRADE_CHECK -ne 'success') {
+            throw "Cannot release: compiler check = $env:PACKAGER_CHECK; legacy upgrade = $env:UPGRADE_CHECK."
+          }
 
       - name: Build the portable package (PortableApps.com Format)
         shell: pwsh
@@ -75,20 +110,51 @@ jobs:
           $lines = @()
           Get-ChildItem dist-installer -Filter *-Setup.exe | Sort-Object Name | ForEach-Object { "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower())  $($_.Name)" } | ForEach-Object { $lines += $_ }
           Get-ChildItem dist-installer -Filter *.paf.exe | Sort-Object Name | ForEach-Object { "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower())  $($_.Name)" } | ForEach-Object { $lines += $_ }
-          $lines | Set-Content dist-installer/SHA256SUMS.txt -Encoding ascii
+          if ($lines.Count -ne 2) { throw 'Expected one Setup and one PortableApps checksum.' }
+          [IO.File]::WriteAllText((Join-Path (Get-Location) 'dist-installer/SHA256SUMS.txt'), (($lines -join "`n") + "`n"), [Text.Encoding]::ASCII)
           Get-Content dist-installer/SHA256SUMS.txt
 
       - name: Extract release notes (this version's CHANGELOG section only)
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
         shell: bash
         run: |
           ver="${GITHUB_REF_NAME#v}"
           awk -v v="$ver" '$0 ~ "^## \\[" v "\\]" {f=1; next} /^## \[/ {f=0} f' CHANGELOG.md > release-notes.md
           test -s release-notes.md
 
+      - name: Stage checked release assets
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: checked-windows-release
+          if-no-files-found: error
+          path: |
+            dist-installer/*-Setup.exe
+            dist-installer/*.paf.exe
+            dist-installer/SHA256SUMS.txt
+            release-notes.md
+
+  publish:
+    needs: package
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: checked-windows-release
+      - name: Recheck the staged release files
+        shell: bash
+        run: |
+          test -s release-notes.md
+          cd dist-installer
+          sha256sum --check --strict SHA256SUMS.txt
       - name: Create GitHub Release with the installer assets
         uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
         with:
           body_path: release-notes.md
+          fail_on_unmatched_files: true
           files: |
             dist-installer/*-Setup.exe
             dist-installer/*.paf.exe
