@@ -6,28 +6,29 @@ Capture a window, area, or individual control on Windows. Edit captures, record 
 
 ## Start here
 
-Choose the Windows x64 installer or PortableApps edition. Press Print Screen or open the tray menu to choose a capture. See the Print Screen note before switching from another capture tool. Windows reads text by default. To use LensText instead, [download the separate bundle](https://github.com/SeanShaffer88/LensText/releases/tag/v1.2.0), select LensText in Settings, and point Snipit to the extracted folder.
+[**Download for Windows (x64)**](https://github.com/SeanShaffer88/Snipit/releases/latest). Choose **Setup** to install Snipit or **PortableApps** to keep it in a folder you can move. After unpacking the portable edition, run `SnipitPortable.exe`.
 
-[Download and release notes](https://github.com/SeanShaffer88/Snipit/releases/latest)
-
-**Portable without the menu:** Open `SnipitPortable.exe` in the portable folder. For command-line use, run `App\Snipit\Snipit.exe` directly.
-
-**First capture:** Press **Print Screen**, then choose the kind of capture. You can also open **Capture** or **Record** from the tray menu.
+Press **Print Screen** or choose **Capture** in the tray panel. Snipit takes over the Print Screen key while it runs. See [how to restore the key](#uninstalling-and-print-screen) if Windows does not get it back when Snipit closes.
 
 **On main, not yet in the download:** [Unreleased changes](CHANGELOG.md#unreleased) include the Capture Library, editable projects, ruler, whiteboard, and scheduled still captures.
 
-**Find captures:** Open **Find captures** in the tray panel to look up file names or tags, sort and filter, and preview images. Select **Search image text** to search the 100 newest images on this PC. Snipit does not keep the text it finds.
-
 ## Screenshots
 
-![Snipit screenshot editor showing a demo image](docs/screenshots/snipit-0.41.0-editor-windows.png)
+![Snipit editor showing a sample image and the capture details panel](docs/screenshots/snipit-0.41.1-windows.png)
 
-Snipit 0.41.0 on Windows 11. The editor shows a demo image and its capture details. For other planned captures, see the [test plan](docs/TEST-PLAN.md#screenshots-to-capture).
+Snipit 0.41.1 on Windows, with a sample image.
 
 ## Help and reference
 
 <details>
 <summary>Usage and troubleshooting</summary>
+
+**Text recognition:** Snipit uses Windows to read text by default. To use LensText instead, [download the separate bundle](https://github.com/SeanShaffer88/LensText/releases/tag/v1.2.0), select LensText in Settings, and point Snipit to the extracted folder.
+
+**Portable command line:** Run `App\Snipit\Snipit.exe` from the portable folder.
+
+**Find captures on main:** Open **Find captures** in the tray panel to search by file name or tag, sort, filter, or preview images. **Search image text** checks the 100 newest images on this PC. Snipit does not keep the text it finds.
+
 
 Capture apps, individual controls, or an area of your screen.
 
