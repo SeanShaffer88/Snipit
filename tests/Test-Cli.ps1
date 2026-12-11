@@ -64,4 +64,49 @@ $result = Invoke-Snipit @('--measure', '--fullscreen')
 if ($result.ExitCode -ne 2 -or $result.Stdout -ne '' -or $result.Stderr -notmatch 'by itself') {
     throw 'The ruler must reject other commands without opening a capture.'
 }
+$scratch = [IO.Directory]::CreateTempSubdirectory('snipit-whiteboard-proof-')
+try {
+    $file = Join-Path $scratch.FullName 'note board.snipit'
+    $proof = Invoke-Snipit @('--new-whiteboard', $file, '--size', '320x200')
+    if ($proof.ExitCode -ne 0 -or $proof.Stdout.Trim() -ne $file -or $proof.Stderr) {
+        throw "Whiteboard creation failed: $($proof.Stderr)"
+    }
+    Add-Type -AssemblyName PresentationCore, WindowsBase
+    $zip = [IO.Compression.ZipFile]::OpenRead($file)
+    try {
+        $meaning = [IO.StreamReader]::new($zip.GetEntry('annotations.json').Open())
+        try { $annotation = $meaning.ReadToEnd() | ConvertFrom-Json } finally { $meaning.Dispose() }
+        if ($zip.Entries.Count -ne 2 -or $annotation.Shapes.Count -ne 0 -or $annotation.NextStep -ne 1) {
+            throw 'A whiteboard must start blank and preserve the editable project format.'
+        }
+        $stream = [IO.MemoryStream]::new()
+        $png = $zip.GetEntry('image.png').Open()
+        try { $png.CopyTo($stream) } finally { $png.Dispose() }
+        try {
+            $stream.Position = 0
+            $source = [System.Windows.Media.Imaging.PngBitmapDecoder]::new($stream,
+                [System.Windows.Media.Imaging.BitmapCreateOptions]::None,
+                [System.Windows.Media.Imaging.BitmapCacheOption]::OnLoad).Frames[0]
+            $bitmap = [System.Windows.Media.Imaging.FormatConvertedBitmap]::new(
+                $source, [System.Windows.Media.PixelFormats]::Bgra32, $null, 0)
+            $pixel = [byte[]]::new(4)
+            $bitmap.CopyPixels([System.Windows.Int32Rect]::new(159, 99, 1, 1), $pixel, 4, 0)
+            if ($bitmap.PixelWidth -ne 320 -or $bitmap.PixelHeight -ne 200 -or $pixel -contains 0) {
+                throw 'The saved PNG must contain the requested white canvas.'
+            }
+        } finally { $stream.Dispose() }
+    } finally { $zip.Dispose() }
+
+    $before = (Get-FileHash -LiteralPath $file).Hash
+    $exists = Invoke-Snipit @('--new-whiteboard', $file)
+    if ($exists.ExitCode -eq 0 -or $exists.Stderr -notmatch 'already exists' -or
+        (Get-FileHash -LiteralPath $file).Hash -ne $before) { throw 'A whiteboard command must not replace a saved project.' }
+    $invalid = Invoke-Snipit @('--new-whiteboard', (Join-Path $scratch.FullName 'invalid.snipit'), '--size', '1x300000')
+    if ($invalid.ExitCode -ne 2 -or $invalid.Stderr -notmatch '16 to 4096' -or $scratch.GetFiles().Count -ne 1) {
+        throw 'Invalid whiteboard dimensions must create no files.'
+    }
+} finally {
+    foreach ($item in $scratch.EnumerateFiles()) { $item.Delete() }
+    $scratch.Delete()
+}
 Write-Host 'Snipit command-line smoke checks passed without taking a screenshot.'

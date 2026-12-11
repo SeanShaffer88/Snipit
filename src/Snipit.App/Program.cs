@@ -17,6 +17,8 @@ public static class Program
   Snipit.exe --list-monitors           list monitor numbers and bounds as JSON (no capture)
   Snipit.exe --measure                 open the ruler and print the chosen area in physical pixels as JSON
   Snipit.exe --list-captures           list saved captures and tags as JSON (no capture or text scan)
+  Snipit.exe --new-whiteboard FILE.snipit [--size WIDTHxHEIGHT]
+                                      create a blank editable project; never replaces an existing file
   Snipit.exe --fullscreen [options]  one-shot capture, then exit
       --all            capture every monitor (default: monitor under the cursor)
       --monitor N      capture monitor N (see --list-monitors)
@@ -81,6 +83,7 @@ public static class Program
         }
         if (Has("--measure"))
             return args.Length == 1 ? MeasureArea() : Print("Use --measure by itself.", 2);
+        if (Has("--new-whiteboard")) return NewWhiteboard(args);
         if (Has("--help") || Has("-h") || Has("/?")) return Print(Usage, 0);
         if (Has("--version")) return Print("Snipit " + Version, 0);
         if (Has("--clean")) return Clean();
@@ -213,6 +216,32 @@ public static class Program
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
         { return Print("Could not read the capture library: " + ex.Message, 1); }
+    }
+
+    private static int NewWhiteboard(string[] args)
+    {
+        if (args.Length is not (2 or 4) || !string.Equals(args[0], "--new-whiteboard", StringComparison.OrdinalIgnoreCase)
+            || args.Length == 4 && !string.Equals(args[2], "--size", StringComparison.OrdinalIgnoreCase)
+            || !Path.GetExtension(args[1]).Equals(EditorDocument.Extension, StringComparison.OrdinalIgnoreCase))
+            return Print("Usage: Snipit.exe --new-whiteboard FILE.snipit [--size WIDTHxHEIGHT]", 2);
+        int width = 1280, height = 720;
+        if (args.Length == 4)
+        {
+            string[] parts = args[3].ToLowerInvariant().Split('x');
+            if (parts.Length != 2 || !int.TryParse(parts[0], out width) || !int.TryParse(parts[1], out height))
+                return Print("Use width x height in pixels, for example --size 1280x720.", 2);
+        }
+        try
+        {
+            string path = Path.GetFullPath(args[1]);
+            if (File.Exists(path)) return Print("The project file already exists. Choose a new file name.", 1);
+            var board = EditorDocument.CreateWhiteboard(width, height);
+            EditorDocument.Save(path, board, [], 1, overwrite: false);
+            return Print(path, 0);
+        }
+        catch (ArgumentException ex) { return Print(ex.Message, 2); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        { return Print("Could not save the whiteboard: " + ex.Message, 1); }
     }
 
     private static int ExportCli(string[] args)
