@@ -80,7 +80,7 @@ New-Item -ItemType Directory -Path $data | Out-Null
 $prefs = Join-Path $data 'settings.json'
 $capture = Join-Path $lab 'test-capture.png'
 # A tiny valid image and non-default settings. Do not load or touch user data.
-[IO.File]::WriteAllBytes($capture, [Convert]::FromBase64String('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jfIwAAAAASUVORK5CYII='))
+[IO.File]::WriteAllBytes($capture, [Convert]::FromBase64String('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC'))
 @{ SchemaVersion = 1; OutputFolder = $lab; ImageFormat = 'jpg'; FixedWidth = 927; ShowToasts = $false } |
     ConvertTo-Json | Set-Content -LiteralPath $prefs -Encoding utf8
 $prefsHash = (Get-FileHash -LiteralPath $prefs).Hash
