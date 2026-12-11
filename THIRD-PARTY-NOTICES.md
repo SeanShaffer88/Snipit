@@ -14,10 +14,10 @@ Release builds include these separate third-party tools:
 - **Build:** `ffmpeg-n8.1.3-41-ga8029b6528-win64-lgpl-shared-8.1` from
   the FFmpeg-Builds project — the **LGPL** variant (no GPL components
   such as libx264/libx265).
-- **License:** GNU Lesser General Public License, version 2.1 or later.
+- **License:** GNU Lesser General Public License, version 3 or later.
   The full text ships beside the binary as `ffmpeg/LICENSE.txt` and is
-  also available at <https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html>.
-- **Source:** the corresponding source for the exact build is available
+  also available at <https://www.gnu.org/licenses/lgpl-3.0.html>.
+- **Source:** the upstream FFmpeg source revision used by this build is available
   at <https://github.com/FFmpeg/FFmpeg/tree/a8029b6528fecbcb5d99b331cfc76e6467b9bc77>. The build scripts are at
   <https://github.com/FFmpeg-Builds/FFmpeg-Builds>. The pinned download
   and its SHA256 are recorded in `tools/ffmpeg.json`.
