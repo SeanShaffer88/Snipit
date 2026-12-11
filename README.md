@@ -14,7 +14,7 @@ Choose the Windows x64 installer or PortableApps edition. Press Print Screen or 
 
 **First capture:** Press **Print Screen**, then choose the kind of capture. You can also open **Capture** or **Record** from the tray menu.
 
-**On main, not yet in the download:** [Unreleased changes](CHANGELOG.md#unreleased) include the Capture Library, editable projects, ruler, and whiteboard.
+**On main, not yet in the download:** [Unreleased changes](CHANGELOG.md#unreleased) include the Capture Library, editable projects, ruler, whiteboard, and scheduled still captures.
 
 **Find captures:** Open **Find captures** in the tray panel to look up file names or tags, sort and filter, and preview images. Select **Search image text** to search the 100 newest images on this PC. Snipit does not keep the text it finds.
 
@@ -62,6 +62,7 @@ The installer enables **Start at login** by default. To turn it off, clear **Sta
 | Auto-effect | Optional Border or Grayscale applied to every still capture (baked in, at capture time). |
 | Copy text | Optional: recognise the text in a capture with the selected text reader and copy it to the clipboard alongside the image. |
 | Redact | Covers detected emails, card numbers, IP addresses, phone numbers, and keys. If the text check fails, Snipit does not save or copy the capture. On main, this option also checks one-time command-line captures and interval frames. It does not apply to video recording. Review the result before sharing. |
+| Schedule still capture | Right-click the tray icon and select **Schedule still capture**, or run `Snipit.exe --schedule-still`. Choose one monitor and a delay from 5 to 3600 seconds, then select **Schedule capture**. Keep the window open. Cancel or close it to stop. If Windows sleeps, locks, signs out, or misses the time, Snipit does not save a screenshot. The screenshot goes to the output folder. Snipit does not copy it or run a workflow. |
 | Screen ruler | Right-click the Snipit tray icon and select **Measure area**. Drag to read the dimensions in pixels. Nothing is captured. `Snipit.exe --measure` returns the chosen bounds as JSON after you press Enter. |
 | Whiteboard | Right-click the Snipit tray icon and select **New whiteboard** to draw on a blank image. Use **Save editable project** to continue later. To create a blank project without opening a window, run `Snipit.exe --new-whiteboard board.snipit --size 1280x720`. |
 | Pin to screen | Editor → **Pin**: the capture floats above every window; drag to move, mouse wheel to resize, ✕ or Esc to unpin. |

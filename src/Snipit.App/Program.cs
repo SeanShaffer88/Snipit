@@ -15,6 +15,7 @@ public static class Program
 @"Snipit " + Version + @"
   Snipit.exe                         start in the tray
   Snipit.exe --list-monitors           list monitor numbers and bounds as JSON (no capture)
+  Snipit.exe --schedule-still           open the one-shot capture window; it does not schedule on launch
   Snipit.exe --measure                 open the ruler and print the chosen area in physical pixels as JSON
   Snipit.exe --list-captures           list saved captures and tags as JSON (no capture or text scan)
   Snipit.exe --new-whiteboard FILE.snipit [--size WIDTHxHEIGHT]
@@ -81,6 +82,8 @@ public static class Program
             var proofApp = new Application();
             return proofApp.Run(new CaptureLibraryWindow(CaptureLibrary.Local(), Exporter.OutputFolder(prefs), _ => { }, () => { }));
         }
+        if (Has("--schedule-still"))
+            return args.Length == 1 ? ScheduleStill() : Print("Use --schedule-still by itself.", 2);
         if (Has("--measure"))
             return args.Length == 1 ? MeasureArea() : Print("Use --measure by itself.", 2);
         if (Has("--new-whiteboard")) return NewWhiteboard(args);
@@ -177,6 +180,18 @@ public static class Program
             app.Dispatcher.BeginInvoke(() => host.OpenEditorImage(editorPath, "Editor test"));
         }
         return app.Run();
+    }
+
+    private static int ScheduleStill()
+    {
+        try
+        {
+            var prefs = PrefsStore.ReadOnly(AppPaths.PrefsPath);
+            var app = new Application();
+            return app.Run(new ScheduledStillWindow(() => prefs, () => true, ConfigureCliOcr));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        { return Print("Could not open the schedule window: " + ex.Message, 1); }
     }
 
     private static int MeasureArea()

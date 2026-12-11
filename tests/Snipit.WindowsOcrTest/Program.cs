@@ -56,8 +56,44 @@ internal static class Program
         catch (InvalidOperationException ex) when (ex.Message.Contains("did not save or copy", StringComparison.Ordinal))
         { intervalRefused = true; }
         Require(intervalRefused, "An unchecked interval frame must not reach either output sink.");
+        TestScheduledStill(tooWide, underLimit, redact);
         OcrService.ReleaseEngine();
-        Console.WriteLine("Offscreen OCR and still/interval redaction checks passed.");
+        Console.WriteLine("Offscreen OCR and still/interval/scheduled redaction checks passed.");
+    }
+
+    private static void TestScheduledStill(BitmapSource tooWide, BitmapSource underLimit, Preferences redact)
+    {
+        int writes = 0;
+        BitmapSource? written = null;
+        string Save(BitmapSource image, Preferences _, string? explicitPath)
+        {
+            Require(explicitPath is null, "Scheduled stills use the safe automatic filename.");
+            writes++; written = image;
+            return "synthetic.png";
+        }
+        var refused = ScheduledStillWindow.SaveCheckedAsync(tooWide, redact, () => true, Save).GetAwaiter().GetResult();
+        Require(refused.Path is null && refused.Status.Contains("did not save", StringComparison.Ordinal) && writes == 0,
+            "A scheduled still with a failed redaction must never reach the saver.");
+
+        var interruptedBefore = ScheduledStillWindow.SaveCheckedAsync(underLimit, redact, () => false, Save).GetAwaiter().GetResult();
+        Require(interruptedBefore.Path is null && writes == 0, "A cancelled, locked or suspended run must not start saving.");
+
+        int boundary = 0;
+        var interruptedDuring = ScheduledStillWindow.SaveCheckedAsync(underLimit, redact, () => ++boundary == 1, Save).GetAwaiter().GetResult();
+        Require(interruptedDuring.Path is null && boundary == 2 && writes == 0,
+            "A desktop or cancellation event during OCR must also stop the write.");
+
+        var success = ScheduledStillWindow.SaveCheckedAsync(underLimit, redact, () => true, Save).GetAwaiter().GetResult();
+        Require(success.Path == "synthetic.png" && writes == 1 && written is not null && !ReferenceEquals(underLimit, written),
+            "Only successfully masked pixels reach the scheduled still output once.");
+
+        try
+        {
+            ScheduledStillWindow.SaveCheckedAsync(underLimit, new Preferences(), () => true,
+                (_, _, _) => throw new IOException("Synthetic output failure")).GetAwaiter().GetResult();
+            throw new InvalidOperationException("A failed output must not report success.");
+        }
+        catch (IOException ex) when (ex.Message == "Synthetic output failure") { }
     }
 
     private static (BitmapSource? Image, string? Text, string? Note) Process(BitmapSource image, Preferences prefs)
