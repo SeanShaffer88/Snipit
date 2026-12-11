@@ -43,8 +43,21 @@ internal static class Program
         var noMatch = Process(blank, redact);
         Require(ReferenceEquals(noMatch.Image, blank) && noMatch.Text is null && noMatch.Note is null,
             "A successful read with no sensitive text must not block the capture.");
+        var frameCap = new CaptureResult(underLimit, new RectPx(0, 0, underLimit.PixelWidth, underLimit.PixelHeight), false, 0, 1);
+        var checkedFrame = IntervalCapture.PrepareFrameAsync(frameCap, redact).GetAwaiter().GetResult();
+        Require(!ReferenceEquals(checkedFrame.Image, underLimit),
+            "Interval still and animation sinks must receive redacted pixels, not the source.");
+        bool intervalRefused = false;
+        try
+        {
+            var tooWideFrame = frameCap with { Image = tooWide };
+            IntervalCapture.PrepareFrameAsync(tooWideFrame, redact).GetAwaiter().GetResult();
+        }
+        catch (InvalidOperationException ex) when (ex.Message.Contains("did not save or copy", StringComparison.Ordinal))
+        { intervalRefused = true; }
+        Require(intervalRefused, "An unchecked interval frame must not reach either output sink.");
         OcrService.ReleaseEngine();
-        Console.WriteLine("6 offscreen OCR/redaction checks passed.");
+        Console.WriteLine("Offscreen OCR and still/interval redaction checks passed.");
     }
 
     private static (BitmapSource? Image, string? Text, string? Note) Process(BitmapSource image, Preferences prefs)

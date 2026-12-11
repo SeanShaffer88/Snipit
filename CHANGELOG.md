@@ -15,6 +15,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [S
 - Use file and folder name patterns to organize new captures.
 - Open a blank whiteboard to draw without taking a screenshot.
 
+### Fixed
+
+- Snipit now checks one-time command-line captures and interval frames when automatic redaction is on. It does not save an image it could not check.
+
 ## [0.41.1] - 2026-12-11
 
 ### Fixed
