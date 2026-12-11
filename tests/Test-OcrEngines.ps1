@@ -91,7 +91,7 @@ public static class ClipboardText
 }
 '@
 
-function Invoke-TextTest([string]$exePath, [string]$workDir) {
+function Invoke-SnipitProof([string]$exePath, [string]$workDir, [string[]]$arguments) {
     [ClipboardText]::Clear()
     $info = [System.Diagnostics.ProcessStartInfo]::new($exePath)
     $info.UseShellExecute = $false
@@ -99,7 +99,7 @@ function Invoke-TextTest([string]$exePath, [string]$workDir) {
     $info.RedirectStandardOutput = $true
     $info.RedirectStandardError = $true
     $info.WorkingDirectory = $workDir
-    foreach ($item in @('--text-test', $rect)) { $info.ArgumentList.Add($item) }
+    foreach ($item in $arguments) { $info.ArgumentList.Add($item) }
     $child = [System.Diagnostics.Process]::Start($info)
     try {
         $stdout = $child.StandardOutput.ReadToEndAsync()
@@ -111,6 +111,34 @@ function Invoke-TextTest([string]$exePath, [string]$workDir) {
     }
 }
 
+function Invoke-TextTest([string]$exePath, [string]$workDir) {
+    Invoke-SnipitProof $exePath $workDir @('--text-test', $rect)
+}
+
+function Assert-Masked([string]$baselinePath, [string]$maskedPath, [string]$leg) {
+    function Read-FixturePixels([string]$path) {
+        $source = [System.Windows.Media.Imaging.BitmapDecoder]::Create(
+            [Uri]::new($path), [System.Windows.Media.Imaging.BitmapCreateOptions]::None,
+            [System.Windows.Media.Imaging.BitmapCacheOption]::OnLoad).Frames[0]
+        $image = [System.Windows.Media.Imaging.FormatConvertedBitmap]::new(
+            $source, [System.Windows.Media.PixelFormats]::Bgra32, $null, 0)
+        $region = [System.Windows.Int32Rect]::new(80, 80, [Math]::Min(1100, $image.PixelWidth - 80), [Math]::Min(360, $image.PixelHeight - 80))
+        $pixels = [byte[]]::new($region.Width * $region.Height * 4)
+        $image.CopyPixels($region, $pixels, $region.Width * 4, 0)
+        return ,$pixels
+    }
+    $before = Read-FixturePixels $baselinePath
+    $after = Read-FixturePixels $maskedPath
+    $covered = 0
+    for ($i = 0; $i -lt $after.Length; $i += 4) {
+        if ($before[$i] -gt 240 -and $before[$i + 1] -gt 240 -and $before[$i + 2] -gt 240 -and
+            $after[$i] -lt 12 -and $after[$i + 1] -lt 12 -and $after[$i + 2] -lt 12 -and $after[$i + 3] -eq 255) {
+            $covered++
+        }
+    }
+    if ($covered -lt 300) { throw "$leg did not cover the known private text. Covered pixels seen: $covered." }
+    Write-Host "  $leg covered $covered previously white pixels in the synthetic window."
+}
 function Protect-WorkflowText([string]$text) {
     if ($null -eq $text) { return '' }
     return $text.Replace('%', '%25').Replace("`r", '%0D').Replace("`n", '%0A')
@@ -149,7 +177,7 @@ $ps.Runspace = $runspace
     $win.Topmost = $true
     $win.Background = [System.Windows.Media.Brushes]::White
     $tb = [System.Windows.Controls.TextBlock]::new()
-    $tb.Text = 'SNIPIT OCR PROOF'
+    $tb.Text = ("SNIPIT OCR PROOF" + [Environment]::NewLine + "alice@example.com")
     $tb.FontSize = 72
     $tb.FontFamily = [System.Windows.Media.FontFamily]::new('Segoe UI')
     $tb.Foreground = [System.Windows.Media.Brushes]::Black
@@ -181,6 +209,21 @@ try {
     $run = Invoke-TextTest $portableExe $portableDir
     Assert-Read $run 'Windows OCR' 'Windows OCR read this capture.' 'portable, Windows OCR'
 
+    $baseline = Join-Path $scratch 'baseline.png'
+    $one = Join-Path $scratch 'one.png'
+    $intervalOutput = Join-Path $scratch 'interval'
+    $null = Invoke-SnipitProof $portableExe $portableDir @('--fullscreen', '--monitor', '1', '--no-clipboard', '--out', $baseline)
+    @{ RedactAfterCapture = $true; CopyTextAfterCapture = $true } | ConvertTo-Json | Set-Content -LiteralPath $settingsPath -Encoding UTF8
+    $once = Invoke-SnipitProof $portableExe $portableDir @('--fullscreen', '--monitor', '1', '--no-clipboard', '--out', $one)
+    if ($once.Code -ne 0 -or $once.Err -notmatch 'item\(s\).*email') {
+        throw "One-time CLI capture did not report confirmed redaction. Exit $($once.Code): $($once.Err)"
+    }
+    if ($null -ne [ClipboardText]::ReadText()) { throw 'One-time CLI --no-clipboard wrote private text.' }
+    Assert-Masked $baseline $one 'one-time CLI still'
+    $many = Invoke-SnipitProof $portableExe $portableDir @('--interval', '1', '--count', '1', '--monitor', '1', '--out', $intervalOutput)
+    if ($many.Code -ne 0) { throw "Interval CLI capture exited $($many.Code): $($many.Err)" }
+    Assert-Masked $baseline (Join-Path $intervalOutput 'frame-00001.png') 'interval CLI still'
+    Remove-Item -LiteralPath $settingsPath -Force
     $emptyLens = Join-Path $scratch 'empty-lens'
     New-Item -ItemType Directory -Path $emptyLens -Force | Out-Null
     @{ OcrEngine = 'LensText'; LensTextFolder = $emptyLens } | ConvertTo-Json | Set-Content -LiteralPath $settingsPath -Encoding UTF8

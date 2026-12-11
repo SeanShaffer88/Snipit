@@ -249,8 +249,13 @@ public static class Program
                 return Print(monitorArg > 0 ? $"Monitor {monitorArg} not found; nothing was captured." : "No monitors found.", 2);
             var prefs = PrefsStore.Load(AppPaths.PrefsPath, out _);
             var cap = CaptureEngine.Capture(rect, monitors, prefs.MatteArgb);
-            if (!noClip) ClipboardWriter.SetImage(cap.Image);
-            string path = Exporter.Save(cap.Image, prefs, Value("--out"));
+            ConfigureCliOcr(prefs);
+            var (image, text, note) = Task.Run(() => ModeRouter.ApplyCapturePostProcessAsync(
+                cap.Image, prefs, allowTextClipboard: !noClip)).GetAwaiter().GetResult();
+            if (image is null) return Print(note ?? "The capture was not saved.", 1);
+            if (note is not null) Console.Error.WriteLine(note);
+            if (!noClip) ClipboardWriter.SetImage(image, text);
+            string path = Exporter.Save(image, prefs, Value("--out"));
             return Print(path, 0);
         }
         catch (Exception ex)
@@ -279,8 +284,7 @@ public static class Program
         try
         {
             var prefs = PrefsStore.Load(AppPaths.PrefsPath, out _);
-            OcrService.RequestedEngine = OcrEngineChoice.Parse(prefs.OcrEngine);
-            OcrService.LensTextFolder = prefs.LensTextFolder;
+            ConfigureCliOcr(prefs);
             var monitors = MonitorEnumerator.Refresh(log: false);
             var rect = new RectPx(x, y, w, h).Intersect(VirtualDesktop.Union(monitors));
             if (rect.IsEmpty) return Print("The rectangle is off screen.", 2);
@@ -399,6 +403,12 @@ public static class Program
         }
     }
 
+    private static void ConfigureCliOcr(Preferences prefs)
+    {
+        OcrService.RequestedEngine = OcrEngineChoice.Parse(prefs.OcrEngine);
+        OcrService.LensTextFolder = prefs.LensTextFolder;
+    }
+
     private static int IntervalCli(string[] args)
     {
         string? Value(string flag) => CliArgs.Value(args, flag);
@@ -411,6 +421,8 @@ public static class Program
         try
         {
             var prefs = PrefsStore.Load(AppPaths.PrefsPath, out _);
+            ConfigureCliOcr(prefs);
+            bool automatic = Value("--out") is null;
             var requested = CliArgs.Has(args, "--all") ? FullScreenTarget.All : mon > 0 ? FullScreenTarget.Monitor(mon) : FullScreenTarget.Current;
             var target = IntervalCapture.ResolveStartTarget(requested);
             DateTime time = DateTime.Now;
@@ -421,12 +433,13 @@ public static class Program
                 using var gif = new AnimatedGifSink(folder);
                 for (int i = 1; i <= count; i++)
                 {
-                    var cap = IntervalCapture.CaptureBitmap(prefs, target);
+                    var cap = IntervalCapture.CaptureBitmapAsync(prefs, target).GetAwaiter().GetResult();
                     if (!gif.Add(cap, GifPlan.DelayHundredths(secs)))
                         return Print("Interval capture failed: frame size changed during the run (display layout changed).", 1);
                     if (i < count) Thread.Sleep(secs * 1000);
                 }
                 gif.Dispose();
+                if (automatic) CaptureLibrary.TrackSaved(gif.FinalPath, LibraryKind.Recording);
                 return Print(gif.FinalPath, 0);
             }
             if (AnimationPlan.Kind(prefs.ImageFormat) == "apng")
@@ -435,19 +448,21 @@ public static class Program
                 using var apng = new AnimatedApngSink(folder);
                 for (int i = 1; i <= count; i++)
                 {
-                    var cap = IntervalCapture.CaptureBitmap(prefs, target);
+                    var cap = IntervalCapture.CaptureBitmapAsync(prefs, target).GetAwaiter().GetResult();
                     if (!apng.Add(cap, GifPlan.DelayHundredths(secs)))
                         return Print("Interval capture failed: frame size changed during the run (display layout changed).", 1);
                     if (i < count) Thread.Sleep(secs * 1000);
                 }
                 apng.Dispose();
+                if (automatic) CaptureLibrary.TrackSaved(apng.FinalPath, LibraryKind.Recording);
                 return Print(apng.FinalPath, 0);
             }
             for (int i = 1; i <= count; i++)
             {
-                Console.Out.WriteLine(IntervalCapture.CaptureOnce(prefs, target, folder, i));
+                Console.Out.WriteLine(IntervalCapture.CaptureOnceAsync(prefs, target, folder, i).GetAwaiter().GetResult());
                 if (i < count) Thread.Sleep(secs * 1000); // the interval itself is the feature; Ctrl+C ends the run
             }
+            if (automatic) CaptureLibrary.TrackSaved(folder, LibraryKind.Frames);
             return 0;
         }
         catch (Exception ex)

@@ -229,20 +229,20 @@ internal sealed partial class AppHost
                     {
                         if (gif is not null)
                         {
-                            var cap = IntervalCapture.CaptureBitmap(prefs, target);
+                            var cap = await IntervalCapture.CaptureBitmapAsync(prefs, target, ct);
                             if (!gif.Add(cap, GifPlan.DelayHundredths(seconds)))
                                 throw new InvalidOperationException("Frame size changed during the run (display layout changed).");
                         }
                         else if (apng is not null)
                         {
-                            var cap = IntervalCapture.CaptureBitmap(prefs, target);
+                            var cap = await IntervalCapture.CaptureBitmapAsync(prefs, target, ct);
                             if (!apng.Add(cap, GifPlan.DelayHundredths(seconds)))
                                 throw new InvalidOperationException("Frame size changed during the run (display layout changed).");
                         }
-                        else IntervalCapture.CaptureOnce(prefs, target, folder, shots + 1);
+                        else await IntervalCapture.CaptureOnceAsync(prefs, target, folder, shots + 1, ct);
                         shots++; failures = 0;
                     }
-                    catch (Exception ex) when (ex is not OutOfMemoryException)
+                    catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
                     {
                         Log.Error("Interval frame failed", ex);
                         if (++failures >= 3) { Notify("Interval capture stopped", "Three frames in a row failed. See the log.", null); break; }
