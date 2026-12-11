@@ -4,11 +4,13 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [S
 
 ## [Unreleased]
 
+## [0.41.1] - 2026-12-11
+
 ### Fixed
 
-- If the check for sensitive text fails in the desktop app, Snipit does not save or copy the capture.
-- If Windows cannot read text because the capture is too large, Snipit asks you to select a smaller area.
-- Press Tab to move between controls in the editor. Press Space to select a color. Screen readers read the color name and its selection state. Press F6 or Shift+F6 to move between annotations.
+- If automatic redaction cannot check for sensitive text, Snipit does not save or copy the capture.
+- If a capture is too large for Windows to read the text, Snipit asks you to select a smaller area.
+- Press Tab to move between controls in the editor. Press Space to select a color. The editor tells screen readers the color name and if it is selected. Press F6 or Shift+F6 to move between annotations.
 
 ## [0.41.0] - 2026-12-10
 

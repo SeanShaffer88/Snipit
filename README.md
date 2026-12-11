@@ -8,7 +8,7 @@ Capture a window, area, or individual control on Windows. Edit captures, record 
 
 Choose the Windows x64 installer or PortableApps edition. Press Print Screen or open the tray menu to choose a capture. See the Print Screen note before switching from another capture tool. Windows reads text by default. To use LensText instead, [download the separate bundle](https://github.com/SeanShaffer88/LensText/releases/tag/v1.2.0), select LensText in Settings, and point Snipit to the extracted folder.
 
-[Download and release notes](https://github.com/SeanShaffer88/Snipit/releases/tag/v0.41.0)
+[Download and release notes](https://github.com/SeanShaffer88/Snipit/releases/latest)
 
 **First capture:** Press **Print Screen**, then choose the kind of capture. You can also open **Capture** or **Record** from the tray menu.
 
@@ -113,7 +113,7 @@ names a missing monitor stops instead of capturing another one. Use
 
 ## Documents
 
-[CHANGELOG](CHANGELOG.md) · [DESCRIPTION](DESCRIPTION.md) · [AUDIT](AUDIT.md) · [REVIEW](docs/REVIEW.md) · [ARCHITECTURE](docs/ARCHITECTURE.md) · [CREDITS](CREDITS.md) · [ROADMAP](docs/ROADMAP.md) · [TEST-PLAN](docs/TEST-PLAN.md) · [BLUEPRINT](docs/BLUEPRINT.md)
+[CHANGELOG](CHANGELOG.md) · [DESCRIPTION](DESCRIPTION.md) · [AUDIT](AUDIT.md) · [REVIEW](docs/REVIEW.md) · [ARCHITECTURE](docs/ARCHITECTURE.md) · [DEVELOPER NOTES](docs/DEVELOPER-NOTES.md) · [CREDITS](CREDITS.md) · [ROADMAP](docs/ROADMAP.md) · [TEST-PLAN](docs/TEST-PLAN.md) · [BLUEPRINT](docs/BLUEPRINT.md)
 
 ## License
 
