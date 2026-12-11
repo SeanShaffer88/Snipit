@@ -170,7 +170,7 @@ jobs:
       - name: Validate portable packaging (PortableApps.com Format)
         shell: pwsh
         run: |
-          & packaging/build-paf.ps1 -PayloadDir publish -OutputDir (Join-Path $env:RUNNER_TEMP 'paf-check')
+          & packaging/build-paf.ps1 -PayloadDir publish -OutputDir (Join-Path $env:RUNNER_TEMP 'paf-check') -VerifyRootLaunch
           if (-not $?) { throw "Portable packaging failed." }
 
       - name: Report size

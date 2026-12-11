@@ -45,10 +45,9 @@ close_running = true
 # packaging/crimsoninstall.json. This replaces the portable zip the
 # releases carried up to v0.34.0.
 # package_version is not written here on purpose: paf-tree derives it
-# from version by padding to four parts (0.34.0 -> 0.34.0.0). close_exe
-# is not set either: the executable it would name is Snipit.exe, which
-# is the Start executable, and the official installer already checks
-# that one itself.
+# from version by padding to four parts (0.34.0 -> 0.34.0.0). The PAF
+# wrapper generates a root launcher that forwards to Snipit.exe and
+# puts CloseEXE=Snipit.exe in installer.ini.
 [paf]
 name = "Snipit Portable"
 appid = "SnipitPortable"

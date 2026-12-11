@@ -51,11 +51,8 @@
 #      HKCU (TrustKey), cannot set Start at login (StartAtLogin only
 #      acts for installed copies), and restores the Print Screen
 #      switch itself on exit, crash and logoff (PrintScreenKey). No
-#      launcher is generated: a portable run leaves no host state
-#      behind for one to clean, so the shared build is called with
-#      no launcher generator and -NoLauncher — the preflight then
-#      checks [Control] Start names the payload exe in the tree
-#      instead of requiring a launcher.
+#      launcher handles Snipit's data: the stock PortableApps launcher
+#      starts the real EXE under App\Snipit, where the runtime is.
 #   3. The hand-off: the shared build is called with the tree, the
 #      extracted builder folder, Snipit's banner
 #      (packaging/paf-banner.bmp, 328x628, 24-bit — validated below
@@ -107,7 +104,11 @@ param(
 
     # Where the built .paf.exe goes. Defaults to <repo>\dist-installer,
     # beside the Setup.exe build-setup.ps1 makes.
-    [string]$OutputDir
+    [string]$OutputDir,
+
+    # The hosted Windows runner opens the compiled root launcher with a
+    # non-interactive command and checks that it reaches the nested app.
+    [switch]$VerifyRootLaunch
 )
 
 $ErrorActionPreference = 'Stop'
@@ -314,6 +315,20 @@ try {
         throw "The package holds no PortableApps.comInstaller.exe at its root."
     }
     Write-Host "  builder: $((Get-Item -LiteralPath $builder).Length) bytes"
+
+    # The official wizard insists on a root EXE even when [Control] Start
+    # names a nested app. Generate a real launcher, not a .NET apphost copy.
+    $launcherPin = $pins.portableapps_launcher_generator
+    if (-not $launcherPin) { throw 'No PortableApps Launcher Generator pin.' }
+    $launcherPackage = Join-Path $pkgDir $launcherPin.asset
+    Get-Pinned $launcherPin.asset $launcherPin.url ([long]$launcherPin.size) $launcherPin.sha256 $launcherPackage $null
+    $launcherDir = Join-Path $pkgDir 'launcher-generator'
+    $r = Invoke-Program $sevenZip @('x', '-y', "-o$launcherDir", $launcherPackage) 120
+    if ($r.Code -ne 0) { throw "Cannot read the Launcher Generator package: $($r.Err)" }
+    $generatorExe = Join-Path $launcherDir 'PortableApps.comLauncherGenerator.exe'
+    if ((Get-Item -LiteralPath $generatorExe).VersionInfo.FileVersion -ne "$($launcherPin.version).0") {
+        throw 'The extracted Launcher Generator version does not match its pin.'
+    }
     # No branding here any more: the shared build copies this folder
     # to a temp dir and brands the COPY (banner + icon into its
     # App\installer slot, hash-checked) — the wizard compiles the
@@ -355,8 +370,8 @@ try {
     if (-not (Test-Path -LiteralPath $payloadExe)) {
         throw "The tree holds no payload exe at App\Snipit\Snipit.exe."
     }
-    # paf-tree also copies the apphost to the root. That copy cannot find
-    # Snipit.dll. appinfo.ini already points to the app inside App\Snipit.
+    # The compiler will write the real launcher at this name; first remove
+    # the unusable apphost copy left by paf-tree, only when it matches.
     $unusedCopy = Join-Path $tree 'SnipitPortable.exe'
     if (Test-Path -LiteralPath $unusedCopy) {
         if ((Sha256 $unusedCopy) -ne (Sha256 $payloadExe)) {
@@ -364,6 +379,17 @@ try {
         }
         Remove-Item -LiteralPath $unusedCopy
     }
+    $appInfo = Join-Path $tree 'App\AppInfo\appinfo.ini'
+    $infoText = [System.IO.File]::ReadAllText($appInfo)
+    $oldStart = '(?m)^Start=App[\\/]Snipit[\\/]Snipit\.exe(?=\r?$)'
+    if ($infoText -notmatch $oldStart) { throw 'Unexpected original PortableApps start path.' }
+    [System.IO.File]::WriteAllText($appInfo, ($infoText -replace $oldStart, 'Start=SnipitPortable.exe'))
+    $launcherConfigDir = Join-Path $tree 'App\AppInfo\Launcher'
+    New-Item -ItemType Directory -Path $launcherConfigDir | Out-Null
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'SnipitPortable.ini') -Destination $launcherConfigDir
+    $portableSource = Join-Path $tree 'Other\Source'
+    New-Item -ItemType Directory -Path $portableSource -Force | Out-Null
+    Copy-Item -LiteralPath (Join-Path $launcherDir 'Other\Source') -Destination (Join-Path $portableSource 'PortableAppsLauncher') -Recurse
     # The upgrade rule, written out (the PortableApps.com defaults):
     # App and Other are replaced on upgrade, Data is preserved.
     $installerIni = Join-Path $tree 'App\AppInfo\installer.ini'
@@ -371,7 +397,7 @@ try {
         throw "paf-tree already wrote App\AppInfo\installer.ini; refusing to overwrite it blindly."
     }
     [System.IO.File]::WriteAllText($installerIni,
-        "[MainDirectories]`r`nRemoveAppDirectory=true`r`nRemoveDataDirectory=false`r`nRemoveOtherDirectory=true`r`n")
+        "[CheckRunning]`r`nCloseEXE=Snipit.exe`r`n`r`n[MainDirectories]`r`nRemoveAppDirectory=true`r`nRemoveDataDirectory=false`r`nRemoveOtherDirectory=true`r`n")
     # The Data folder belongs in the tree: the package format keeps
     # user data there, and the shared preflight in release mode
     # requires the folder present before the wizard starts.
@@ -397,7 +423,7 @@ try {
     Write-Host '--- shared DevTools build (build-paf.ps1)'
     & $sharedBuild -PackageDir $tree -InstallerDir $builderDir `
         -Banner $bannerSrc -Icon $iconSrc -SevenZip $sevenZip `
-        -BuildTimeoutSec 900 -NoLauncher
+        -LauncherGeneratorDir $launcherDir -BuildTimeoutSec 900
 
     $paf = Join-Path $work $pafName
     if (-not (Test-Path -LiteralPath $paf)) {
@@ -409,8 +435,26 @@ try {
     }
     $inventory = Invoke-Program $sevenZip @('l', '-slt', $paf) 120
     if ($inventory.Code -ne 0 -or $inventory.Out -notmatch '(?m)^Path = App[\\/]Snipit[\\/]Snipit\.exe\r?$' -or
-        $inventory.Out -match '(?m)^Path = SnipitPortable\.exe\r?$') {
-        throw "$pafName must contain App\Snipit\Snipit.exe and no standalone apphost copy at its root."
+        $inventory.Out -notmatch '(?m)^Path = SnipitPortable\.exe\r?$') {
+        throw "$pafName must contain both the generated root launcher and the nested Snipit executable."
+    }
+    if ($VerifyRootLaunch) {
+        if (Get-Process -Name Snipit,SnipitPortable -ErrorAction SilentlyContinue) {
+            throw 'Close the Snipit processes before running the isolated portable launch check.'
+        }
+        $checkTree = Join-Path $work 'launch-proof\SnipitPortable'
+        $proofExtract = Invoke-Program $sevenZip @('x', '-y', "-o$checkTree", $paf) 120
+        if ($proofExtract.Code -ne 0) { throw "Cannot read back the built portable package: $($proofExtract.Err)" }
+        $packedRoot = Join-Path $checkTree 'SnipitPortable.exe'
+        $packedApp = Join-Path $checkTree 'App\Snipit\Snipit.exe'
+        if ((Sha256 $packedRoot) -eq (Sha256 $packedApp)) { throw 'The packaged launcher is a copy of the payload.' }
+        $checkData = Join-Path $checkTree 'Data'
+        New-Item -ItemType Directory -Path $checkData -Force | Out-Null
+        $check = Invoke-Program $packedRoot @('--trust-key-check') 20
+        if ($check.Code -ne 0 -or -not (Test-Path -LiteralPath (Join-Path $checkData 'trust.key'))) {
+            throw "The packaged root launcher did not reach Snipit and write into its own Data folder: $($check.Err)"
+        }
+        Write-Host 'Verified the generated root launcher reaches the packaged app and the app keeps its test key in Data.'
     }
 
     $outFile = Join-Path $OutputDir $pafName

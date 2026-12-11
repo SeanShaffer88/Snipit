@@ -67,7 +67,7 @@ jobs:
         # PortableApps.com Installer; both tools are hash-pinned in
         # packaging/crimsoninstall.json and verified before they run.
         # This replaces the portable ZIP the releases carried up to v0.34.0.
-        run: ./packaging/build-paf.ps1 -PayloadDir dist/files -OutputDir dist-installer
+        run: ./packaging/build-paf.ps1 -PayloadDir dist/files -OutputDir dist-installer -VerifyRootLaunch
 
       - name: SHA256SUMS.txt
         shell: pwsh

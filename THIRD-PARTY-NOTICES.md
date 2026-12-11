@@ -4,7 +4,7 @@ Snipit's own code uses **no third-party packages** — it is written
 against the .NET 10 base libraries, WPF, Windows Forms (tray icon), UI
 Automation and Win32/WinRT in-box APIs only.
 
-Release builds bundle one third-party tool:
+Release builds include these separate third-party tools:
 
 ## FFmpeg (bundled executable)
 
@@ -28,3 +28,13 @@ Release builds bundle one third-party tool:
   feature; everything else in Snipit is unaffected.
 - **Why it is bundled:** owner-approved dependency (2026-11-13) so the
   format breadth works out of the box, offline, with nothing to install.
+
+## PortableApps.com Launcher (portable edition only)
+
+The portable installer contains a separate launcher built from the official
+PortableApps.com Launcher 2.2.9. It starts Snipit from its packaged app folder.
+The launcher uses the GNU General Public License, version 2 or later.
+The license and original launcher source are included in
+`Other/Source/PortableAppsLauncher`. The Snipit-specific configuration is
+in `App/AppInfo/Launcher/SnipitPortable.ini`. The official generator package
+and exact SHA-256 are recorded in `packaging/crimsoninstall.json`.

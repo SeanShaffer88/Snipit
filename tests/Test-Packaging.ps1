@@ -76,7 +76,16 @@ if (-not (Test-Path -LiteralPath $pafScriptPath)) {
     if ($pafScript -notmatch 'tools-manifest\.json') { $problems.Add('build-paf.ps1 does not fetch the shared tools-manifest.json (the shared build checks the installer pin against it)') }
     if ($pafScript -notmatch '\$sharedBuild') { $problems.Add('build-paf.ps1 never calls the shared build it fetches') }
     if ($pafScript -notmatch '-Banner \$bannerSrc') { $problems.Add('build-paf.ps1 does not hand the shared build the custom banner (packaging/paf-banner.bmp)') }
-    if ($pafScript -notmatch '-NoLauncher') { $problems.Add('build-paf.ps1 does not pass -NoLauncher to the shared build (Snipit has no PAL launcher; without it the preflight demands one)') }
+    if ($pafScript -notmatch '-LauncherGeneratorDir\s+\$launcherDir') { $problems.Add('build-paf.ps1 does not generate the real root launcher') }
+    $launcherConfig = Join-Path $repoRoot 'packaging\SnipitPortable.ini'
+    if (-not (Test-Path -LiteralPath $launcherConfig) -or
+        (Get-Content -LiteralPath $launcherConfig -Raw) -notmatch '(?m)^ProgramExecutable=Snipit\\Snipit\.exe\r?$') {
+        $problems.Add('SnipitPortable.ini must start the nested executable with its runtime')
+    }
+    if ($ciYml -notmatch 'build-paf\.ps1[^\r\n]*-VerifyRootLaunch' -or
+        $releaseYml -notmatch 'build-paf\.ps1[^\r\n]*-VerifyRootLaunch') {
+        $problems.Add('The build and release workflows must test the root launcher from the compiled portable package')
+    }
 }
 
 if (-not (Test-Path -LiteralPath $pinsPath)) {
@@ -89,6 +98,9 @@ if (-not (Test-Path -LiteralPath $pinsPath)) {
         }
         if ($pins.portableapps_installer.sha256 -notmatch '^[0-9a-f]{64}$' -or [long]$pins.portableapps_installer.size -le 0) {
             $problems.Add('crimsoninstall.json: the portableapps_installer pin needs a sha256 and a size')
+        }
+        if ($pins.portableapps_launcher_generator.sha256 -notmatch '^[0-9a-f]{64}$' -or [long]$pins.portableapps_launcher_generator.size -le 0) {
+            $problems.Add('crimsoninstall.json: the Launcher Generator package needs a sha256 and a size')
         }
         $toolsPin = $pins.devtools_paf_tools
         if (-not $toolsPin) {
