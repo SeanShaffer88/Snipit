@@ -60,6 +60,7 @@ The installer enables **Start at login** by default. To turn it off, clear **Sta
 | Auto-effect | Optional Border or Grayscale applied to every still capture (baked in, at capture time). |
 | Copy text | Optional: recognise the text in a capture with the selected text reader and copy it to the clipboard alongside the image. |
 | Redact | Covers detected emails, card numbers, IP addresses, phone numbers, and keys. If the text check fails, Snipit does not save or copy the capture. This option does not apply to command-line or interval captures. Review the result before sharing. |
+| Screen ruler | Right-click the Snipit tray icon and select **Measure area**. Drag to read the dimensions in pixels. Nothing is captured. `Snipit.exe --measure` returns the chosen bounds as JSON after you press Enter. |
 | Pin to screen | Editor → **Pin**: the capture floats above every window; drag to move, mouse wheel to resize, ✕ or Esc to unpin. |
 | Combine to PDF | Tray → **Combine images into a PDF…**: pick several images, get one multi-page PDF in the output folder. |
 | Webcam overlay | Recorder options add **Mirror webcam** (natural self-view) and **Round webcam** (circular bubble). |

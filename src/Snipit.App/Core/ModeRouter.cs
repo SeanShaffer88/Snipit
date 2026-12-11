@@ -41,7 +41,7 @@ internal sealed class ModeRouter
 
     // ---- full session (hotkey 1 / tray) --------------------------------------------------------
 
-    public async Task RunSessionAsync(bool scroll = false, bool text = false)
+    public async Task RunSessionAsync(bool scroll = false, bool text = false, Action<RectPx>? measured = null)
     {
         if (IsBusy) return;
         _sm.TryTransition(AppState.ModeMenu);
@@ -51,7 +51,7 @@ internal sealed class ModeRouter
         using var overlays = new OverlayHost(monitors, OverlayStyle.From(Prefs));
         using var hook = new InputHook();
         hook.PanicEscape = cts.Cancel;   // Esc three times quickly always ends the session, whatever the picker is doing
-        var ctx = new PickerContext { Overlays = overlays, Hook = hook, Prefs = Prefs, Uia = _uia, SavePrefs = _persistPrefs, DelaySeconds = Prefs.DefaultDelaySeconds, FullTarget = FullScreenTarget.Parse(Prefs.FullScreenTarget), ScrollCapture = scroll };
+        var ctx = new PickerContext { Overlays = overlays, Hook = hook, Prefs = Prefs, Uia = _uia, SavePrefs = measured is null ? _persistPrefs : null, DelaySeconds = Prefs.DefaultDelaySeconds, FullTarget = FullScreenTarget.Parse(Prefs.FullScreenTarget), ScrollCapture = scroll };
         if (text) ctx.DelaySeconds = 0;   // the box is drawn live; a countdown cannot help reading text
 
         // Watchdog (§11): a stuck overlay must never trap the user. 60 s without input ends the session.
@@ -68,16 +68,16 @@ internal sealed class ModeRouter
             dog.Start();
 
             PickResult? result = null;
-            var mode = scroll ? PickMode.Element : text ? PickMode.Text : PickMode.Menu;
+            var mode = scroll ? PickMode.Element : text ? PickMode.Text : measured is not null ? PickMode.Region : PickMode.Menu;
             bool viaMouse = false;   // the switch that armed the next picker came from a bar click
             if (scroll) _sm.TryTransition(AppState.ElementPicking);
-            else if (text) _sm.TryTransition(AppState.RegionPicking);
+            else if (text || measured is not null) _sm.TryTransition(AppState.RegionPicking);
             while (result is null)
             {
                 PickerBase picker = mode switch
                 {
                     PickMode.Element => new ElementPicker(ctx),
-                    PickMode.Region => new RegionPicker(ctx, captureOnRelease: true),
+                    PickMode.Region => new RegionPicker(ctx, captureOnRelease: measured is null, measureOnly: measured is not null),
                     PickMode.FixedRegion => new FixedRegionPicker(ctx),
                     PickMode.Window => new WindowPicker(ctx),
                     PickMode.FullScreen => new FullScreenPicker(ctx),
@@ -91,7 +91,7 @@ internal sealed class ModeRouter
                 switch (outcome.Kind)
                 {
                     case PickKind.Cancel:
-                        if (mode == PickMode.Menu || cts.IsCancellationRequested) return;
+                        if (mode == PickMode.Menu || measured is not null || cts.IsCancellationRequested) return;
                         mode = PickMode.Menu;                       // Esc in a picker → mode menu (§3A, §3D.3)
                         _sm.TryTransition(AppState.ModeMenu);
                         break;
@@ -107,6 +107,15 @@ internal sealed class ModeRouter
                 }
             }
 
+            if (measured is not null)
+            {
+                // Measurements use physical picker coordinates only. Do not remember a last
+                // capture or route through an image snapshot, clipboard, OCR or exporter.
+                hook.Dispose();
+                await overlays.CloseAndAwaitAsync();
+                measured(result.Rect);
+                return;
+            }
             _sm.TryTransition(AppState.Captured);
             if (mode == PickMode.Text) { await FinishTextAsync(result, overlays, hook); return; }
             await FinishCaptureAsync(result, ctx, overlays, hook, cts.Token);

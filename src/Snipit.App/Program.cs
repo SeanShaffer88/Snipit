@@ -15,6 +15,7 @@ public static class Program
 @"Snipit " + Version + @"
   Snipit.exe                         start in the tray
   Snipit.exe --list-monitors           list monitor numbers and bounds as JSON (no capture)
+  Snipit.exe --measure                 open the ruler and print the chosen area in physical pixels as JSON
   Snipit.exe --list-captures           list saved captures and tags as JSON (no capture or text scan)
   Snipit.exe --fullscreen [options]  one-shot capture, then exit
       --all            capture every monitor (default: monitor under the cursor)
@@ -78,6 +79,8 @@ public static class Program
             var proofApp = new Application();
             return proofApp.Run(new CaptureLibraryWindow(CaptureLibrary.Local(), Exporter.OutputFolder(prefs), _ => { }, () => { }));
         }
+        if (Has("--measure"))
+            return args.Length == 1 ? MeasureArea() : Print("Use --measure by itself.", 2);
         if (Has("--help") || Has("-h") || Has("/?")) return Print(Usage, 0);
         if (Has("--version")) return Print("Snipit " + Version, 0);
         if (Has("--clean")) return Clean();
@@ -171,6 +174,32 @@ public static class Program
             app.Dispatcher.BeginInvoke(() => host.OpenEditorImage(editorPath, "Editor test"));
         }
         return app.Run();
+    }
+
+    private static int MeasureArea()
+    {
+        try
+        {
+            using var uia = new UiaWorker();
+            var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+            var prefs = PrefsStore.ReadOnly(AppPaths.PrefsPath);
+            RectPx? measured = null;
+            string? error = null;
+            var router = new ModeRouter(prefs, uia, (_, detail, _) => error = detail, () => { });
+            app.Startup += async (_, _) =>
+            {
+                try { await router.RunSessionAsync(measured: rect => measured = rect); }
+                catch (Exception ex) { error = ex.Message; }
+                finally { app.Shutdown(); }
+            };
+            app.Run();
+            if (error is not null) return Print(error, 1);
+            if (measured is not { } box) return Print("Measurement cancelled.", 1);
+            return Print(System.Text.Json.JsonSerializer.Serialize(new
+                { x = box.X, y = box.Y, width = box.Width, height = box.Height }), 0);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        { return Print("Could not open the ruler: " + ex.Message, 1); }
     }
 
     private static int ListCaptures()

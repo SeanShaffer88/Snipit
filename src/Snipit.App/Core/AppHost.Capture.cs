@@ -40,6 +40,9 @@ internal sealed partial class AppHost
 
     private Task CaptureScrollingAsync() => DispatchCaptureActionAsync(() => _router.RunSessionAsync(scroll: true));
 
+    private Task MeasureAreaAsync() => DispatchCaptureActionAsync(() => _router.RunSessionAsync(measured: rect =>
+        Notify("Area measured", $"{rect.Width} x {rect.Height} pixels.", null)));
+
     private Task CaptureColorAsync() => DispatchCaptureActionAsync(() => _router.RunColorPickAsync());
 
     private Task CaptureFullScreenAsync() => DispatchCaptureActionAsync(() => _router.RunInstantFullScreenAsync());

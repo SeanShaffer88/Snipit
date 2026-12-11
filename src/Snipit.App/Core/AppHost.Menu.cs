@@ -92,6 +92,8 @@ internal sealed partial class AppHost
             "Drag a box around on-screen text: Snipit reads it with the built-in OCR and opens it for selecting and copying."), CaptureTextAsync);
         _commands.Register(new CommandDef(CommandIds.CaptureScrolling, "Scrolling capture…", cap,
             "Pick a scrollable element and capture its full content as one tall image."), CaptureScrollingAsync);
+        _commands.Register(new CommandDef(CommandIds.MeasureArea, "Measure area", cap,
+            "Measure a screen rectangle in pixels without taking a screenshot."), MeasureAreaAsync);
         _commands.Register(new CommandDef(CommandIds.CaptureColor, "Pick colour…", cap,
             "Pick any pixel on screen: shows its colour in a magnifier and copies it as HEX, RGB, HTML, C++ or Delphi text (1-5 or Tab changes the format)."), CaptureColorAsync);
         _commands.Register(new CommandDef(CommandIds.CaptureFullScreen, "Full screen now", cap,

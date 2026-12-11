@@ -15,6 +15,7 @@ public static class CommandIds
     public const string CaptureText = "capture.text";
     public const string CaptureScrolling = "capture.scrolling";
     public const string CaptureColor = "capture.color";
+    public const string MeasureArea = "capture.measure";
     public const string CaptureFullScreen = "capture.fullscreen";
     public const string CaptureAllScreens = "capture.allscreens";
     public const string CaptureRepeatLast = "capture.repeat";
