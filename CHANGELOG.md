@@ -11,6 +11,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [S
 - If automatic redaction cannot check for sensitive text, Snipit does not save or copy the capture.
 - If a capture is too large for Windows to read the text, Snipit asks you to select a smaller area.
 - Press Tab to move between controls in the editor. Press Space to select a color. The editor tells screen readers the color name and if it is selected. Press F6 or Shift+F6 to move between annotations.
+- New portable installs no longer include a second Snipit file that cannot start. To start it without the PortableApps menu, open `App\Snipit\Snipit.exe` in the portable folder.
 
 ## [0.41.0] - 2026-12-10
 
