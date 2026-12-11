@@ -1,124 +1,49 @@
 # Roadmap
 
-Goal: eventually cover the full feature list Sean supplied (screen capture, recording, annotation, AI/smart tools, library, sharing, utilities).
+Snipit captures and records on Windows, edits screenshots, and keeps files on the device. The latest [release](https://github.com/SeanShaffer88/Snipit/releases/latest) and the work on `main` are not necessarily the same build. This plan records what is still needed and how to check it. An old release or an unused helper is not evidence that the current app offers a feature.
 
-**Status through [v0.28.3](https://github.com/SeanShaffer88/Snipit/releases/tag/v0.28.3).** ✅ Implemented · 🔜 Planned · ❓ Needs a design or scope decision · ⛔ Outside the offline scope unless approved.
+## Delivered and verified
 
-Implementation status comes from the source and release history. The Windows field test covered the v0.16.0 x64 installer and portable build, live UI and Print Screen behavior, SharpSnip settings carryover, and uninstall cleanup. See [Windows field verification](../CHANGELOG.md#windows-field-verification), [AUDIT.md](../AUDIT.md), and [TEST-PLAN.md](TEST-PLAN.md).
-
-The published v0.28.3 Windows packages passed install, upgrade and uninstall checks. The portable build passed Explorer JPG paste, Settings scrolling and save controls, and silent Quick Mode through automated hotkey dispatch. [Windows verification run](https://github.com/SeanShaffer88/Snipit/actions/runs/43762378605)
-
-The phase order is a proposal. Each phase ends in a tagged release with README, changelog and tests updated.
-
-## Next milestone
-
-🔜 **Standalone line tool.** Add straight-line annotations with editable endpoints and the editor's existing colour, width, and undo controls. This completes the line portion of [Phase 2](#phase-2--annotation-and-editing).
-
-## Capture launcher and workflow
-
-The launcher brings Snipit's existing capture, recording and on-screen drawing commands together. See the [Snap Pro 26 manual](https://support.ashampoo.com/hc/en-us/articles/38161844161810-Snap-Pro-26-Manual) for the reference workflow.
-
-| Follow-up | Builds on |
+| Goal | Current entry point and evidence |
 |---|---|
-| Opt-in hover launcher with adjustable screen-edge position | Half-honeycomb launch panel and existing display selection |
-| Editable Live Edit objects with a click-through viewing mode | Draw on screen and the editor's annotation tools |
-| Searchable capture gallery | Recent captures, local output folder and Windows OCR |
-| Video trimming and joining | Recording and the bundled FFmpeg export path |
+| Ordinary captures | Print Screen or the tray opens Region, Window, Element, Full screen, and Scrolling. The tray also offers repeat, preset, timed interval, delayed, polygon, and freehand captures. Delay handles a menu that closes when you click it. See [README](../README.md) and [capture workflow code](../src/Snipit.App/Core/ModeRouter.cs). Physical multi-monitor checks are below. |
+| Capture editor | The editor places and edits shapes, lines, arrows, labels and steps; Save and Copy flatten them. Standalone line endpoints are in [ShapeTransform](../src/Snipit.Core/ShapeTransform.cs). Undo and zoom are bounded. Color controls and keyboard navigation passed the [real editor test](../tests/Test-EditorA11y.ps1). |
+| Capture and editor privacy | Auto-redaction prevents copy, save, and workflows if text could not be checked ([#108](https://github.com/SeanShaffer88/Snipit/pull/108), released in 0.41.1). Manual Redact covers what you see, including annotations. Saving and reopening must not reveal the old pixels, underlying annotation text, or undo. The [Windows editor test](../tests/Snipit.WindowsEditorTest/Program.cs) covers this on `main` ([#110](https://github.com/SeanShaffer88/Snipit/pull/110), not yet released). |
+| Editable projects | Editor → Save editable project; tray → Open image. The project keeps the current image and editable annotations. The [Windows editor test](../tests/Snipit.WindowsEditorTest/Program.cs) verifies edits after reopen, redaction, and no replacement if the old project is locked. No upload or new package. [#110](https://github.com/SeanShaffer88/Snipit/pull/110), not yet released. |
+| Still export and workflow | PNG, JPEG, BMP, TIFF, GIF, PDF, and TGA; supported commands, folder selection and format options are in `--help`. [Encoder proof](../tests/Test-ExportFormats.ps1) checks five formats against independent decoders. The [Clipboard proof](../tests/Test-ClipboardFormats.ps1) checks Explorer JPG paste and image formats. A workflow may run an external program only after local approval. |
+| Text | Text mode and optional capture-time text copy use local OCR. Windows OCR is the default. LensText is optional and falls back to Windows OCR; it is not included in the installer. See [OCR proof](../tests/Test-OcrEngines.ps1). |
+| Recording | Tray → Record screen or `--record`: monitor/region, MP4 or GIF, pause/resume, duration/size limits, optional microphone/system audio/webcam, and one-shot scheduling. Files can be converted with FFmpeg presets. That does not mean a video-editing timeline exists. See [recorder](../src/Snipit.App/Core/RecorderWindow.cs) and checks below. |
+| Print Screen and Windows packages | Windows CI verifies exit, crash recovery, logoff, uninstall and closing the old installed copy on upgrade. The published PortableApps 0.41.0 → 0.41.1 wizards were also run in one disposable Windows 11 x64 guest folder. The old Data marker and trust key were unchanged and the **new root launcher** started version 0.41.1, which could read the same key. This does not prove physical-display or audio behavior. |
 
-## Phase 0 — Capture foundation
+## Finish or verify next
 
-Blueprint v2 shipped in v0.1 with element, region, window and full-screen capture, multi-monitor support, delay, the editor, clipboard and export.
+| Goal | Status | Pass condition |
+|---|---|---|
+| Auto-redaction on every still route | In review: [#114](https://github.com/SeanShaffer88/Snipit/pull/114). Earlier CLI still and interval paths did not apply the setting. | One-time and interval images (including frames sent to GIF and APNG) contain the masked pixels, never unreviewed frames. A failed text check keeps the original private. Screen recording is not subject to still OCR. |
+| Capture Library and automatic names | In review: [#111](https://github.com/SeanShaffer88/Snipit/pull/111). Existing release has Recent. | Find a synthetic capture by filename, tag and a word visible only inside the image. Keep no OCR text on disk. A new capture follows the chosen file and dated-folder patterns; old names still work and no capture is overwritten. |
+| Pen, rectangle highlighter and callout | In review: [#112](https://github.com/SeanShaffer88/Snipit/pull/112). Old versions and the renderer already know these shapes; the current toolbox does not expose them. | Draw over a blank image; the pen shows bends and resizes with its path; the highlight remains translucent; the callout label can be moved without moving the arrow target. Verify undo and exported pixels. |
+| Crop and basic adjustments | In review: [#113](https://github.com/SeanShaffer88/Snipit/pull/113) restores crop, rotate, flips, grayscale and invert. | Select a rectangle, save only that region, rotate or flip without changing other pixels, then undo to the exact original image and editable annotations. |
+| Former editor actions | Open. Earlier versions had resize, watermark, detailed color adjustments, frames/shadow/torn/wave, cut-out strips, stamps/connectors, spotlight/magnify, and OCR text replace; do not assume all are still reachable. | For each action, a batch/helper method alone is not enough: verify that a user can reach it, see its effect, undo it, and export matching pixels. Restore only actions still part of the supported editor. |
+| Fill, eraser and retouch | Planned. Blur/Redact are not substitutes. | Fill only the contiguous region from the clicked pixel with a bounded algorithm. Define eraser and retouch behavior before adding them; prove edits and Undo do not destroy unrelated pixels or reveal redacted content. |
+| Color palette, quick styles and editor options | Partial. Color picker supports HEX, RGB, HTML, C++ and Delphi; the editor has a named fixed palette. | Open an optional palette or style picker, choose and persist a custom color/preset without recoloring older annotations. New options must fit at the minimum editor width and remain accessible by keyboard. |
+| Capture a menu | Partial. Countdown works; a distinct shortcut was never finished. | Invoke a menu-specific command from the existing launcher without binding another global key by default, open a menu, capture only the intended area, and cancel without saving. |
+| Hover launcher | Proposed, not a default. | When explicitly enabled, the selected monitor edge reveals it without taking focus, recording or capturing. It must not activate from a drag or during full-screen use. Disable it from Settings. |
+| Editable on-screen drawing | Proposed. The v0.29 scope change removed Live Draw; editor objects returned later. | If restored, show/edit a local overlay on the intended monitor, switch to click-through without losing drawing, stop reliably, and keep recording overlay behavior explicit. Do not count ordinary image editing as Live Draw. |
+| Ruler and whiteboard | Planned. | Ruler shows physical pixels correctly across 100%/150% displays without capturing them. Blank whiteboard uses existing annotation, Save, and Undo with no screenshot input. |
+| Scheduled still | Planned. Interval is not one-shot scheduling. | Schedule one capture of a chosen target, show time/target and allow cancel, take no capture after missed sleep/logoff. No start-at-login task or schedule persistence by surprise. |
+| Window recording | Planned. Region recording is not a window target. | Move the selected window and cover it with another window during recording. Only the chosen window may be captured; closing it stops or fails safely, never switching to a monitor. |
+| Recording webcam blur/switch and cursor effects | Planned. Plain picture-in-picture and pointer capture do not satisfy the extras. | Deliberately switch named cameras with visible status. If blur is promised, prove no unblurred frames escape when it fails. Optional click emphasis aligns with captured cursor/time and marks presses only when enabled. |
+| FFmpeg clip and frame utilities | Unverified scope. Earlier plans mention trimming, joining, extracting frames and combining image sequences; [current product parity](../PARITY.md) explicitly excludes a video editor. | Confirm which bounded file utilities are intended before changing the app. Each adopted command must preserve the input, give a readable error on unsupported media, and produce a file that plays back with the expected duration, audio and ordering. |
 
-## Phase 1 — Capture breadth
+## Separate Windows checks
 
-| Feature | Status |
-|---|---|
-| Full-screen, all monitors, or a numbered monitor | ✅ Capture mode bar and CLI |
-| Window under the cursor | ✅ Window mode, with whole-window or client-area capture. The standalone active-window hotkey was retired in v0.10. |
-| Rectangular region | ✅ Since v0.28.0, releasing a normal drag confirms the selection and starts the capture or configured countdown. Shift-drag keeps the selection open for adjustments or multiple areas. |
-| Fixed-size / exact-dimension region | ✅ v0.3 |
-| Repeat last capture / preset region | ✅ Tray menu |
-| Delayed capture | ✅ |
-| Interval capture (every N seconds) | ✅ v0.3 |
-| Object and window-control capture | ✅ Element mode |
-| Menu capture | ✅ Capture delay. A dedicated menu-capture shortcut is pending. |
-| Print Screen replaces Snipping Tool | ✅ Sole global hotkey since v0.10. Exit Snipit or use `--restore-printscreen` before uninstalling. |
-| Quick Mode | ✅ v0.28.0. Print Screen captures the configured full-screen target immediately, without opening the capture toolbox. |
-| Silent snips | ✅ v0.28.3. Successful still captures are silent. Save and clipboard failures can still alert when notifications are enabled. |
-| Dark Settings and capture mode bar | ✅ TesselGUI revision 3, with a movable capture bar since v0.14. v0.28.3 groups related Settings controls in a scrollable window with Save and Cancel always visible. |
-| Multiple-area capture | ✅ v0.19. In Region mode, press A to save up to 16 rectangles, then Enter to combine the selected areas into one image. |
-| Hand Print Screen back automatically on uninstall | ❓ Requires an uninstall hook in the installer. Writing the setting at install time would change the user's Print Screen behavior. |
-| Freehand and polygon capture | ✅ Drag to draw freehand or click vertices to draw a polygon (v0.27.0). Save as PNG to preserve transparency outside the outline. |
-| Scrolling capture | ✅ v0.5.0. Uses UI Automation ScrollPattern where available, with a wheel-and-stitch fallback. |
-| Capture backend | ✅ Windows Graphics Capture for stills, with a GDI fallback |
-| Webcam still | ❓ WinRT MediaCapture design |
-| Printer capture | ❓ Virtual printer driver |
+- **Mixed DPI and displays:** repeat capture on two physical displays at 100%/150% or 200%, including negative coordinates; drag the editor between both, remove a monitor, and check the capture bounds and overlay geometry.
+- **Accessible interaction:** Narrator reads the picker, countdown, editor controls, selection changes, and failure messages without needing a mouse. UI Automation names or offscreen tests do not substitute for this.
+- **Recording devices:** test real system audio, microphone, webcam, cancellation and device unplug. Play back each known sound and image and verify pause/resume sync. Test ordinary recording without webcam or microphone as well.
+- **Operating systems:** separately verify supported Windows desktop versions on clean installs; a hosted runner or one Windows 11 guest does not cover every version or physical device.
 
-## Phase 2 — Annotation and editing
+## Decisions needed before work
 
-| Feature | Status |
-|---|---|
-| Arrows, shapes, text, pen, highlighter, pixelation, crop | ✅ |
-| Numbered step markers, callouts, stamps | ✅ Step markers in v0.7, callouts and stamps in v0.25 |
-| Lines and connectors | ✅ Connector in v0.26.0 draws a right-angle elbow with endpoint dots. Near-axis drags draw a straight connector. 🔜 Standalone line tool. |
-| Spotlight and magnify annotations | ✅ Spotlight in v0.22, magnify in v0.23 |
-| Manual redaction | ✅ Selective pixelation. 🔜 Dedicated manual redaction workflow. |
-| Rotate, flip, grayscale, invert | ✅ v0.5.0 |
-| Resize, watermark, brightness and contrast | ✅ v0.7. The brightness and contrast controls moved into Adjust in v0.20. |
-| Sharpen, saturation, hue, and colour balance | ✅ Sharpen and saturation in v0.21, hue and colour balance in v0.24 |
-| Frame, Shadow, Torn, and Wave effects | ✅ Frame and Shadow in v0.12, Torn and Wave in v0.15, configurable Effects dialog in v0.17 |
-| Cut out a strip | ✅ v0.18. Remove a strip and join the remaining sides. |
-| Fill, eraser / retouch | 🔜 |
-| Eyedropper with HEX, RGB, HTML, C++, and Delphi output | ✅ v0.12. A palette generation helper exists in Core. 🔜 Palette UI. |
-| Dark editor and portable mode | ✅ TesselGUI revision 3 editor since v0.20. A `data` folder beside the executable enables portable mode. |
-| Quick styles, selectable themes, and toolbar customisation | 🔜 |
-| Shortcuts | ✅ Single-key editor shortcuts can be disabled since v0.25.5. Configurable global capture hotkeys were retired in v0.10. |
-
-## Phase 3 — Library, export, and utilities
-
-| Feature | Status |
-|---|---|
-| Recent captures | ✅ Tray list in v0.7. 🔜 Searchable library, tags, filters, sorting controls and history gallery. |
-| Custom file-naming patterns, automatic folder organisation | 🔜 |
-| Export PNG, JPG, BMP, TIFF, GIF, and PDF | ✅ Includes a lossless single-image PDF writer |
-| Paste a capture into File Explorer | ✅ v0.28.3. Ctrl+V pastes a `.jpg` file into the open folder. Image-aware apps can still paste PNG or bitmap data. |
-| APNG and FFmpeg export | ✅ v0.8. FFmpeg converts recordings and GIFs to supported video or audio formats. |
-| Export PSD / TGA | ❓ Custom writers, low priority |
-| External editor | ✅ v0.7 |
-| Local workflows | ✅ v0.8 for after-capture and after-recording tasks. Recording conversion arrived in v0.9. Existing program-launching workflows may require approval in Settings from v0.25.1. |
-| Proprietary editable format (layers kept) | 🔜 |
-| Insert into Office documents | ❓ COM automation per app |
-| Capture magnifier and pixel readout, colour picker, drawing on screen | ✅ Available in Region mode or from the tray, depending on the tool |
-| On-screen ruler and dedicated whiteboard | 🔜 |
-| Hideable tray icon | ✅ v0.6.0. Running Snipit again restores it. |
-| Start at login | ✅ v0.28.1. Enabled by default for installed copies and configurable in Settings. |
-| Installer cleanup and portable download | ✅ v0.28.1 removes `Uninstall.exe` while preserving settings. v0.28.2 compresses the portable ZIP. |
-| Scheduling and context-menu quick actions | ✅ Interval still captures, one-shot recorder scheduling, and tray quick actions. 🔜 Schedule a still capture for a specific time. |
-
-## Phase 4 — Text recognition
-
-| Feature | Status |
-|---|---|
-| OCR and copy text from an image | ✅ v0.5.0. Uses `Windows.Media.Ocr` and the installed Windows OCR languages. |
-| OCR find and replace | ✅ v0.7 editor tool |
-| Text-inside-image search | 🔜 Builds on OCR and a library index |
-| Smart Redact (auto-find emails, numbers, keys) | ✅ v0.5.0. Detection and box mapping run offline. |
-
-## Phase 5 — Recording
-
-| Feature | Status |
-|---|---|
-| Monitor and region recording to MP4 or animated GIF | ✅ Auto-save, pause and resume, frame-rate and quality settings, duration and file-size limits, and original size or 1080p/720p/480p caps. 🔜 Dedicated window recording. |
-| System audio and microphone | ✅ WASAPI system loopback and microphone capture |
-| Webcam picture-in-picture | ✅ Optional webcam overlay. 🔜 Background blur and camera switching. |
-| Drawing on screen while recording | ✅ Live annotations. 🔜 Cursor highlighting and click animation. |
-| Trim or combine clips, convert an image sequence to video, extract frames | ❓ |
-| GIF from screen activity or a recording | ✅ Direct GIF recording, animated GIF from interval capture, and FFmpeg GIF export |
-| Audio noise removal | ❓ DSP design or library |
-
-## Needs a decision before any work (⛔ / ❓)
-
-- **Cloud and sharing** (share links, Dropbox/Drive/OneDrive/Box, Slack/Teams, email, social, FTP, YouTube, short links, cloud sync, enterprise SSO/analytics) need a network decision. Snipit is offline by charter. Proposed integrations would be optional and off by default. A Windows share sheet or `mailto:` flow can hand off to another app.
-- **AI features** (AI Step Capture, AI background removal, AI captions/chapters, AI redaction risk scoring, Simplify, Smart Move) need a model and a decision about local model files, licensing, runtime dependencies and network use.
-- **New packages**, such as SQLite for the library or an ONNX runtime for local AI, need a dependency decision and pinned versions.
-- **Enterprise tier** (SSO, team analytics, custom branding, unlimited storage) is outside the current single-user scope.
+- **Offline remains the default and current scope:** networking, accounts, telemetry, cloud upload, sharing links, and enterprise features are not roadmapped work. No local model runtime, background removal or auto-captioning is implied by OCR.
+- **Not a video timeline or a plugin host:** the current conversion presets and controlled CLI/workflows are the supported interfaces.
+- **Webcam stills, virtual printer, PSD, Office insertion, noise removal, and new dependencies** need an explicit design decision and clear ownership of drivers, formats, licenses, or hardware. TGA does not imply PSD. Do not expand setup privileges to deliver an optional tool.
