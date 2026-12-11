@@ -122,6 +122,8 @@ internal sealed partial class AppHost
             () => { });
         _commands.Register(new CommandDef(CommandIds.LibraryBrowse, "Find captures.", lib,
             "Browse and search captures, recordings, and your tags."), ShowCaptureLibrary);
+        _commands.Register(new CommandDef(CommandIds.LibraryNewWhiteboard, "New whiteboard", lib,
+            "Open a blank image for drawing. Does not take a screenshot."), () => DispatchCaptureAction(OpenWhiteboard));
         _commands.Register(new CommandDef(CommandIds.LibraryOpenImage, "Open image…", lib,
             "Choose an image to open in the editor."), () => DispatchCaptureAction(OpenImage));
         _commands.Register(new CommandDef(CommandIds.LibraryOpenOutput, "Open output folder", lib,

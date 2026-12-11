@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.IO.Compression;
 using System.Text.Json;
+using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Snipit.Core;
 
@@ -20,7 +21,19 @@ internal static class EditorDocument
     internal sealed record Contents(BitmapSource Image, IReadOnlyList<EditShape> Shapes, int NextStep);
     private sealed record Metadata(int Version, EditShape[] Shapes, int NextStep);
 
-    public static void Save(string path, BitmapSource image, IReadOnlyList<EditShape> shapes, int nextStep)
+    public static BitmapSource CreateWhiteboard(int width = 1280, int height = 720)
+    {
+        if (width is < 16 or > 4096 || height is < 16 or > 4096)
+            throw new ArgumentException("Whiteboard width and height must be 16 to 4096 pixels.");
+        int stride = width * 4;
+        byte[] white = new byte[stride * height];
+        Array.Fill(white, byte.MaxValue);
+        var board = BitmapSource.Create(width, height, 96, 96, PixelFormats.Bgra32, null, white, stride);
+        board.Freeze();
+        return board;
+    }
+
+    public static void Save(string path, BitmapSource image, IReadOnlyList<EditShape> shapes, int nextStep, bool overwrite = true)
     {
         CheckDimensions(image.PixelWidth, image.PixelHeight);
         var metadata = new Metadata(Version, shapes.ToArray(), nextStep);
@@ -55,7 +68,7 @@ internal static class EditorDocument
                 }
                 file.Flush(flushToDisk: true);
             }
-            File.Move(temporary, path, overwrite: true);
+            File.Move(temporary, path, overwrite);
         }
         finally { if (created) File.Delete(temporary); }
     }

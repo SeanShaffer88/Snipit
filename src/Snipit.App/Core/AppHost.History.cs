@@ -67,6 +67,17 @@ internal sealed partial class AppHost
         OpenEditorImage(path, "History");
     }
 
+    private void OpenWhiteboard()
+    {
+        var image = EditorDocument.CreateWhiteboard();
+        var rect = new RectPx(0, 0, image.PixelWidth, image.PixelHeight);
+        var cap = new CaptureResult(image, rect, false, rect.Width * (double)rect.Height / 1_000_000, 1);
+        var window = new EditorWindow(cap, new CaptureMeta("Whiteboard"), 1, 0, _prefs, SavePrefs, Notify)
+        { Title = "Snipit Whiteboard" };
+        window.Show();
+        window.Activate();
+    }
+
     private void OpenImage()
     {
         var picker = new Microsoft.Win32.OpenFileDialog
