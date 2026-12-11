@@ -28,6 +28,7 @@ internal static class Program
             "Redo must remove the sensitive pixels and the old editable annotation again.");
         TestProjects(session);
         TestDrawing();
+        TestCropAndAdjustments();
         Console.WriteLine("Offscreen editor privacy, editable project, and drawing proofs passed.");
     }
 
@@ -98,6 +99,35 @@ internal static class Program
             foreach (var file in folder.EnumerateFiles()) file.Delete();
             folder.Delete();
         }
+    }
+
+    private static void TestCropAndAdjustments()
+    {
+        var session = CreateSession();
+        var original = session.Flatten();
+        Require(!session.ApplyCrop(new RectPx(0, 0, 24, 24)) && session.Shapes.Count == 1,
+            "Cropping to the full image must preserve existing annotations.");
+        Require(session.ApplyCrop(new RectPx(-2, 3, 18, 12)) && session.Width == 16 && session.Height == 12,
+            "Crop must select only the intersection with the image.");
+        Require(Pixel(session.Flatten(), 4, 1).SequenceEqual(Pixel(original, 4, 4)) && session.Shapes.Count == 0,
+            "Crop must keep the exact composited pixels at the selected coordinates.");
+        Require(session.Undo() && session.Width == 24 && session.Height == 24 && session.Shapes.Count == 1,
+            "Undo must restore dimensions, base pixels and editable annotations.");
+        Require(session.Redo() && session.Width == 16 && session.Height == 12 && session.Shapes.Count == 0,
+            "Redo must restore the crop and its own dimensions.");
+
+        var cropped = session.Flatten();
+        session.ApplyImageTransform(image => new TransformedBitmap(image, new RotateTransform(90)));
+        Require(session.Width == 12 && session.Height == 16, "Rotate right must swap cropped dimensions.");
+        var rotated = session.Flatten();
+        Require(Pixel(rotated, 10, 4).SequenceEqual(Pixel(cropped, 4, 1)), "Rotate right must move the selected pixel exactly.");
+        session.ApplyImageTransform(image => new TransformedBitmap(image, new ScaleTransform(-1, 1)));
+        Require(Pixel(session.Flatten(), 1, 4).SequenceEqual(Pixel(rotated, 10, 4)), "Horizontal flip must mirror the rotated version.");
+        session.ApplyColorTransform(PixelAdjust.Grayscale);
+        var gray = Pixel(session.Flatten(), 0, 0);
+        Require(gray[0] == gray[1] && gray[1] == gray[2] && gray[3] == 255, "Grayscale must preserve alpha.");
+        Require(session.Undo() && Pixel(session.Flatten(), 1, 4).SequenceEqual(Pixel(rotated, 10, 4)),
+            "Undo after an adjustment must restore its immediate predecessor.");
     }
 
     private static void TestDrawing()

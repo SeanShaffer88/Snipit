@@ -95,8 +95,11 @@ internal sealed partial class EditorWindow
 
     private void RefreshFromSession()
     {
+        bool resized = _viewport.ImageWidth != _session.Width || _viewport.ImageHeight != _session.Height;
         _image.Source = _session.BaseBitmap;
+        if (resized) _sized = false;
         SizeStageForCapture();
+        if (resized && _refitOnResize) _viewport.Fit();
         RefreshShapes();
         _undoBtn.IsEnabled = _session.CanUndo;
         _redoBtn.IsEnabled = _session.CanRedo;

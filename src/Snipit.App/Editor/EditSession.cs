@@ -20,13 +20,13 @@ namespace Snipit;
 /// </remarks>
 internal sealed class EditSession
 {
-    private sealed record Memento(byte[] Base, IReadOnlyList<EditShape> Shapes, int NextStep, long Bytes);
+    private sealed record Memento(byte[] Base, IReadOnlyList<EditShape> Shapes, int Width, int Height, int NextStep, long Bytes);
 
     /// <summary>Ceiling for the whole history; the README's 512 MB, now enforced rather than estimated.</summary>
     public const long HistoryBudgetBytes = UndoBudget<Memento>.DefaultBytes;
 
     private byte[] _base;
-    private readonly int _w, _h;
+    private int _w, _h;
     private readonly List<EditShape> _shapes = new();
     private readonly UndoBudget<Memento> _history;
     /// <summary>Reference counts of the base arrays the history holds, so shared pixels are charged once.</summary>
@@ -156,6 +156,39 @@ internal sealed class EditSession
         return true;
     }
 
+    public bool ApplyCrop(RectPx region)
+    {
+        region = region.Intersect(new RectPx(0, 0, _w, _h));
+        if (region.IsEmpty || region.Width == _w && region.Height == _h) return false;
+        ApplyImageTransform(image => new CroppedBitmap(image,
+            new Int32Rect(region.X, region.Y, region.Width, region.Height)));
+        return true;
+    }
+
+    /// <summary>Transforms the image the user sees, with editable annotations restored by Undo.</summary>
+    public void ApplyImageTransform(Func<BitmapSource, BitmapSource> transform)
+    {
+        var image = transform(_shapes.Count == 0 ? BaseBitmap : Flatten());
+        var next = ToBgra(image);
+        Push();
+        _base = next;
+        _w = image.PixelWidth;
+        _h = image.PixelHeight;
+        _shapes.Clear();
+        BaseBitmap = MakeBitmap();
+        Changed?.Invoke();
+    }
+
+    public void ApplyColorTransform(Action<byte[]> transform)
+    {
+        ApplyImageTransform(image =>
+        {
+            var pixels = ToBgra(image);
+            transform(pixels);
+            return BitmapSource.Create(_w, _h, 96, 96, PixelFormats.Bgra32, null, pixels, _w * 4);
+        });
+    }
+
     public bool Undo()
     {
         if (!_history.TryUndo(CurrentMemento, out var m)) return false;
@@ -172,7 +205,7 @@ internal sealed class EditSession
         return true;
     }
 
-    private Memento CurrentMemento() => new(_base, _shapes.ToList(), _nextStep, MementoBytes(_base, _shapes));
+    private Memento CurrentMemento() => new(_base, _shapes.ToList(), _w, _h, _nextStep, MementoBytes(_base, _shapes));
 
     /// <summary>The composed image: base pixels with every annotation drawn on top, at native resolution.</summary>
     public BitmapSource Flatten() => Compose(BaseBitmap, _shapes, _w, _h);
@@ -211,7 +244,7 @@ internal sealed class EditSession
         // A memento holds its base array by reference. Several mementos usually share one array
         // (annotation edits do not copy pixels), so each array is charged to the history once,
         // the first time it appears, and released when the last memento holding it is evicted.
-        var memento = new Memento(_base, _shapes.ToList(), _nextStep, MementoBytes(_base, _shapes));
+        var memento = new Memento(_base, _shapes.ToList(), _w, _h, _nextStep, MementoBytes(_base, _shapes));
         _history.Push(memento, memento.Bytes);
     }
 
@@ -249,6 +282,8 @@ internal sealed class EditSession
     private void Restore(Memento m)
     {
         _base = m.Base;
+        _w = m.Width;
+        _h = m.Height;
         _shapes.Clear();
         _shapes.AddRange(m.Shapes);
         _nextStep = m.NextStep;

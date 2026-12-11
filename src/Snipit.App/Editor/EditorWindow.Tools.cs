@@ -41,11 +41,51 @@ internal sealed partial class EditorWindow
         EditTool.Text => "Text: click, type, press Enter (Esc cancels).",
         EditTool.Callout => "Callout: drag from the point of interest to the label, type, and press Enter.",
         EditTool.Step => "Numbered step: click to place the next number.",
+        EditTool.Crop => "Crop: drag around the area to keep. Ctrl+Z restores the full image.",
         EditTool.Blur => "Blur: drag a rectangle.",
         EditTool.Pixelate => "Mosaic: drag a rectangle.",
         EditTool.Redact => "Redact: drag a box over sensitive information. This flattens existing annotations. Ctrl+Z restores them.",
         _ => "Pointer: click an annotation to select it, then drag to move or use a handle to resize.",
     };
+
+    private Button BuildAdjustMenu()
+    {
+        var button = ZoomChip("Adjust", "Rotate, flip, or change the colors of the image. These actions flatten annotations. Undo restores your edits.");
+        var menu = new ContextMenu { PlacementTarget = button, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
+        void Command(string label, Action apply)
+        {
+            var item = new MenuItem { Header = label };
+            item.Click += (_, _) =>
+            {
+                SetTool(EditTool.None);
+                try { apply(); Select(-1); _status.Text = label + " complete. Ctrl+Z restores the previous image."; }
+                catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or NotSupportedException)
+                {
+                    Log.Error("Could not adjust image", ex);
+                    _status.Text = "Snipit could not change the image.";
+                }
+            };
+            menu.Items.Add(item);
+        }
+        void TransformImage(Transform transform) => _session.ApplyImageTransform(image => new TransformedBitmap(image, transform));
+        Command("Rotate right", () => TransformImage(new RotateTransform(90)));
+        Command("Rotate left", () => TransformImage(new RotateTransform(-90)));
+        Command("Flip horizontally", () => TransformImage(new ScaleTransform(-1, 1)));
+        Command("Flip vertically", () => TransformImage(new ScaleTransform(1, -1)));
+        Command("Grayscale", () => _session.ApplyColorTransform(PixelAdjust.Grayscale));
+        Command("Invert colors", () => _session.ApplyColorTransform(pixels =>
+        {
+            for (int i = 0; i < pixels.Length; i += 4)
+            {
+                pixels[i] = (byte)(255 - pixels[i]);
+                pixels[i + 1] = (byte)(255 - pixels[i + 1]);
+                pixels[i + 2] = (byte)(255 - pixels[i + 2]);
+            }
+        }));
+        button.ContextMenu = menu;
+        button.Click += (_, _) => menu.IsOpen = true;
+        return button;
+    }
 
     private void SetColor(string hex)
     {

@@ -32,7 +32,7 @@ internal sealed partial class EditorWindow
                 return;
             }
             if (_tool == EditTool.Text) { OpenTextEditor(_viewport.ToStage(img.X, img.Y), null); return; }
-            _live = _tool is EditTool.Blur or EditTool.Pixelate or EditTool.Redact
+            _live = _tool is EditTool.Crop or EditTool.Blur or EditTool.Pixelate or EditTool.Redact
                 ? new EditShape(EditShapeKind.Rectangle, img.X, img.Y, img.X, img.Y, _tool == EditTool.Redact ? "#111111" : _color, 1)
                 : new EditShape(KindOf(_tool), img.X, img.Y, img.X, img.Y, _color, _width);
             if (_tool == EditTool.Pen) _live = ExtendPen(_live, img);
@@ -109,6 +109,11 @@ internal sealed partial class EditorWindow
             var live = _tool == EditTool.Pen ? ExtendPen(_live, at) : _live with { X2 = at.X, Y2 = at.Y };
             CancelLive();
             var bounds = live.Bounds();
+            if (_tool == EditTool.Crop)
+            {
+                if (_session.ApplyCrop(bounds)) _status.Text = "Image cropped. Ctrl+Z restores the full image.";
+                return;
+            }
             if (_tool == EditTool.Redact)
             {
                 if (_session.ApplyRedaction(bounds))
