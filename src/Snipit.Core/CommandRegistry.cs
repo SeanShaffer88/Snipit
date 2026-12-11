@@ -29,6 +29,7 @@ public static class CommandIds
 
     // Library
     public const string LibraryRecent = "library.recent";
+    public const string LibraryBrowse = "library.browse";
     public const string LibraryOpenImage = "library.openimage";
     public const string LibraryOpenOutput = "library.output";
     public const string LibraryOpenLog = "library.log";

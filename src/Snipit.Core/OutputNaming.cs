@@ -9,6 +9,13 @@ public static class OutputNaming
     public static string ResolveFolder(string configured, string picturesFolder) =>
         string.IsNullOrWhiteSpace(configured) ? picturesFolder : configured;
 
+    /// <summary>Keep legacy auto names by default; only configured patterns change the file name.</summary>
+    public static string Automatic(string root, string? folderPattern, string? filePattern,
+        string defaultName, DateTime time, Func<string, bool> exists) =>
+        NamePattern.IsValid(filePattern) && !string.IsNullOrWhiteSpace(filePattern)
+            ? NamePattern.Resolve(root, folderPattern, filePattern, Path.GetExtension(defaultName), time, exists)
+            : UniquePath(Path.Combine(NamePattern.ResolveFolder(root, folderPattern, time), defaultName), exists);
+
     /// <summary>
     /// First free variant of an auto-generated path: the path itself, then "name-2.ext",
     /// "name-3.ext", ... Used for generated names only — a path the user named explicitly

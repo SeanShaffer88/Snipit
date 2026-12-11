@@ -8,6 +8,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [S
 
 - Use Redact to cover sensitive information with a solid black box.
 - Save an editable project to keep its annotations. Projects do not keep undo history.
+- Find captures by name, tag, or text inside an image. Snipit does not save the image text.
+- Use file and folder name patterns to organize new captures.
 
 ## [0.41.1] - 2026-12-11
 

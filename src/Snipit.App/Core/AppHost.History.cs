@@ -10,55 +10,58 @@ namespace Snipit;
 /// <summary>AppHost — history part. Split from AppHost.cs; a pure move, no behavior change.</summary>
 internal sealed partial class AppHost
 {
-    private static readonly string[] HistoryExtensions = { ".png", ".jpg", ".jpeg", ".bmp", ".gif", ".tif", ".tiff", ".mp4" };
+    private CaptureLibraryWindow? _captureLibrary;
 
-    /// <summary>Rebuilds the Recent captures submenu from the output folder (timestamp-named stills and recordings, newest first).</summary>
     private void RebuildHistory()
     {
         if (_historyItem is null) return;
         _historyItem.DropDownItems.Clear();
-        var files = new List<FileInfo>();
-        try
-        {
-            var dir = new DirectoryInfo(Exporter.OutputFolder(_prefs));
-            if (dir.Exists)
-                foreach (var f in dir.EnumerateFiles())
-                {
-                    string n = f.Name;
-                    // Auto-named captures are "yyyyMMdd-HHmmss-fff" (OutputNaming.FileName); a
-                    // shaped check on the stem finds them whatever the extension, and -2, -3 …
-                    // variants (OutputNaming.UniquePath) keep the same stem.
-                    string stem = Path.GetFileNameWithoutExtension(n);
-                    bool stamped = stem.Length >= 15 && stem[..8].All(char.IsDigit) && stem[8] == '-'
-                                   && stem[9..15].All(char.IsDigit);
-                    bool ours = n.StartsWith("recording-", StringComparison.OrdinalIgnoreCase) || stamped;
-                    if (ours && HistoryExtensions.Contains(f.Extension.ToLowerInvariant())) files.Add(f);
-                }
-        }
+        IReadOnlyList<LibraryEntry> files = [];
+        try { files = CaptureLibrary.Local().List(Exporter.OutputFolder(_prefs)); }
         catch (Exception ex) { Log.Warn("History scan failed: " + ex.Message); }
-        files.Sort((a, b) => b.LastWriteTime.CompareTo(a.LastWriteTime));
         if (files.Count == 0)
-        {
             _historyItem.DropDownItems.Add(new WinForms.ToolStripMenuItem("No captures yet") { Enabled = false });
-            return;
-        }
         foreach (var f in files.Take(10))
         {
-            string path = f.FullName;
-            var item = new WinForms.ToolStripMenuItem($"{f.Name} · {f.LastWriteTime:HH:mm}") { ToolTipText = path };
-            item.Click += (_, _) => OpenHistoryFile(path);
+            var item = new WinForms.ToolStripMenuItem($"{f.DisplayName} · {f.SavedAt.ToLocalTime():HH:mm}") { ToolTipText = f.Path };
+            item.Click += (_, _) => OpenHistoryFile(f);
             _historyItem.DropDownItems.Add(item);
         }
+        _historyItem.DropDownItems.Add(new WinForms.ToolStripSeparator());
+        var library = new WinForms.ToolStripMenuItem("Browse all captures…");
+        library.Click += (_, _) => ShowCaptureLibrary();
+        _historyItem.DropDownItems.Add(library);
     }
 
-    private void OpenHistoryFile(string path)
+    private void ShowCaptureLibrary()
     {
-        bool recording = Path.GetFileName(path).StartsWith("recording-", StringComparison.OrdinalIgnoreCase)
-                         || path.EndsWith(".mp4", StringComparison.OrdinalIgnoreCase);
-        if (recording)
+        if (_captureLibrary is not null) { _captureLibrary.Activate(); return; }
+        var window = new CaptureLibraryWindow(CaptureLibrary.Local(), Exporter.OutputFolder(_prefs), OpenHistoryFile,
+            () => _commands.Run(CommandIds.LibraryOpenOutput));
+        _captureLibrary = window;
+        window.Closed += (_, _) => _captureLibrary = null;
+        window.Show();
+    }
+
+    private void OpenHistoryFile(LibraryEntry entry)
+    {
+        string path = entry.Path;
+        if (entry.Kind == LibraryKind.Frames)
         {
+            if (Directory.Exists(path)) OpenFolder(path);
+            else Notify("Snipit", "That folder is no longer available.", null);
+            return;
+        }
+        if (entry.Kind is LibraryKind.Recording or LibraryKind.Pdf)
+        {
+            string extension = Path.GetExtension(path).ToLowerInvariant();
+            if (extension is not (".mp4" or ".gif" or ".apng" or ".pdf") || !File.Exists(path))
+            {
+                Notify("Snipit", "That file is no longer available.", null);
+                return;
+            }
             try { Process.Start(new ProcessStartInfo(path) { UseShellExecute = true }); }
-            catch (Exception ex) { Notify("Snipit", "Could not open that recording: " + ex.Message, null); }
+            catch (Exception ex) { Notify("Snipit", "Could not open that capture: " + ex.Message, null); }
             return;
         }
         OpenEditorImage(path, "History");

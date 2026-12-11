@@ -1,4 +1,5 @@
 using System.Text;
+using System.Globalization;
 
 namespace Snipit.Core;
 
@@ -18,10 +19,16 @@ public static class NamePattern
     public static bool IsValid(string? pattern) => pattern is not null && pattern.Length <= MaxLength && !pattern.Contains('\0');
 
     private static string Expand(string pattern, DateTime t, int n) =>
-        pattern.Replace("{yyyy}", t.ToString("yyyy")).Replace("{MM}", t.ToString("MM")).Replace("{dd}", t.ToString("dd"))
-               .Replace("{HH}", t.ToString("HH")).Replace("{mm}", t.ToString("mm")).Replace("{ss}", t.ToString("ss"))
-               .Replace("{ms}", t.ToString("fff")).Replace("{date}", t.ToString("yyyyMMdd")).Replace("{time}", t.ToString("HHmmss"))
-               .Replace("{n}", n.ToString());
+        pattern.Replace("{yyyy}", t.ToString("yyyy", CultureInfo.InvariantCulture))
+               .Replace("{MM}", t.ToString("MM", CultureInfo.InvariantCulture))
+               .Replace("{dd}", t.ToString("dd", CultureInfo.InvariantCulture))
+               .Replace("{HH}", t.ToString("HH", CultureInfo.InvariantCulture))
+               .Replace("{mm}", t.ToString("mm", CultureInfo.InvariantCulture))
+               .Replace("{ss}", t.ToString("ss", CultureInfo.InvariantCulture))
+               .Replace("{ms}", t.ToString("fff", CultureInfo.InvariantCulture))
+               .Replace("{date}", t.ToString("yyyyMMdd", CultureInfo.InvariantCulture))
+               .Replace("{time}", t.ToString("HHmmss", CultureInfo.InvariantCulture))
+               .Replace("{n}", n.ToString(CultureInfo.InvariantCulture));
 
     /// <summary>One path segment made safe: bad chars to '_', trailing dots/spaces cut, reserved device names escaped, never empty.</summary>
     public static string SafeSegment(string s)
@@ -49,8 +56,7 @@ public static class NamePattern
     /// <summary>Full path; when the pattern has {n}, the lowest free number is used, else " (2)", " (3)" are appended on clash.</summary>
     public static string Resolve(string root, string? folderPattern, string? filePattern, string ext, DateTime local, Func<string, bool> exists)
     {
-        string dir = root;
-        foreach (var seg in RenderFolder(folderPattern, local)) dir = Path.Combine(dir, seg);
+        string dir = ResolveFolder(root, folderPattern, local);
         string pat = IsValid(filePattern) && !string.IsNullOrWhiteSpace(filePattern) ? filePattern! : DefaultFile;
         ext = ext.TrimStart('.');
         if (pat.Contains("{n}"))
@@ -69,6 +75,13 @@ public static class NamePattern
             string p = Path.Combine(dir, $"{baseName} ({i})." + ext);
             if (!exists(p)) return p;
         }
-        return first;
+        throw new IOException("No unused name is available for this capture.");
+    }
+
+    public static string ResolveFolder(string root, string? pattern, DateTime local)
+    {
+        string path = root;
+        foreach (string segment in RenderFolder(pattern, local)) path = Path.Combine(path, segment);
+        return path;
     }
 }

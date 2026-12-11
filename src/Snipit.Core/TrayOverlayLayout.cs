@@ -76,8 +76,8 @@ public static class TrayOverlayLayout
         new(CommandIds.RecordExport, "Convert", "\uE8B5", "Record", Tooltip: "Convert or export a finished recording."),
 
         // Library
+        new(CommandIds.LibraryBrowse, "Find captures", "\uE721", "Library", Tooltip: "Find captures by name, tag or text in an image."),
         new(CommandIds.LibraryOpenImage, "Open image", "\uE8B7", "Library", Tooltip: "Open an image file from disk in the editor."),
-        new(CommandIds.LibraryOpenOutput, "Output folder", "\uE838", "Library", Tooltip: "Open the folder captures are saved to."),
         new(CommandIds.LibraryOpenLog, "Log folder", "\uE9D9", "Library", Tooltip: "Open the folder Snipit writes its log to."),
         new(CommandIds.LibraryImagesPdf, "Make a PDF", "\uE8A5", "Library", Tooltip: "Combine several images into one PDF."),
 

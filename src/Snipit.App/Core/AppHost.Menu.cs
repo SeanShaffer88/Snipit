@@ -120,6 +120,8 @@ internal sealed partial class AppHost
         _commands.Register(new CommandDef(CommandIds.LibraryRecent, "Recent captures", lib,
             "Reopen a recent capture in the viewer (recordings play in your default player)."),
             () => { });
+        _commands.Register(new CommandDef(CommandIds.LibraryBrowse, "Find captures.", lib,
+            "Browse and search captures, recordings, and your tags."), ShowCaptureLibrary);
         _commands.Register(new CommandDef(CommandIds.LibraryOpenImage, "Open image…", lib,
             "Choose an image to open in the editor."), () => DispatchCaptureAction(OpenImage));
         _commands.Register(new CommandDef(CommandIds.LibraryOpenOutput, "Open output folder", lib,

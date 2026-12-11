@@ -10,6 +10,8 @@ public sealed class Preferences
 
     public int SchemaVersion { get; set; } = CurrentSchema;
     public string OutputFolder { get; set; } = "";
+    public string CaptureNamePattern { get; set; } = "";
+    public string CaptureFolderPattern { get; set; } = "";
     public string ImageFormat { get; set; } = "png";
     public int FixedWidth { get; set; } = 1280;
     public int FixedHeight { get; set; } = 720;
@@ -114,6 +116,8 @@ public sealed class Preferences
     {
         SchemaVersion = CurrentSchema;
         OutputFolder ??= "";
+        if (!NamePattern.IsValid(CaptureNamePattern)) CaptureNamePattern = "";
+        if (!NamePattern.IsValid(CaptureFolderPattern)) CaptureFolderPattern = "";
         ImageFormat = ImageFormats.Normalize(ImageFormat) ?? ImageFormats.Default;
         FixedWidth = FixedRegion.ClampSize(FixedWidth);
         FixedHeight = FixedRegion.ClampSize(FixedHeight);
@@ -175,6 +179,18 @@ internal sealed partial class PrefsJson : JsonSerializerContext
 /// <summary>Load/save with quarantine of unparseable files and atomic writes.</summary>
 public static class PrefsStore
 {
+    /// <summary>Read settings without rewriting, quarantining or creating files.</summary>
+    public static Preferences ReadOnly(string path) =>
+        File.Exists(path) ? Parse(File.ReadAllText(path), out _, out _) : new Preferences();
+
+    private static Preferences Parse(string text, out string upgraded, out int fromVersion)
+    {
+        if (!PrefsMigrations.TryUpgrade(text, out upgraded, out fromVersion, out string? migrationError))
+            throw new JsonException(migrationError);
+        return (JsonSerializer.Deserialize<Preferences>(upgraded, PrefsJson.Default.Preferences)
+            ?? throw new JsonException("empty document")).Sanitize();
+    }
+
     public static Preferences Load(string path, out string? warning)
     {
         warning = null;
@@ -182,11 +198,7 @@ public static class PrefsStore
         try
         {
             string text = File.ReadAllText(path);
-            if (!PrefsMigrations.TryUpgrade(text, out string upgraded, out int fromVersion, out string? migrationError))
-                throw new JsonException(migrationError);
-            var prefs = JsonSerializer.Deserialize<Preferences>(upgraded, PrefsJson.Default.Preferences);
-            if (prefs is null) throw new JsonException("empty document");
-            var clean = prefs.Sanitize();
+            var clean = Parse(text, out string upgraded, out int fromVersion);
             if (!string.Equals(upgraded, text, StringComparison.Ordinal))
             {
                 // A migration ran: keep the pre-migration file beside the new

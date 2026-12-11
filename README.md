@@ -14,6 +14,8 @@ Choose the Windows x64 installer or PortableApps edition. Press Print Screen or 
 
 **First capture:** Press **Print Screen**, then choose the kind of capture. You can also open **Capture** or **Record** from the tray menu.
 
+**Find captures:** Open **Find captures** in the tray panel to look up file names or tags, sort and filter, and preview images. Select **Search image text** to search the 100 newest images on this PC. Snipit does not keep the text it finds.
+
 ## Screenshots
 
 ![Snipit screenshot editor showing a demo image](docs/screenshots/snipit-0.41.0-editor-windows.png)
@@ -102,6 +104,7 @@ Close SharpSnip before opening Snipit. The Snipit installer installs Snipit as a
 
 ```
 Snipit.exe --list-monitors
+Snipit.exe --list-captures
 Snipit.exe --fullscreen [--all | --monitor N] [--delay N] [--out FILE] [--no-clipboard]
 Snipit.exe --record N [--monitor K] [--fps F] [--quality Q] [--region X,Y,W,H] [--mic] [--no-audio] [--webcam] [--gif] [--max-mb M] [--at HH:MM] [--out FILE]
 Snipit.exe --restore-printscreen   # hand the Print Screen key back to Windows (after a crash, or before uninstalling)
@@ -114,6 +117,8 @@ each monitor's number, physical pixel position and size, DPI and primary-display
 flag. It does not capture pixels or use the clipboard. A one-shot capture that
 names a missing monitor stops instead of capturing another one. Use
 `--no-clipboard` and an explicit `--out` path when you only want a screenshot file.
+
+Under **Settings → Output**, enter a file name pattern such as `Shot-{date}-{n}` and a subfolder pattern such as `{yyyy}/{MM}`. Leave either field blank to keep its usual behavior. Snipit adds the file extension; an explicit `--out` path takes precedence. `--list-captures` reads locally saved capture paths and tags without taking a screenshot or reading text in images.
 
 ## Documents
 
