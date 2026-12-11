@@ -14,7 +14,7 @@ internal sealed class RegionPicker : PickerBase
 
     private const int HandleTol = 8, SnapTol = 8;
     private const int MinSelection = 4, DragThreshold = 4;
-    private readonly bool _captureOnRelease;
+    private readonly bool _captureOnRelease, _measureOnly;
 
     private Drag _drag;
     private RegionHandle _handle;
@@ -27,7 +27,11 @@ internal sealed class RegionPicker : PickerBase
     private RectPx _union;
     private readonly List<RectPx> _areas = new();
 
-    public RegionPicker(PickerContext ctx, bool captureOnRelease) : base(ctx) => _captureOnRelease = captureOnRelease;
+    public RegionPicker(PickerContext ctx, bool captureOnRelease, bool measureOnly = false) : base(ctx)
+    {
+        _captureOnRelease = captureOnRelease;
+        _measureOnly = measureOnly;
+    }
     public override PickMode Mode => PickMode.Region;
 
     protected override void Enter()
@@ -35,14 +39,14 @@ internal sealed class RegionPicker : PickerBase
         _union = VirtualDesktop.Union(Ctx.Monitors);
         (_x, _y) = MonitorEnumerator.CursorPos();
 
-        foreach (var w in WindowEnumerator.Snapshot())
+        foreach (var w in _measureOnly ? [] : WindowEnumerator.Snapshot())
         {
             _snapX.Add(w.Frame.X); _snapX.Add(w.Frame.Right);
             _snapY.Add(w.Frame.Y); _snapY.Add(w.Frame.Bottom);
         }
 
         // Frozen frame for the loupe. Only safe when overlays are excluded from capture; otherwise the loupe is skipped.
-        if (Ctx.Overlays.AllExcludedFromCapture)
+        if (!_measureOnly && Ctx.Overlays.AllExcludedFromCapture)
         {
             try { var cap = CaptureEngine.Capture(_union, Ctx.Monitors, 0xFF000000u); _frozen = cap.Image; _frozenRect = cap.Rect; }
             catch (Exception ex) { Log.Warn("Loupe snapshot failed: " + ex.Message); }
@@ -59,6 +63,11 @@ internal sealed class RegionPicker : PickerBase
 
     protected override void RefreshHint()
     {
+        if (_measureOnly)
+        {
+            Ctx.Overlays.HintAt("Measure area: drag to see the size in pixels. Enter confirms. Esc cancels.", _x, _y);
+            return;
+        }
         Ctx.Overlays.HintAt(_areas.Count > 0
             ? $"Region · {_areas.Count} saved · drag another or click selection to capture · [A] keep · [Backspace] remove · [Enter] capture"
             : !_rect.IsEmpty && _drag == Drag.None
@@ -87,7 +96,7 @@ internal sealed class RegionPicker : PickerBase
         {
             Ctx.Overlays.Dim(_ => true, _rect);
             Ctx.Overlays.Highlight(_rect);
-            Ctx.Overlays.Adorn(_rect, _drag != Drag.New, $"{_rect.Width} × {_rect.Height}");
+            Ctx.Overlays.Adorn(_rect, _drag != Drag.New, $"{_rect.Width} × {_rect.Height}{(_measureOnly ? " px" : "")}");
         }
         RefreshHint();
     }
@@ -165,6 +174,13 @@ internal sealed class RegionPicker : PickerBase
     protected override bool HandleKey(int vk)
     {
         if (vk == VkEnter) { if (_drag == Drag.None) Confirm(); return true; }
+        if (_measureOnly)
+        {
+            if (vk == VkEsc) return base.HandleKey(vk);
+            // A ruler never switches to a capture mode or collects multiple rectangles.
+            if (vk == 0x08 && _drag == Drag.None) { _rect = RectPx.Empty; Visuals(); }
+            return true;
+        }
         if (vk == 0x41) // [A] keep this area and start another
         {
             if (_drag == Drag.None && !_rect.IsEmpty && _areas.Count < AreaMask.MaxAreas) { _areas.Add(_rect); _rect = RectPx.Empty; Visuals(); }

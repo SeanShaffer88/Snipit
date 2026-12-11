@@ -25,7 +25,7 @@ static partial class Tests
         var ids = new[]
         {
             CommandIds.ShowLauncher, CommandIds.CaptureToolbox, CommandIds.CaptureQuickModeToggle, CommandIds.CaptureText,
-            CommandIds.CaptureScrolling, CommandIds.CaptureColor, CommandIds.CaptureFullScreen, CommandIds.CaptureAllScreens,
+            CommandIds.CaptureScrolling, CommandIds.CaptureColor, CommandIds.MeasureArea, CommandIds.CaptureFullScreen, CommandIds.CaptureAllScreens,
             CommandIds.CaptureRepeatLast, CommandIds.CapturePresetRegion, CommandIds.CapturePrintScreen,
             CommandIds.RecordScreen, CommandIds.RecordIntervalToggle, CommandIds.RecordStop, CommandIds.RecordExport,
             CommandIds.LibraryRecent, CommandIds.LibraryOpenImage, CommandIds.LibraryOpenOutput, CommandIds.LibraryOpenLog,
@@ -58,10 +58,10 @@ static partial class Tests
             Check(ids.Where(id => TrayOverlayLayout.StaysInTrayMenu(id)).All(id =>
                       TrayOverlayLayout.HasTile(id) || id is CommandIds.ShowLauncher or CommandIds.CapturePrintScreen
                          or CommandIds.CaptureQuickModeToggle or CommandIds.LibraryRecent or CommandIds.RecordStop
-                         or CommandIds.LibraryNewWhiteboard or CommandIds.AppExit),
-                  "menu: what stays is the quick set plus the seven menu-only entries");
-            Check(ids.Where(id => TrayOverlayLayout.StaysInTrayMenu(id)).Count() == 11,
-                  "menu: eleven rows left in the menu");
+                         or CommandIds.MeasureArea or CommandIds.LibraryNewWhiteboard or CommandIds.AppExit),
+                  "menu: what stays is the quick set plus the eight menu-only entries");
+            Check(ids.Where(id => TrayOverlayLayout.StaysInTrayMenu(id)).Count() == 12,
+                  "menu: twelve rows left in the menu");
 
             // Exit is the menu's own last row: reachable with the tray alone, and not a panel tile.
             Check(!TrayOverlayLayout.HasTile(CommandIds.AppExit), "overlay: Exit is not a tile");

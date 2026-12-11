@@ -5,6 +5,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Snipit;
 using Snipit.Core;
+using Snipit.Native;
 
 internal static class Program
 {
@@ -29,7 +30,8 @@ internal static class Program
         TestProjects(session);
         TestDrawing();
         TestCropAndAdjustments();
-        Console.WriteLine("Offscreen editor privacy, editable project, and drawing proofs passed.");
+        TestScreenRuler();
+        Console.WriteLine("Offscreen editor privacy, editable project, drawing, and measurement proofs passed.");
     }
 
     private static void TestProjects(EditSession redacted)
@@ -160,6 +162,38 @@ internal static class Program
             "The edited label must appear in the image.");
         Require(session.Undo() && session.Shapes.Count == 3 && session.Redo() && session.Shapes.Count == 4,
             "Restored drawing tools must use the common undo and redo stack.");
+    }
+
+    private static void TestScreenRuler()
+    {
+        // Replay the same handlers a normal pointer uses, without opening windows or
+        // using the OS injection path (the real hook deliberately refuses injected input).
+        var display = MonitorEnumerator.Refresh(log: false).FirstOrDefault();
+        Require(display is not null && display.Bounds.Width > 100 && display.Bounds.Height > 100,
+            "A Windows display with a known physical rectangle is required.");
+        var box = display!.Bounds;
+        var prefs = new Preferences();
+        using var overlays = new OverlayHost([], OverlayStyle.From(prefs, false));
+        using var hook = new InputHook();
+        using var uia = new UiaWorker();
+        var picker = new RegionPicker(new PickerContext
+            { Hook = hook, Overlays = overlays, Prefs = prefs, Uia = uia }, captureOnRelease: false, measureOnly: true);
+        var run = picker.RunAsync(CancellationToken.None);
+        Require(hook.KeyDown!(0x46) && !run.IsCompleted, "F must not switch from measurement to a full-screen capture.");
+        hook.LeftDown!(box.X + 12, box.Y + 16);
+        hook.Move!(box.X + 74, box.Y + 58);
+        hook.LeftUp!(box.X + 74, box.Y + 58);
+        Require(!run.IsCompleted, "Release must not capture the screen or close the ruler.");
+        hook.KeyDown!(0x0D);
+        var result = run.GetAwaiter().GetResult();
+        Require(result.Kind == PickKind.Picked && result.Result?.Rect == new RectPx(box.X + 12, box.Y + 16, 62, 42),
+            "The ruler must return the exact physical rectangle, independent of scale.");
+        Require(hook.LeftDown is null && hook.KeyDown is null, "Finish must remove picker handlers.");
+
+        var cancelled = picker.RunAsync(CancellationToken.None);
+        hook.KeyDown!(0x1B);
+        Require(cancelled.GetAwaiter().GetResult().Kind == PickKind.Cancel && hook.LeftDown is null,
+            "Escape must remove the ruler without producing a rectangle.");
     }
 
     private static EditSession CreateSession()

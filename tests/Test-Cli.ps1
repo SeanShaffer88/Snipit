@@ -60,6 +60,10 @@ $result = Invoke-Snipit @('--editor-test')
 if ($result.ExitCode -ne 2 -or $result.Stdout -ne '' -or $result.Stderr -notmatch 'editor-test FILE') {
     throw 'The editor proof hook must refuse to start without a file.'
 }
+$result = Invoke-Snipit @('--measure', '--fullscreen')
+if ($result.ExitCode -ne 2 -or $result.Stdout -ne '' -or $result.Stderr -notmatch 'by itself') {
+    throw 'The ruler must reject other commands without opening a capture.'
+}
 $scratch = [IO.Directory]::CreateTempSubdirectory('snipit-whiteboard-proof-')
 try {
     $file = Join-Path $scratch.FullName 'note board.snipit'

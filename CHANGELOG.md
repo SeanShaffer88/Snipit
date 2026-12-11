@@ -9,6 +9,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [S
 - Draw freehand lines, highlight an area, and add a label that points to part of the image.
 - Crop, rotate, flip, or change the colors in the editor. Use Undo to restore the previous image and its editable annotations.
 - Use Redact to cover sensitive information with a solid black box.
+- Measure an area of the screen in pixels without taking a screenshot.
 - Save an editable project to keep its annotations. Projects do not keep undo history.
 - Find captures by name, tag, or text inside an image. Snipit does not save the image text.
 - Use file and folder name patterns to organize new captures.

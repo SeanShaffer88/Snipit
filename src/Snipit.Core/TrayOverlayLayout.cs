@@ -97,7 +97,7 @@ public static class TrayOverlayLayout
     private static readonly string[] NotTiles =
     {
         CommandIds.ShowLauncher, CommandIds.CapturePrintScreen, CommandIds.CaptureQuickModeToggle,
-        CommandIds.LibraryRecent, CommandIds.LibraryNewWhiteboard, CommandIds.RecordStop, CommandIds.AppExit,
+        CommandIds.MeasureArea, CommandIds.LibraryRecent, CommandIds.LibraryNewWhiteboard, CommandIds.RecordStop, CommandIds.AppExit,
     };
 
     /// <summary>
