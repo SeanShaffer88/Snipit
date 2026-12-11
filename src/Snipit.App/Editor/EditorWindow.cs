@@ -27,7 +27,7 @@ namespace Snipit;
 /// </remarks>
 internal sealed partial class EditorWindow : Window
 {
-    private enum EditTool { None, Arrow, Line, Rect, Ellipse, Text, Step, Blur, Pixelate, Redact }
+    private enum EditTool { None, Arrow, Line, Rect, Ellipse, Pen, Highlight, Text, Callout, Step, Blur, Pixelate, Redact }
 
     private static readonly (string Name, string Hex)[] Palette =
     {
@@ -80,6 +80,8 @@ internal sealed partial class EditorWindow : Window
     private double _width = 4;
 
     private EditShape? _live;
+    private readonly List<double> _penPoints = new();
+    private const int MaxPenPoints = 4096;
 
     private TextBox? _textBox;
 
@@ -282,7 +284,7 @@ internal sealed partial class EditorWindow : Window
 
     private UIElement BuildTools()
     {
-        var bar = new StackPanel { Orientation = Orientation.Horizontal, Background = _chrome.Surface };
+        var bar = new WrapPanel { Orientation = Orientation.Horizontal, Background = _chrome.Surface, VerticalAlignment = VerticalAlignment.Center };
         void Tool(string label, EditTool tool, string tip)
         {
             var b = new Button
@@ -298,7 +300,10 @@ internal sealed partial class EditorWindow : Window
         Tool("Line", EditTool.Line, "Line: drag.");
         Tool("Box", EditTool.Rect, "Rectangle outline: drag.");
         Tool("Oval", EditTool.Ellipse, "Ellipse outline: drag.");
+        Tool("Pen", EditTool.Pen, "Pen: drag to draw a freehand stroke.");
+        Tool("Highlight", EditTool.Highlight, "Highlight: drag a translucent box over part of the image.");
         Tool("Text", EditTool.Text, "Text: click, type, press Enter. Emojis work too.");
+        Tool("Callout", EditTool.Callout, "Callout: drag from the point of interest to the label, type, and press Enter.");
         Tool("Step 1", EditTool.Step, "Numbered step: click to place the next number.");
         Tool("Blur", EditTool.Blur, "Privacy: drag a rectangle to blur it.");
         Tool("Mosaic", EditTool.Pixelate, "Privacy: drag a rectangle to pixelate it.");

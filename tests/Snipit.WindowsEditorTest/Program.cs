@@ -27,7 +27,8 @@ internal static class Program
         Require(session.Redo() && session.Shapes.Count == 0 && Pixel(session.Flatten(), 4, 4).SequenceEqual(Pixel(redacted, 4, 4)),
             "Redo must remove the sensitive pixels and the old editable annotation again.");
         TestProjects(session);
-        Console.WriteLine("Offscreen editor privacy and editable project proofs passed.");
+        TestDrawing();
+        Console.WriteLine("Offscreen editor privacy, editable project, and drawing proofs passed.");
     }
 
     private static void TestProjects(EditSession redacted)
@@ -97,6 +98,38 @@ internal static class Program
             foreach (var file in folder.EnumerateFiles()) file.Delete();
             folder.Delete();
         }
+    }
+
+    private static void TestDrawing()
+    {
+        var session = CreateSession();
+        var initial = session.Flatten();
+        var stroke = new EditShape(EditShapeKind.Pen, 1, 1, 12, 15, "#FFFFFF", 3, Points: [1, 1, 5, 9, 12, 15]);
+        session.Add(stroke);
+        Require(!Pixel(session.Flatten(), 5, 9).SequenceEqual(Pixel(initial, 5, 9)), "The pen must render its intermediate points.");
+        var moved = ShapeTransform.Move(stroke, 2, 3);
+        Require(moved.Points!.SequenceEqual(new double[] { 3, 4, 7, 12, 14, 18 }), "Moving a pen stroke must move each point.");
+        var resized = ShapeTransform.Resize(stroke, HandleGrip.BottomRight, 23, 22);
+        Require(resized.Points![0] == 1 && resized.Points[1] == 1 && resized.Points[^2] == 23 && resized.Points[^1] == 22,
+            "Resizing a pen stroke must scale the path, not just the selection box.");
+
+        var marker = new EditShape(EditShapeKind.Highlight, 1, 12, 8, 19, "#F2CC39", 4);
+        session.Add(marker);
+        var highlighted = Pixel(session.Flatten(), 2, 17);
+        Require(!highlighted.SequenceEqual(Pixel(initial, 2, 17)) && !highlighted.SequenceEqual(new byte[] { 0x39, 0xCC, 0xF2, 255 }),
+            "A highlight must appear without hiding the base pixels.");
+
+        var callout = new EditShape(EditShapeKind.Callout, 9, 2, 20, 18, "#FFFFFF", 2, Text: "Note");
+        Require(ShapeTransform.GripAt(callout, 9, 2, 2) == HandleGrip.Start && ShapeTransform.GripAt(callout, 20, 18, 2) == HandleGrip.End,
+            "Both visible callout endpoints must be selectable.");
+        var adjusted = ShapeTransform.Resize(callout, HandleGrip.End, 18, 20);
+        Require(adjusted.X1 == 9 && adjusted.Y1 == 2 && adjusted.X2 == 18 && adjusted.Y2 == 20 && adjusted.Text == "Note",
+            "Moving the label must keep the callout's target.");
+        session.Add(adjusted);
+        Require(!Pixel(session.Flatten(), 22, 23).SequenceEqual(Pixel(initial, 22, 23)),
+            "The edited label must appear in the image.");
+        Require(session.Undo() && session.Shapes.Count == 3 && session.Redo() && session.Shapes.Count == 4,
+            "Restored drawing tools must use the common undo and redo stack.");
     }
 
     private static EditSession CreateSession()

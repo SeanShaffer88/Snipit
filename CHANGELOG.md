@@ -6,6 +6,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [S
 
 ### Added
 
+- Draw freehand lines, highlight an area, and add a label that points to part of the image.
 - Use Redact to cover sensitive information with a solid black box.
 - Save an editable project to keep its annotations. Projects do not keep undo history.
 - Find captures by name, tag, or text inside an image. Snipit does not save the image text.
