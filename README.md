@@ -2,7 +2,7 @@
 
 Capture a window, area, or individual control on Windows. Edit captures, record your screen, or copy text locally.
 
-**On this page:** [Start here](#start-here) · [Guide](#help-and-reference) · [Changelog](CHANGELOG.md)
+**On this page:** [Start here](#start-here) · [Screenshots](#screenshots) · [Guide](#help-and-reference) · [Changelog](CHANGELOG.md)
 
 ## Start here
 
@@ -11,6 +11,12 @@ Choose the Windows x64 installer or PortableApps edition. Press Print Screen or 
 [Download and release notes](https://github.com/SeanShaffer88/Snipit/releases/tag/v0.41.0)
 
 **First capture:** Press **Print Screen**, then choose the kind of capture. You can also open **Capture** or **Record** from the tray menu.
+
+## Screenshots
+
+![Snipit screenshot editor showing a demo image](docs/screenshots/snipit-0.41.0-editor-windows.png)
+
+Snipit 0.41.0 on Windows 11. The editor shows a demo image and its capture details. For other planned captures, see the [test plan](docs/TEST-PLAN.md#screenshots-to-capture).
 
 ## Help and reference
 
@@ -108,10 +114,6 @@ names a missing monitor stops instead of capturing another one. Use
 ## Documents
 
 [CHANGELOG](CHANGELOG.md) · [DESCRIPTION](DESCRIPTION.md) · [AUDIT](AUDIT.md) · [REVIEW](docs/REVIEW.md) · [ARCHITECTURE](docs/ARCHITECTURE.md) · [CREDITS](CREDITS.md) · [ROADMAP](docs/ROADMAP.md) · [TEST-PLAN](docs/TEST-PLAN.md) · [BLUEPRINT](docs/BLUEPRINT.md)
-
-## Screenshots
-
-None yet. They must come from real runs on Windows; the exact capture list is in [docs/TEST-PLAN.md](docs/TEST-PLAN.md#screenshots-to-capture).
 
 ## License
 
