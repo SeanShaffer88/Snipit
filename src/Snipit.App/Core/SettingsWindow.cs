@@ -101,7 +101,7 @@ internal sealed class SettingsWindow : Window
         SetError(startupWarning);
         _toasts.IsChecked = prefs.ShowToasts; _toasts.ToolTip = "Show notifications for other tools and errors. Routine screen captures are silent.";
         _copyText.IsChecked = prefs.CopyTextAfterCapture; _copyText.ToolTip = "Recognise the text in a capture with the built-in Windows OCR (fully offline) and copy it to the clipboard alongside the image. Off is much faster at capture time.";
-        _redact.IsChecked = prefs.RedactAfterCapture; _redact.ToolTip = "Scan the capture's text (offline OCR) for emails, cards, IPs, phone numbers and key-shaped tokens, and cover every match with a black box before it is saved.";
+        _redact.IsChecked = prefs.RedactAfterCapture; _redact.ToolTip = "Cover sensitive text that Snipit finds before it saves a capture. If the text check fails, Snipit does not save or copy the capture. Check the result before you share it.";
         _contrast.IsChecked = prefs.HighContrastHighlight; _contrast.ToolTip = "Thicker yellow highlight and opaque hint bars.";
         _dim.Value = prefs.DimmerOpacity * 100; _dim.ToolTip = "How dark the screen gets while picking.";
 

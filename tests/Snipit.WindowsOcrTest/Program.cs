@@ -1,0 +1,77 @@
+using System.Globalization;
+using System.IO;
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using Snipit;
+using Snipit.Core;
+using Windows.Media.Ocr;
+
+internal static class Program
+{
+    private const string Example = "alice@example.com";
+
+    [STAThread]
+    private static void Main()
+    {
+        // Portable mode keeps the test's diagnostic logs out of the user's profile.
+        Directory.CreateDirectory(Path.Combine(AppContext.BaseDirectory, "data"));
+        var limit = checked((int)OcrEngine.MaxImageDimension);
+        var tooWide = Draw(limit + 1);
+        var redact = new Preferences { RedactAfterCapture = true, CopyTextAfterCapture = true };
+        var failed = Process(tooWide, redact);
+        Require(failed.Image is null && failed.Text is null && failed.Note?.Contains("did not save or copy", StringComparison.Ordinal) == true,
+            "A failed redaction must return no image or text to the capture exporter and tell the user why.");
+
+        var blocked = OcrService.RecognizeRoutedAsync(tooWide).GetAwaiter().GetResult();
+        Require(!blocked.Attempt.Worked && blocked.Attempt.Error?.Contains("Select a smaller area", StringComparison.Ordinal) == true,
+            "An over-limit read must tell the user how to retry.");
+
+        var copyOnly = new Preferences { CopyTextAfterCapture = true };
+        var copyFailed = Process(tooWide, copyOnly);
+        Require(ReferenceEquals(copyFailed.Image, tooWide) && copyFailed.Text is null,
+            "Without redaction enabled, a failed text copy must not discard the image.");
+        Require(ReferenceEquals(Process(tooWide, new Preferences()).Image, tooWide),
+            "With both options disabled, the original image must pass through.");
+
+        var underLimit = Draw(limit);
+        var success = Process(underLimit, redact);
+        Require(success.Image is not null && !ReferenceEquals(success.Image, underLimit) && success.Text is null &&
+            success.Note?.Contains("1 email", StringComparison.Ordinal) == true,
+            "A capture at the limit must mask the known email and must not return the email as clipboard text. Check the Windows OCR language and engine.");
+        var blank = Draw(250, "");
+        var noMatch = Process(blank, redact);
+        Require(ReferenceEquals(noMatch.Image, blank) && noMatch.Text is null && noMatch.Note is null,
+            "A successful read with no sensitive text must not block the capture.");
+        OcrService.ReleaseEngine();
+        Console.WriteLine("6 offscreen OCR/redaction checks passed.");
+    }
+
+    private static (BitmapSource? Image, string? Text, string? Note) Process(BitmapSource image, Preferences prefs)
+        => ModeRouter.ApplyCapturePostProcessAsync(image, prefs).GetAwaiter().GetResult();
+
+    private static void Require(bool condition, string failure)
+    {
+        if (!condition) throw new InvalidOperationException(failure);
+    }
+
+    private static BitmapSource Draw(int width, string label = Example)
+    {
+        const int height = 98;
+        var v = new DrawingVisual();
+        using (var dc = v.RenderOpen())
+        {
+            dc.DrawRectangle(Brushes.WhiteSmoke, null, new Rect(0, 0, width, height));
+            if (label.Length > 0)
+            {
+                var text = new FormattedText(label, CultureInfo.GetCultureInfo("en-US"), FlowDirection.LeftToRight,
+                    new Typeface("Segoe UI"), 24, Brushes.Black, 1);
+                dc.DrawText(text, new Point(4, 4));
+            }
+        }
+        var bitmap = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
+        bitmap.Render(v);
+        bitmap.Freeze();
+        return bitmap;
+    }
+}

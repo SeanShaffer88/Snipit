@@ -4,6 +4,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [S
 
 ## [Unreleased]
 
+### Fixed
+
+- If the check for sensitive text fails in the desktop app, Snipit does not save or copy the capture.
+- If Windows cannot read text because the capture is too large, Snipit asks you to select a smaller area.
+
 ## [0.41.0] - 2026-12-10
 
 ### Added
