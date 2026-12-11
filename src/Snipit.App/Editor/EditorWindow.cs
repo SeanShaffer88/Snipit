@@ -27,7 +27,7 @@ namespace Snipit;
 /// </remarks>
 internal sealed partial class EditorWindow : Window
 {
-    private enum EditTool { None, Arrow, Line, Rect, Ellipse, Pen, Highlight, Text, Callout, Step, Blur, Pixelate, Redact }
+    private enum EditTool { None, Arrow, Line, Rect, Ellipse, Pen, Highlight, Text, Callout, Step, Crop, Blur, Pixelate, Redact }
 
     private static readonly (string Name, string Hex)[] Palette =
     {
@@ -305,6 +305,7 @@ internal sealed partial class EditorWindow : Window
         Tool("Text", EditTool.Text, "Text: click, type, press Enter. Emojis work too.");
         Tool("Callout", EditTool.Callout, "Callout: drag from the point of interest to the label, type, and press Enter.");
         Tool("Step 1", EditTool.Step, "Numbered step: click to place the next number.");
+        Tool("Crop", EditTool.Crop, "Keep only the area you select. Existing annotations become part of the image. Undo restores the full image.");
         Tool("Blur", EditTool.Blur, "Privacy: drag a rectangle to blur it.");
         Tool("Mosaic", EditTool.Pixelate, "Privacy: drag a rectangle to pixelate it.");
         Tool("Redact", EditTool.Redact, "Draw a black box over sensitive information. Existing annotations become part of the image. Undo restores your edits.");
@@ -331,6 +332,7 @@ internal sealed partial class EditorWindow : Window
         };
         _deleteBtn.Click += (_, _) => DeleteSelected();
         bar.Children.Add(_deleteBtn);
+        bar.Children.Add(BuildAdjustMenu());
 
         return new Border { Background = _chrome.Surface, BorderBrush = _chrome.Edge, BorderThickness = new Thickness(0, 0, 0, 1), Child = bar };
     }
