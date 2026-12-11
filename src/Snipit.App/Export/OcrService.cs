@@ -134,6 +134,8 @@ internal static class OcrService
             return (null, "No OCR language is installed. Add one under Windows Settings → Language, then try again.");
 
         var (width, height, factor) = OcrScale.Plan(image.PixelWidth, image.PixelHeight);
+        if (Math.Max(width, height) > OcrEngine.MaxImageDimension)
+            return (null, "This capture is too large for Windows OCR. Select a smaller area and try again.");
         byte[] png = EncodePng(AtSize(image, width, height, factor));
 
         using var stream = new InMemoryRandomAccessStream();

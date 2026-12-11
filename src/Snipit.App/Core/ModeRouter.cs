@@ -227,9 +227,19 @@ internal sealed class ModeRouter
 
         RememberRect(rect);
         // Captures never open the viewer (owner direction, 2026-11-13): the capture is
-        // baked, copied and saved, always. The viewer remains for deliberate opens only
+        // baked, copied and saved unless redaction failed. The viewer remains for deliberate opens only
         // (a past capture from the tray history).
-        var (image, text, note) = await ApplyCapturePostProcessAsync(cap.Image);
+        await ExportCaptureAsync(cap);
+    }
+
+    private async Task ExportCaptureAsync(CaptureResult cap)
+    {
+        var (image, text, note) = await ApplyCapturePostProcessAsync(cap.Image, Prefs);
+        if (image is null)
+        {
+            _notify("Capture not saved", note ?? RedactionFailed, null);
+            return;
+        }
         ImageClipboardResult clipboard = ClipboardWriter.SetImage(image, text);
         if (cap.Megapixels > 100) Log.Info($"Large capture ({cap.Megapixels:F0} MP). Saving may be slow.");
 
@@ -305,11 +315,11 @@ internal sealed class ModeRouter
     /// <summary>The capture pipeline's post-processing — the one place "editing" legitimately happens in a capture tool:
     /// baked pixels at capture time, never a saved-file editor. Border/grayscale plus, when enabled in Settings, the
     /// sensitive-text redaction and the recognized text copied to the clipboard (alongside the image). OCR runs at most
-    /// once per capture, and a failure never blocks the capture — the original image is kept.</summary>
-    private async Task<(BitmapSource Image, string? Text, string? Note)> ApplyCapturePostProcessAsync(BitmapSource image)
+    /// once per capture. A failed text copy leaves the original image; a failed redaction blocks export.</summary>
+    internal static async Task<(BitmapSource? Image, string? Text, string? Note)> ApplyCapturePostProcessAsync(BitmapSource image, Preferences prefs)
     {
         var src = image;
-        var effect = AutoEffects.Sanitize(Prefs.AutoEffect);
+        var effect = AutoEffects.Sanitize(prefs.AutoEffect);
         if (effect != AutoEffects.Default)
         {
             try
@@ -321,7 +331,8 @@ internal sealed class ModeRouter
             catch (Exception ex) { Log.Error("Auto effect failed", ex); src = image; }
         }
 
-        if (!Prefs.CopyTextAfterCapture && !Prefs.RedactAfterCapture) return (src, null, null);
+        bool copyText = prefs.CopyTextAfterCapture, redact = prefs.RedactAfterCapture;
+        if (!copyText && !redact) return (src, null, null);
 
         string? text = null, note = null;
         try
@@ -331,18 +342,18 @@ internal sealed class ModeRouter
             if (words is null)
             {
                 if (outcome.Attempt.Error is not null) Log.Warn("Capture-time OCR unavailable: " + outcome.Attempt.Error);
-                return (src, null, null);
+                return redact ? (null, null, RedactionFailed) : (src, null, null);
             }
             if (outcome.Used is { } usedEngine)
                 Log.Info("Capture text read by " + OcrEngineChoice.Display(usedEngine) + ".");
             // A fallback is never silent: the toast names the engine that read the capture.
             if (outcome.FellBack) note = OcrNotice.LensTextFallbackText;
-            if (Prefs.CopyTextAfterCapture)
+            if (copyText)
             {
                 var assembled = OcrText.Assemble(words);
                 text = assembled.Length == 0 ? null : assembled;
             }
-            if (Prefs.RedactAfterCapture)
+            if (redact)
             {
                 var hits = Redactor.Find(words);
                 if (hits.Count > 0)
@@ -357,9 +368,15 @@ internal sealed class ModeRouter
                 }
             }
         }
-        catch (Exception ex) { Log.Error("Capture-time OCR failed", ex); }
+        catch (Exception ex)
+        {
+            Log.Error("Capture-time OCR failed", ex);
+            if (redact) return (null, null, RedactionFailed);
+        }
         return (src, text, note);
     }
+
+    private const string RedactionFailed = "Snipit could not check for sensitive text. It did not save or copy the capture. Try a smaller area or check the log.";
 
     private static (byte[] Pixels, int Width, int Height) ReadPixels(BitmapSource image)
     {
@@ -549,14 +566,7 @@ internal sealed class ModeRouter
 
             var cap = CaptureEngine.Capture(rect, monitors, Prefs.MatteArgb);
             RememberRect(rect);
-            var (image, text, note) = await ApplyCapturePostProcessAsync(cap.Image);
-            ImageClipboardResult clipboard = ClipboardWriter.SetImage(image, text);
-
-            _sm.TryTransition(AppState.Exporting);
-            string path = Exporter.Save(image, Prefs);
-            NotifyClipboardFailure(clipboard, path);
-            if (note is not null) _notify("Snipit", note, path);
-            WorkflowRunner.MaybeRun(Prefs, "Capture", path, _notify);
+            await ExportCaptureAsync(cap);
         }
         catch (Exception ex)
         {

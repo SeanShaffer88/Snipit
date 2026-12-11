@@ -109,6 +109,8 @@ jobs:
       # without one the proof prints its skip reason.
       - name: OCR engines proof
         run: pwsh -File tests/Test-OcrEngines.ps1
+      - name: Redaction failure proof (offscreen)
+        run: dotnet run --configuration Release --project tests/Snipit.WindowsOcrTest
       # The runtime log: the real app must write a dated daily log
       # with timestamped lines, and its first write must prune the
       # expired daily logs (current and legacy names) while fresh
