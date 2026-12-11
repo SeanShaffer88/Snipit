@@ -316,7 +316,7 @@ internal sealed class ModeRouter
     /// baked pixels at capture time, never a saved-file editor. Border/grayscale plus, when enabled in Settings, the
     /// sensitive-text redaction and the recognized text copied to the clipboard (alongside the image). OCR runs at most
     /// once per capture. A failed text copy leaves the original image; a failed redaction blocks export.</summary>
-    internal static async Task<(BitmapSource? Image, string? Text, string? Note)> ApplyCapturePostProcessAsync(BitmapSource image, Preferences prefs)
+    internal static async Task<(BitmapSource? Image, string? Text, string? Note)> ApplyCapturePostProcessAsync(BitmapSource image, Preferences prefs, bool allowTextClipboard = true)
     {
         var src = image;
         var effect = AutoEffects.Sanitize(prefs.AutoEffect);
@@ -331,7 +331,7 @@ internal sealed class ModeRouter
             catch (Exception ex) { Log.Error("Auto effect failed", ex); src = image; }
         }
 
-        bool copyText = prefs.CopyTextAfterCapture, redact = prefs.RedactAfterCapture;
+        bool copyText = allowTextClipboard && prefs.CopyTextAfterCapture, redact = prefs.RedactAfterCapture;
         if (!copyText && !redact) return (src, null, null);
 
         string? text = null, note = null;
