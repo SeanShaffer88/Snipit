@@ -4,6 +4,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [S
 
 ## [Unreleased]
 
+- Setup is now built with CrimsonInstall 0.16.1.
+
 ### Added
 
 - Schedule one screenshot of a monitor. Close the schedule window or select Cancel capture to stop it.
