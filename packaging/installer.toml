@@ -38,6 +38,9 @@ compression = "deflate"
 # Unattended installs (Setup.exe --install --silent) close it without a
 # prompt; the window asks first and then closes it.
 close_running = true
+# The Inno Setup releases (up to v0.29.1) registered this key. CrimsonInstall
+# v0.17.0+ asks to uninstall that copy first instead of installing a second.
+legacy_uninstall_keys = "{3114132b-886c-4c1f-9e39-8d9cd4fa970d}}_is1"
 # The PortableApps.com form of the same payload, for `crimsoninstall
 # paf-tree` (packaging/build-paf.ps1). The tree it makes is built into
 # SnipitPortable_<version>.paf.exe by the official PortableApps.com
