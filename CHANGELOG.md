@@ -5,6 +5,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [S
 ## [Unreleased]
 
 - Setup is now built with CrimsonInstall 0.16.1.
+- The bundled FFmpeg moves to n8.1.3-1018-g945159fc5b (LGPL); the old download was removed upstream.
 
 ### Added
 
