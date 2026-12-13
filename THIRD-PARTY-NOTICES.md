@@ -11,14 +11,14 @@ Release builds include these separate third-party tools:
 - **What:** `ffmpeg/ffmpeg.exe` and its DLLs, shipped beside
   `Snipit.exe` and used only for the *Export with FFmpeg* feature
   (WebM/AV1/H.264/MKV/GIF/audio conversions of recordings).
-- **Build:** `ffmpeg-n8.1.3-41-ga8029b6528-win64-lgpl-shared-8.1` from
+- **Build:** `ffmpeg-n8.1.3-1018-g945159fc5b-win64-lgpl-shared-8.1` from
   the FFmpeg-Builds project — the **LGPL** variant (no GPL components
   such as libx264/libx265).
 - **License:** GNU Lesser General Public License, version 3 or later.
   The full text ships beside the binary as `ffmpeg/LICENSE.txt` and is
   also available at <https://www.gnu.org/licenses/lgpl-3.0.html>.
 - **Source:** the upstream FFmpeg source revision used by this build is available
-  at <https://github.com/FFmpeg/FFmpeg/tree/a8029b6528fecbcb5d99b331cfc76e6467b9bc77>. The build scripts are at
+  at <https://github.com/FFmpeg/FFmpeg/tree/945159fc5b>. The build scripts are at
   <https://github.com/FFmpeg-Builds/FFmpeg-Builds>. The pinned download
   and its SHA256 are recorded in `tools/ffmpeg.json`.
 - **Your rights:** FFmpeg is a separate program, not part of Snipit.

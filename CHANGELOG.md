@@ -4,6 +4,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [S
 
 ## [Unreleased]
 
+- Setup is now built with CrimsonInstall 0.17.0.
+- Over a copy from the old installer (0.29.1 or earlier), Setup now asks you to uninstall that copy first. Your settings stay.
+- The bundled FFmpeg moves to n8.1.3-1018-g945159fc5b (LGPL); the old download was removed upstream.
+
 ### Added
 
 - Schedule one screenshot of a monitor. Close the schedule window or select Cancel capture to stop it.
