@@ -28,23 +28,18 @@ the other.
   path before it validates the installation. This is a path-string check. It
   does not prove that Windows resolves the folder without a link.
 
-## Uninstall comes before migration
+## Back up before you remove an older EXE
 
-1. Close your installed and portable copies. Back up settings, captures,
-   and other files. Save your installed path and shortcut choices if you
-   want to refer to them later.
-2. In Windows Settings, remove the old installed Snipit. Do not force MSI
-   past a remaining old registration or live program. Keep residual files.
-3. Open the reviewed MSI after the old removal has completed. Use the same
-   Windows user. The app uses the existing user settings; an EXE install
-   path, shortcut selections, and startup choices do not transfer to the
-   new Windows Installer registration.
-4. To go back, remove the MSI first. Restore your verified older Setup
-   and use your backup if needed.
+A test of the published Snipit 0.41.1 EXE showed that its uninstaller can
+remove another file from the old program folder. The new MSI does not run
+or change that uninstaller. See [how to find the actual old folder and
+verify a backup](../../README.md#move-from-an-older-exe-installation) before
+uninstalling in Windows Settings.
 
-Windows Installer does not upgrade a CrimsonInstall EXE in place. This is an
-explicit change from the EXE-to-EXE upgrade. It needs approval and guest
-qualification before it can replace a stable download.
+Windows Installer does not upgrade an older EXE installation in place. Do not
+try to use the MSI while the old program or its registration remains. The old
+path, shortcut choices, and startup choices do not transfer. Keep the backup.
+These steps do not apply to a clean MSI installation or a PortableApps copy.
 
 ## Removal check
 

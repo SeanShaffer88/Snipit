@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Structure proof. The synthetic build is refused by LaunchConditions. -->
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <?define LegacyBackupFirstMessage = "Older Snipit EXE found. In its shortcut properties, use Open File Location. Uninstall may delete files there. Copy your files, captures and settings outside that folder. Check the copies open. Only then uninstall in Windows Settings and reopen this MSI." ?>
   <Package Name="Snipit" Manufacturer="Sean Shaffer" Version="$(var.ProductVersion)"
            ProductCode="$(var.ProductCode)" UpgradeCode="{0082ACD8-C8C1-46FF-A838-FFD0A91438CA}"
            Scope="perUser" InstallerVersion="500">
@@ -168,19 +169,19 @@
       </DirectorySearch>
     </Property>
     <Launch Condition="Installed OR NOT (OLD_CRIMSON_HKCU_32_NAME OR OLD_CRIMSON_HKCU_32_REMOVE OR OLD_CRIMSON_HKCU_64_NAME OR OLD_CRIMSON_HKCU_64_REMOVE)"
-            Message="An older Snipit EXE installation is present. Back up your files and settings. Remove that installation from Windows Settings, then open this MSI again. This MSI does not remove the older copy." />
+            Message="$(var.LegacyBackupFirstMessage)" />
     <Launch Condition="Installed OR NOT (OLD_CRIMSON_HKLM_32_NAME OR OLD_CRIMSON_HKLM_32_REMOVE OR OLD_CRIMSON_HKLM_64_NAME OR OLD_CRIMSON_HKLM_64_REMOVE)"
-            Message="An older Snipit EXE installation is present. Back up your files and settings. Remove that installation from Windows Settings, then open this MSI again. This MSI does not remove the older copy." />
+            Message="$(var.LegacyBackupFirstMessage)" />
     <Launch Condition="Installed OR NOT (OLD_INNO1_HKCU_32_NAME OR OLD_INNO1_HKCU_32_REMOVE OR OLD_INNO1_HKCU_64_NAME OR OLD_INNO1_HKCU_64_REMOVE)"
-            Message="An older Snipit EXE installation is present. Back up your files and settings. Remove that installation from Windows Settings, then open this MSI again. This MSI does not remove the older copy." />
+            Message="$(var.LegacyBackupFirstMessage)" />
     <Launch Condition="Installed OR NOT (OLD_INNO1_HKLM_32_NAME OR OLD_INNO1_HKLM_32_REMOVE OR OLD_INNO1_HKLM_64_NAME OR OLD_INNO1_HKLM_64_REMOVE)"
-            Message="An older Snipit EXE installation is present. Back up your files and settings. Remove that installation from Windows Settings, then open this MSI again. This MSI does not remove the older copy." />
+            Message="$(var.LegacyBackupFirstMessage)" />
     <Launch Condition="Installed OR NOT (OLD_INNO2_HKCU_32_NAME OR OLD_INNO2_HKCU_32_REMOVE OR OLD_INNO2_HKCU_64_NAME OR OLD_INNO2_HKCU_64_REMOVE)"
-            Message="An older Snipit EXE installation is present. Back up your files and settings. Remove that installation from Windows Settings, then open this MSI again. This MSI does not remove the older copy." />
+            Message="$(var.LegacyBackupFirstMessage)" />
     <Launch Condition="Installed OR NOT (OLD_INNO2_HKLM_32_NAME OR OLD_INNO2_HKLM_32_REMOVE OR OLD_INNO2_HKLM_64_NAME OR OLD_INNO2_HKLM_64_REMOVE)"
-            Message="An older Snipit EXE installation is present. Back up your files and settings. Remove that installation from Windows Settings, then open this MSI again. This MSI does not remove the older copy." />
+            Message="$(var.LegacyBackupFirstMessage)" />
     <Launch Condition="Installed OR NOT (OLD_DEFAULT_USER OR OLD_DEFAULT_MACHINE64 OR OLD_DEFAULT_MACHINE32)"
-            Message="An older Snipit EXE installation is present. Back up your files and settings. Remove that installation from Windows Settings, then open this MSI again. This MSI does not remove the older copy." />
+            Message="$(var.LegacyBackupFirstMessage)" />
 
     <!-- Uninstall.exe alone is deliberately not a blocker in the OLD location.
          Never use the new MSI to remove or reuse old EXE files. -->

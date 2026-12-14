@@ -178,6 +178,15 @@ def verify(msi, inventory, expected_version):
     require(loc[search["SNIPIT_WINBUILD"]] ==
             (2, r"SOFTWARE\Microsoft\Windows NT\CurrentVersion", "CurrentBuildNumber", 18),
             "The Windows version check is not the native 64-bit build lookup.")
+    # Check the actual package text in every old EXE refusal, not just the source.
+    legacy = [description for condition, description in launch if "OLD_" in condition]
+    backup_first_message = (
+        "Older Snipit EXE found. In its shortcut properties, use Open File Location. "
+        "Uninstall may delete files there. Copy your files, captures and settings outside that folder. "
+        "Check the copies open. Only then uninstall in Windows Settings and reopen this MSI."
+    )
+    require(len(legacy) == 7 and all(description == backup_first_message for description in legacy),
+            "Every old EXE refusal must tell users how to copy and check files before uninstall.")
     old_keys = ("Snipit", "{3114132b-886c-4c1f-9e39-8d9cd4fa970d}_is1",
                 "{3114132b-886c-4c1f-9e39-8d9cd4fa970d}}_is1")
     prefix = r"Software\Microsoft\Windows\CurrentVersion\Uninstall" + "\\"

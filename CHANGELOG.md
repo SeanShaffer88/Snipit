@@ -17,8 +17,26 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [S
 
 ### Changed
 
-- The standard download is a Windows Installer package (MSI) for the current user on Windows 11 x64. If you installed Snipit with an older EXE, close Snipit and remove the older copy in Windows Settings before you open the MSI.
+- The standard download is a Windows Installer package (MSI) for the current user on Windows 11 x64. For a clean installation, open the MSI. For a portable copy, use the PortableApps download.
 - The bundled FFmpeg build is n8.1.3-1018-g945159fc5b (LGPL).
+
+### Move from an older EXE installation
+
+**Back up your files before you uninstall.** In a test of the published
+Snipit 0.41.1 EXE, its uninstaller removed another file from the program
+folder. The new MSI does not uninstall older EXE copies.
+
+1. Right-click the old Snipit shortcut. Select **Properties**, then **Open
+   File Location** on the **Shortcut** tab. Use this folder even if you
+   chose a custom location.
+2. Close Snipit. Copy the files you want to keep, your captures, and your
+   settings to a different folder **outside the old program folder**.
+3. Open the copies, or compare them with the originals. Do not continue
+   if you cannot find the old folder or verify the copies.
+4. In **Windows Settings > Apps > Installed apps**, uninstall the old Snipit.
+   When removal finishes, open the MSI. Keep your backup.
+
+These steps do not apply to a clean MSI installation or a PortableApps copy.
 
 ### Fixed
 
