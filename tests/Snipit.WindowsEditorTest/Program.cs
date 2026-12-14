@@ -36,6 +36,7 @@ internal static partial class Program
         TestProjectLibraryRoundTrip();
         TestDrawing();
         TestAnnotationColors();
+        TestRememberedAnnotationColor();
         TestCropAndAdjustments();
         TestSmallerCopy();
         TestFillSession();
@@ -76,10 +77,10 @@ internal static partial class Program
         foreach (var invalid in new[] { "", "not hex", "##FF00AA", "#00112233", "12345 " })
         {
             input.Text = invalid;
-            Require(!apply.IsEnabled && dialog.ChosenColor is null, "An invalid RGB value must not be applied.");
+            Require(!apply.IsEnabled && dialog.CandidateColor is null, "An invalid RGB value must not be applied.");
         }
         input.Text = " #fa0 ";
-        Require(apply.IsEnabled && dialog.ChosenColor is null &&
+        Require(apply.IsEnabled && dialog.CandidateColor == "#FFAA00" &&
             controls.OfType<System.Windows.Controls.TextBlock>().Any(el => el.Text == "Preview: #FFAA00"),
             "The short input expands to an uppercase RGB preview; typing does not commit.");
 

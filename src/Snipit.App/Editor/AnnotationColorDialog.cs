@@ -17,9 +17,8 @@ internal sealed class AnnotationColorDialog : Window
     private readonly Button _apply = new() { Content = "Apply colour", IsDefault = true, MinWidth = 98, MinHeight = 30 };
     private readonly TextBlock _message = new() { TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
     private readonly Border _preview = new() { Width = 22, Height = 22, Margin = new Thickness(0, 0, 8, 0) };
-    private string? _candidate;
 
-    public string? ChosenColor { get; private set; }
+    internal string? CandidateColor { get; private set; }
 
     public AnnotationColorDialog(string initialColor)
     {
@@ -58,8 +57,7 @@ internal sealed class AnnotationColorDialog : Window
         UpdatePreview();
         _apply.Click += (_, _) =>
         {
-            if (_candidate is null) return;
-            ChosenColor = _candidate;
+            if (CandidateColor is null) return;
             DialogResult = true;
         };
         Loaded += (_, _) =>
@@ -74,19 +72,10 @@ internal sealed class AnnotationColorDialog : Window
 
     private void UpdatePreview()
     {
-        _candidate = TryParse(_input.Text, out var color) ? ColorFormat.Format("HTML", color.R, color.G, color.B) : null;
-        _apply.IsEnabled = _candidate is not null;
-        _preview.Background = _candidate is not null ? new SolidColorBrush(Color.FromRgb(color.R, color.G, color.B)) : Brushes.Transparent;
-        _message.Text = _candidate is not null ? $"Preview: {_candidate}" : "Enter a colour such as #2D9CFF or #FA0.";
+        CandidateColor = ColorFormat.TryParseRgbHex(_input.Text, out var color) ? ColorFormat.Format("HTML", color.R, color.G, color.B) : null;
+        _apply.IsEnabled = CandidateColor is not null;
+        _preview.Background = CandidateColor is not null ? new SolidColorBrush(Color.FromRgb(color.R, color.G, color.B)) : Brushes.Transparent;
+        _message.Text = CandidateColor is not null ? $"Preview: {CandidateColor}" : "Enter a colour such as #2D9CFF or #FA0.";
         UIElementAutomationPeer.FromElement(_message)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
-    }
-
-    private static bool TryParse(string input, out (byte R, byte G, byte B) color)
-    {
-        color = default;
-        string digits = input.Trim();
-        if (digits.StartsWith('#')) digits = digits[1..];
-        // Do not truncate alpha or silently accept extra prefixes.
-        return digits.Length is 3 or 6 && digits.All(Uri.IsHexDigit) && ColorFormat.TryParseHex(digits, out color);
     }
 }

@@ -6,6 +6,8 @@ Keep release implementation details and testing limits here. See [the changelog]
 
 The editor reuses its named swatches and the current colour application path. The custom dialog only accepts RGB hex. The screen colour picker stays separate so the editor does not take a desktop capture or change clipboard contents. Preview and Cancel do not edit the document. A deliberate colour change uses one undo step for the selected annotation only. The Windows offscreen test checks input, preview, and undo. The editor UI Automation test checks the open and close path and restores the preset. A physical screen reader and mixed DPI still need a manual check.
 
+**Remembered annotation colour.** Store only the last applied RGB in the existing local settings. Do not load it into the active palette; use it only to fill the chooser. Use the same strict RGB validation for settings and the dialog. An absent or malformed key does not change other settings. Use the current Preferences instance even if Settings replaced it while the editor was open. Cancel skips the save callback. The offscreen test saves to an isolated file, loads a new editor, and verifies the chooser and unchanged default. The hosted editor checks the real Apply and Cancel paths.
+
 ## Capture a menu
 
 [PR #127](https://github.com/SeanShaffer88/Snipit/pull/127) adds a focusable action to the existing launcher. It starts the one-area picker, not a new global shortcut. With the delay off, this action waits 5 seconds without changing the saved setting. An offscreen Windows test checks the launcher action, the selected rectangle, the countdown, and both Esc paths.

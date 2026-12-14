@@ -113,25 +113,39 @@ internal sealed partial class EditorWindow
         System.Windows.Automation.AutomationProperties.SetName(button, "Custom annotation colour");
         System.Windows.Automation.AutomationProperties.SetHelpText(button, tip);
         System.Windows.Automation.AutomationProperties.SetItemStatus(button, $"Current colour: {_color}");
-        button.Click += (_, _) =>
+        button.Click += (_, _) => ChooseAnnotationColor(dialog =>
         {
-            string initial = _color;
-            if (_selected >= 0 && _selected < _session.Shapes.Count &&
-                ColorFormat.TryParseHex(_session.Shapes[_selected].Color, out var selectedColor))
-                initial = ColorFormat.Format("HTML", selectedColor.R, selectedColor.G, selectedColor.B);
-            var dialog = new AnnotationColorDialog(initial) { Owner = this };
-            if (dialog.ShowDialog() != true || dialog.ChosenColor is not string hex) return;
-
-            // Keep the usual swatch behavior, including a single undo step for restyling.
-            SetColor(hex);
-            foreach (var (preset, swatch) in _annotationColorSwatches)
-                swatch.IsChecked = preset == hex;
-            _status.Text = _selected >= 0
-                ? $"Selected annotation colour: {hex}."
-                : $"Annotation colour: {hex}.";
-        };
+            dialog.Owner = this;
+            return dialog.ShowDialog();
+        });
         _customColorButton = button;
         return button;
+    }
+
+    internal void ChooseAnnotationColor(Func<AnnotationColorDialog, bool?> showDialog)
+    {
+        string initial = _color;
+        if (ColorFormat.TryParseRgbHex(_currentPrefs().LastCustomAnnotationColor, out var remembered))
+            initial = ColorFormat.Format("HTML", remembered.R, remembered.G, remembered.B);
+        else if (_selected >= 0 && _selected < _session.Shapes.Count &&
+            ColorFormat.TryParseHex(_session.Shapes[_selected].Color, out var selectedColor))
+            initial = ColorFormat.Format("HTML", selectedColor.R, selectedColor.G, selectedColor.B);
+
+        var dialog = new AnnotationColorDialog(initial);
+        if (showDialog(dialog) != true || dialog.CandidateColor is not string hex) return;
+
+        // Keep the usual swatch behavior, including a single undo step for restyling.
+        SetColor(hex);
+        foreach (var (preset, swatch) in _annotationColorSwatches)
+            swatch.IsChecked = preset == hex;
+        _status.Text = _selected >= 0
+            ? $"Selected annotation colour: {hex}."
+            : $"Annotation colour: {hex}.";
+
+        var prefs = _currentPrefs();
+        if (prefs.LastCustomAnnotationColor == hex) return;
+        prefs.LastCustomAnnotationColor = hex;
+        _persist();
     }
 
     private void SetColor(string hex)

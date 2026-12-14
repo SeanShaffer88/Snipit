@@ -37,6 +37,9 @@ internal sealed partial class EditorWindow : Window
 
     private readonly Preferences _prefs;
 
+    // Settings may replace its copy while this editor remains open.
+    private readonly Func<Preferences> _currentPrefs;
+
     private readonly Action _persist;
 
     private readonly Action<string, string, string?> _notify;
@@ -108,10 +111,10 @@ internal sealed partial class EditorWindow : Window
     private Point _panOrigin;           // press position, device-independent
     private bool _busyFlattening;
 
-    public EditorWindow(CaptureResult cap, CaptureMeta meta, int monitorCount, int delay, Preferences prefs, Action persist,
+    public EditorWindow(CaptureResult cap, CaptureMeta meta, int monitorCount, int delay, Func<Preferences> currentPrefs, Action persist,
         Action<string, string, string?> notify, EditorDocument.Contents? project = null, string? projectPath = null)
     {
-        _prefs = prefs; _persist = persist; _notify = notify;
+        _currentPrefs = currentPrefs; _prefs = currentPrefs(); _persist = persist; _notify = notify;
         Title = "Snipit";
         Width = 1180; Height = 720; MinWidth = 920; MinHeight = 440;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
