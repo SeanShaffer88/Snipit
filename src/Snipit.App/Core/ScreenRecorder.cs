@@ -43,6 +43,7 @@ internal sealed class ScreenRecorder : IRecording
     private readonly int _fps;
     private readonly object _gate = new();
     private MediaStreamSample? _ready, _pending;
+    private RecordingFrameBuffers.Lease? _readyBuffer, _pendingBuffer;
     private TimeSpan _pendingTs;
     private MediaStreamSourceSampleRequest? _waiting;
     private MediaStreamSourceSampleRequestDeferral? _waitingDeferral;
@@ -52,12 +53,10 @@ internal sealed class ScreenRecorder : IRecording
     private readonly RectPx? _crop;
     private readonly TimeSpan _frameInterval;
     private TimeSpan? _lastPixelTs;
-    // Rotating frame canvases (§3.4): a composed frame is wrapped in a
-    // MediaStreamSample the encoder reads after MakeSample returns, so one
-    // buffer is not enough — three rotate, which covers the pending + ready
-    // samples this class can hold at once plus the one being composed.
-    private readonly byte[]?[] _canvasRing = new byte[]?[3];
-    private int _canvasNext;
+    private readonly PixelCanvas? _pixels;
+    private readonly RecordingFrameBuffers? _pixelBuffers;
+    private int _readingPixels, _poolDrops, _cpuProcessed;
+    private Exception? _cpuFeedFailure;
     private readonly string? _audioDir;
     private readonly List<WasapiCapture> _captures = new();
     private readonly PauseClock _clock = new();
@@ -85,6 +84,11 @@ internal sealed class ScreenRecorder : IRecording
         _stream = stream; _source = source; _fps = fps; OutputPath = video.FinalPath; _video = video; _crop = crop; _audioDir = audioDir;
         _webcam = webcam; _webcamOpts = webcamOpts;
         _frameInterval = TimeSpan.FromSeconds(1.0 / fps);
+        if (crop is { } area)
+        {
+            _pixelBuffers = new RecordingFrameBuffers(RecordingBgraLayout.Create(area.Width, area.Height).ByteCount);
+            _pixels = new PixelCanvas();
+        }
     }
 
     /// <summary>crop, when given, is a monitor-relative rectangle recorded through the pixel path.</summary>
@@ -110,11 +114,10 @@ internal sealed class ScreenRecorder : IRecording
 
             if (crop is { } c)
             {
-                var clipped = new RectPx(Math.Max(0, c.X), Math.Max(0, c.Y),
-                    Math.Min(c.Width, stream.Size.Width - Math.Max(0, c.X)), Math.Min(c.Height, stream.Size.Height - Math.Max(0, c.Y)));
-                var (ew, eh) = RecordingPlan.EvenSize(clipped.Width, clipped.Height);
-                if (ew < 16 || eh < 16) return null;
-                crop = new RectPx(clipped.X, clipped.Y, ew, eh);
+                var area = RecordingBgraLayout.Create(stream.Size.Width, stream.Size.Height).ResolveCrop(c);
+                var (ew, eh) = RecordingPlan.EvenSize(area.Width, area.Height);
+                if (ew < 16 || eh < 16) throw new InvalidDataException("The recording area is too small.");
+                crop = new RectPx(area.X, area.Y, ew, eh);
             }
             video = new RecordingOutput(outputPath, gif: false);
             // Audio tracks have their own scratch folder. The video always
@@ -157,7 +160,7 @@ internal sealed class ScreenRecorder : IRecording
             if (recorder._wantMic) recorder._micSegments.Add(Path.Combine(audioDir!, "mic-1.wav"));
             source.SampleRequested += recorder.OnSampleRequested;
             stream.FrameReady += recorder.OnFrame;
-            stream.StartCapture();
+            stream.StartCapture(serializeCpuCallbacks: recorder._pixels is not null);
             var profile = MediaEncodingProfile.CreateMp4(VideoEncodingQuality.HD1080p);
             profile.Video = outProps;
             profile.Audio = null;
@@ -194,6 +197,7 @@ internal sealed class ScreenRecorder : IRecording
         MediaStreamSourceSampleRequest? deliver = null;
         MediaStreamSourceSampleRequestDeferral? deliverDeferral = null;
         MediaStreamSample? deliverSample = null;
+        RecordingFrameBuffers.Lease? deliverBuffer = null;
         using (frame)
         {
             TimeSpan ts;
@@ -203,40 +207,64 @@ internal sealed class ScreenRecorder : IRecording
                 _base ??= frame.SystemRelativeTime;
                 ts = _clock.MediaTime(frame.SystemRelativeTime - _base.Value);
             }
-            var sample = MakeSample(frame, ts);
-            if (sample is null) return; // throttled or unreadable frame: dropped, the pump is undisturbed
+            var sample = MakeSample(frame, ts, out var sampleBuffer);
+            if (sample is null) return; // throttled, stopping, or all CPU output buffers in use
             Interlocked.Increment(ref _converted);
-            lock (_gate)
+            // The local lease is returned if sample preparation fails before
+            // the queue takes it. After delivery only Processed returns it.
+            try
             {
-                if (_stopping) return;
-                if (_pending is not null)
+                lock (_gate)
                 {
-                    _pending.Duration = ts - _pendingTs;
-                    _ready = _pending; // an unconsumed ready sample is replaced: the encoder is slower than the screen
-                    if (_waiting is not null)
+                    if (_stopping) return;
+                    if (_pending is not null)
                     {
-                        deliver = _waiting; deliverDeferral = _waitingDeferral; deliverSample = _ready;
-                        _ready = null; _waiting = null; _waitingDeferral = null;
+                        _pending.Duration = ts - _pendingTs;
+                        _readyBuffer?.Dispose(); // never handed to the encoder
+                        _ready = _pending; _readyBuffer = _pendingBuffer;
+                        if (_waiting is not null)
+                        {
+                            deliver = _waiting; deliverDeferral = _waitingDeferral;
+                            deliverSample = _ready; deliverBuffer = _readyBuffer;
+                            _ready = null; _readyBuffer = null; _waiting = null; _waitingDeferral = null;
+                        }
                     }
+                    _pending = sample; _pendingBuffer = sampleBuffer; _pendingTs = ts; _frames++;
+                    sampleBuffer = null;
                 }
-                _pending = sample; _pendingTs = ts; _frames++;
             }
+            finally { sampleBuffer?.Dispose(); }
         }
-        if (deliver is not null) DeliverSample(deliver, deliverDeferral, deliverSample);
+        if (deliver is not null) DeliverSample(deliver, deliverDeferral, deliverSample, deliverBuffer);
     }
 
-    /// <summary>Full frames ride the GPU surface; a crop (or the webcam overlay) rides pixels, throttled to the target rate.</summary>
-    private MediaStreamSample? MakeSample(Direct3D11CaptureFrame frame, TimeSpan ts)
+    /// <summary>Uncropped video keeps its GPU surface path. The CPU path leases one owned sample buffer.</summary>
+    private MediaStreamSample? MakeSample(Direct3D11CaptureFrame frame, TimeSpan ts, out RecordingFrameBuffers.Lease? sampleBuffer)
     {
-        if (_crop is null && _webcam is null) return MediaStreamSample.CreateFromDirect3D11Surface(frame.Surface, ts);
-        if (!RecordingPlan.AcceptPixelFrame(ts, _lastPixelTs, _frameInterval)) return null;
-        int slot = _canvasNext;
-        _canvasNext = (_canvasNext + 1) % _canvasRing.Length;
-        var dst = PixelCanvas.Compose(_stream, frame, _crop, _webcam, _webcamOpts, out _, out _, _canvasRing[slot]);
-        if (dst is null) return null;
-        _canvasRing[slot] = dst;
-        _lastPixelTs = ts;
-        return MediaStreamSample.CreateFromBuffer(dst.AsBuffer(), ts);
+        sampleBuffer = null;
+        if (_pixels is null) return MediaStreamSample.CreateFromDirect3D11Surface(frame.Surface, ts);
+        if (Interlocked.Exchange(ref _readingPixels, 1) != 0) return null;
+        RecordingFrameBuffers.Lease? mine = null;
+        try
+        {
+            if (!RecordingPlan.AcceptPixelFrame(ts, _lastPixelTs, _frameInterval)) return null;
+            mine = _pixelBuffers!.TryRent();
+            if (mine is null) { Interlocked.Increment(ref _poolDrops); return null; }
+            byte[] pixels = mine.Pixels;
+            var dst = _pixels.Compose(_stream, frame, _crop, _webcam, _webcamOpts, out _, out _, pixels);
+            if (dst is null) return null;
+            if (!ReferenceEquals(dst, pixels)) throw new InvalidDataException("The recording area changed size.");
+            var sample = MediaStreamSample.CreateFromBuffer(dst.AsBuffer(), ts);
+            _lastPixelTs = ts;
+            sampleBuffer = mine;
+            mine = null;
+            return sample;
+        }
+        finally
+        {
+            mine?.Dispose();
+            Volatile.Write(ref _readingPixels, 0);
+        }
     }
 
     private void OnSampleRequested(MediaStreamSource sender, MediaStreamSourceSampleRequestedEventArgs args)
@@ -245,8 +273,9 @@ internal sealed class ScreenRecorder : IRecording
         {
             if (_ready is not null)
             {
-                DeliverSample(args.Request, null, _ready);
-                _ready = null;
+                var sample = _ready; var buffer = _readyBuffer;
+                _ready = null; _readyBuffer = null;
+                DeliverSample(args.Request, null, sample, buffer);
                 return;
             }
             if (_stopping) { args.Request.Sample = null; return; }
@@ -256,14 +285,47 @@ internal sealed class ScreenRecorder : IRecording
     }
 
     private void DeliverSample(MediaStreamSourceSampleRequest request, MediaStreamSourceSampleRequestDeferral? deferral,
-        MediaStreamSample? sample)
+        MediaStreamSample? sample, RecordingFrameBuffers.Lease? buffer = null)
     {
         try
         {
+            if (sample is not null && buffer is not null)
+            {
+                void OnProcessed(MediaStreamSample sender, object _)
+                {
+                    try { sender.Processed -= OnProcessed; }
+                    finally
+                    {
+                        buffer.Dispose();
+                        Interlocked.Increment(ref _cpuProcessed);
+                    }
+                }
+                try { sample.Processed += OnProcessed; }
+                catch
+                {
+                    buffer.Dispose(); // assigning the sample has not started
+                    throw;
+                }
+            }
+            // If native assignment throws, do not reuse the buffer. It may
+            // have crossed the boundary; only Processed can prove release.
             request.Sample = sample;
             if (sample is not null) Interlocked.Increment(ref _delivered);
         }
-        finally { deferral?.Complete(); }
+        catch (Exception ex)
+        {
+            if (_pixels is not null) Interlocked.CompareExchange(ref _cpuFeedFailure, ex, null);
+            throw;
+        }
+        finally
+        {
+            try { deferral?.Complete(); }
+            catch (Exception ex)
+            {
+                if (_pixels is not null) Interlocked.CompareExchange(ref _cpuFeedFailure, ex, null);
+                throw;
+            }
+        }
     }
 
     /// <summary>Flushes the last frame, ends the stream and waits for the file to finish writing.</summary>
@@ -272,7 +334,7 @@ internal sealed class ScreenRecorder : IRecording
         try { await FinishAsync().ConfigureAwait(false); }
         finally
         {
-            Log.Info($"MP4 recording: WGC callbacks={_stream.FrameCallbacks}, WGC frames={_stream.FramesReceived}, samples formed={_converted}, accepted={_frames}, delivered to encoder={_delivered}.");
+            Log.Info($"MP4 recording: WGC callbacks={_stream.FrameCallbacks}, WGC frames={_stream.FramesReceived}, samples formed={_converted}, accepted={_frames}, delivered to encoder={_delivered}, CPU processed={_cpuProcessed}, CPU buffer drops={_poolDrops}.");
         }
     }
 
@@ -280,22 +342,30 @@ internal sealed class ScreenRecorder : IRecording
     {
         _watcher?.Dispose(); _watcher = null;
         _stream.FrameReady -= OnFrame;
+        _pixels?.RequestStop();
         MediaStreamSourceSampleRequest? waiting;
         MediaStreamSourceSampleRequestDeferral? deferral;
         MediaStreamSample? flush = null;
+        RecordingFrameBuffers.Lease? flushBuffer = null;
         lock (_gate)
         {
             _stopping = true;
             if (_pending is not null)
             {
                 _pending.Duration = TimeSpan.FromSeconds(1.0 / _fps);
-                _ready ??= _pending;
-                _pending = null;
+                if (_ready is null) { _ready = _pending; _readyBuffer = _pendingBuffer; }
+                else _pendingBuffer?.Dispose(); // never delivered
+                _pending = null; _pendingBuffer = null;
             }
             waiting = _waiting; deferral = _waitingDeferral; _waiting = null; _waitingDeferral = null;
-            if (waiting is not null && _ready is not null) { flush = _ready; _ready = null; }
+            if (waiting is not null && _ready is not null)
+            {
+                flush = _ready; flushBuffer = _readyBuffer;
+                _ready = null; _readyBuffer = null;
+            }
         }
-        if (waiting is not null) DeliverSample(waiting, deferral, flush);
+        if (waiting is not null) DeliverSample(waiting, deferral, flush, flushBuffer);
+        if (_pixels is not null) await Task.Run(_stream.DrainCpuCallbacks).ConfigureAwait(false);
         try
         {
             await RecordingOutput.FinishEncodingAsync(_transcode!, TimeSpan.FromSeconds(30)).ConfigureAwait(false);
@@ -307,6 +377,8 @@ internal sealed class ScreenRecorder : IRecording
         }
         if (_stream.FrameFailure is { } captureError)
             throw new InvalidOperationException("The recorder could not process a captured frame.", captureError);
+        if (_cpuFeedFailure is { } feedError)
+            throw new InvalidOperationException("The recording encoder did not accept a captured frame.", feedError);
         if (_delivered == 0) throw new InvalidDataException("No video frames reached the recording encoder.");
         _video.RequireContent(_frames);
         if (_audioDir is not null)
@@ -505,7 +577,19 @@ internal sealed class ScreenRecorder : IRecording
         _watcher?.Dispose();
         _source.SampleRequested -= OnSampleRequested;
         _stream.FrameReady -= OnFrame;
+        if (_pixels is { } pixels)
+        {
+            pixels.RequestStop();
+            _stream.DrainCpuCallbacks();
+            pixels.Dispose();
+        }
         _stream.Dispose();
+        lock (_gate)
+        {
+            _pendingBuffer?.Dispose(); _pendingBuffer = null;
+            _readyBuffer?.Dispose(); _readyBuffer = null;
+            _pixelBuffers?.Dispose();
+        }
         foreach (var capture in _captures) capture.Dispose();
         _webcam?.Dispose();
         if (_transcode is { IsCompleted: false }) _transcodeCancel.Cancel();

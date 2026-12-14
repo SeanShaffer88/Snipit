@@ -25,6 +25,7 @@ internal sealed class GifRecorder : IRecording
     private readonly string _sizeName;
     private (int W, int H)? _target;
     private readonly object _gate = new();
+    private readonly PixelCanvas _pixels = new();
     private GifWriter? _writer;
     // Reused frame canvas (§3.4): AddIndexed copies the pixels out synchronously
     // inside OnFrame's lock, so the same buffer can serve every frame.
@@ -71,6 +72,7 @@ internal sealed class GifRecorder : IRecording
         bool started = false;
         try
         {
+            RecordingBgraLayout.Create(stream.Size.Width, stream.Size.Height).ResolveCrop(crop);
             output = new RecordingOutput(outputPath, gif: true);
             if (webcam is { Enabled: true })
             {
@@ -80,7 +82,7 @@ internal sealed class GifRecorder : IRecording
             rec = new GifRecorder(stream, output, Math.Min(RecordingPlan.ClampFps(fps), RecordingPlan.MaxGifFps),
                 crop, cam, webcam, RecordingSize.Sanitize(sizeName));
             stream.FrameReady += rec.OnFrame;
-            stream.StartCapture();
+            stream.StartCapture(serializeCpuCallbacks: true);
             if (maxSeconds > 0 || maxBytes > 0)
             {
                 rec._watcher = new LimitWatcher(maxSeconds, maxBytes, () => new FileInfo(output.ScratchPath).Length);
@@ -109,7 +111,7 @@ internal sealed class GifRecorder : IRecording
                 _base ??= frame.SystemRelativeTime;
                 var ts = _clock.MediaTime(frame.SystemRelativeTime - _base.Value);
                 if (_writer is not null && ts - _lastTs < _interval * 0.9) return;
-                var canvas = PixelCanvas.Compose(_stream, frame, _crop, _webcam, _webcamOpts, out int w, out int h, _canvas);
+                var canvas = _pixels.Compose(_stream, frame, _crop, _webcam, _webcamOpts, out int w, out int h, _canvas);
                 if (canvas is null) return;
                 _composed++;
                 _canvas = canvas;
@@ -147,9 +149,11 @@ internal sealed class GifRecorder : IRecording
         _frames++;
     }
 
-    public Task StopAsync()
+    public async Task StopAsync()
     {
         _stream.FrameReady -= OnFrame;
+        _pixels.RequestStop();
+        await Task.Run(_stream.DrainCpuCallbacks).ConfigureAwait(false);
         lock (_gate)
         {
             _stopping = true;
@@ -160,13 +164,15 @@ internal sealed class GifRecorder : IRecording
                 throw new InvalidOperationException("The recorder could not process a captured frame.", captureError);
             _output.Publish(_frames);
         }
-        return Task.CompletedTask;
     }
 
     public void Dispose()
     {
         _stream.FrameReady -= OnFrame;
         _watcher?.Dispose();
+        _pixels.RequestStop();
+        _stream.DrainCpuCallbacks();
+        _pixels.Dispose();
         _stream.Dispose();
         _webcam?.Dispose();
         lock (_gate) { try { _writer?.Dispose(); } finally { _output.Dispose(); } }
