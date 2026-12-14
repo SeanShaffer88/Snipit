@@ -1,5 +1,6 @@
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.WindowsRuntime;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Snipit;
@@ -9,6 +10,7 @@ using Windows.Graphics;
 using Windows.Graphics.Capture;
 using Windows.Graphics.DirectX;
 using Windows.Graphics.DirectX.Direct3D11;
+using Windows.Graphics.Imaging;
 
 /// <summary>One fixed-size WINDOW capture item. An intentionally test-only GIF path, never the product recorder.</summary>
 internal sealed class WindowGifProbe : IDisposable
@@ -100,8 +102,14 @@ internal sealed class WindowGifProbe : IDisposable
                 }
                 if (_last is { } previous && frame.SystemRelativeTime - previous < TimeSpan.FromMilliseconds(100)) return;
 
-                byte[]? pixels = WgcCapture.ReadSurface(frame, _device.D3d, _device.Context, _size);
-                if (pixels is null) throw new InvalidOperationException("Could not read the chosen window surface.");
+                // Use the WinRT copy for this proof; the legacy monitor staging path is separate.
+                using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+                using var copy = SoftwareBitmap.CreateCopyFromSurfaceAsync(frame.Surface, BitmapAlphaMode.Ignore)
+                    .AsTask(timeout.Token).GetAwaiter().GetResult();
+                if (copy.PixelWidth != _size.Width || copy.PixelHeight != _size.Height || copy.BitmapPixelFormat != BitmapPixelFormat.Bgra8)
+                    throw new InvalidOperationException("The chosen window surface had unexpected dimensions or format.");
+                var pixels = new byte[_size.Width * _size.Height * 4];
+                copy.CopyToBuffer(pixels.AsBuffer());
                 if (_end.Task.IsCompleted) return;
                 var bmp = BitmapSource.Create(_size.Width, _size.Height, 96, 96, PixelFormats.Bgra32, null, pixels, _size.Width * 4);
                 var indexed = new FormatConvertedBitmap(bmp, PixelFormats.Indexed8, BitmapPalettes.Halftone256, 0);
@@ -158,8 +166,7 @@ internal sealed class WindowGifProbe : IDisposable
                     try { _pool?.Dispose(); }
                     finally
                     {
-                        WgcCapture.ReleaseReadCache(_device.D3d, _device.Context);
-                        try { _device.Device.Dispose(); }
+                            try { _device.Device.Dispose(); }
                         finally
                         {
                             if (_device.Context != IntPtr.Zero) Marshal.Release(_device.Context);
