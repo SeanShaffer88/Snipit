@@ -1,0 +1,98 @@
+name: Promote a verified Snipit stage
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Stable version without v'
+        required: true
+        type: string
+      stage_run:
+        description: 'Successful manual Release run ID'
+        required: true
+        type: string
+      candidate_sha:
+        description: 'Exact source commit from that run'
+        required: true
+        type: string
+      archive_sha:
+        description: 'SHA-256 of the stage archive'
+        required: true
+        type: string
+      tested_setup_sha:
+        description: 'SHA-256 of the Setup tested in Windows 11'
+        required: true
+        type: string
+      tested_portable_sha:
+        description: 'SHA-256 of the portable installer tested in Windows 11'
+        required: true
+        type: string
+      native_verified:
+        description: 'The exact Setup and PortableApps lifecycle checks passed'
+        type: boolean
+        default: false
+      publish:
+        description: 'Publish after verification; leave off for a read-only rehearsal'
+        type: boolean
+        default: false
+
+concurrency:
+  group: snipit-promotion
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  refuse_without_native_proof:
+    if: github.repository == 'SeanShaffer88/Snipit' && github.ref == 'refs/heads/main' && inputs.publish && inputs.native_verified == false
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "Publication requires confirmation for both exact installers."
+          exit 1
+  rehearse:
+    if: github.repository == 'SeanShaffer88/Snipit' && github.ref == 'refs/heads/main' && inputs.publish == false
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify the stage without writing a release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SNIPIT_VERSION: ${{ inputs.version }}
+          SNIPIT_RUN: ${{ inputs.stage_run }}
+          SNIPIT_COMMIT: ${{ inputs.candidate_sha }}
+          SNIPIT_ARCHIVE: ${{ inputs.archive_sha }}
+          SNIPIT_SETUP: ${{ inputs.tested_setup_sha }}
+          SNIPIT_PORTABLE: ${{ inputs.tested_portable_sha }}
+        run: |
+          ./tools/Promote-VerifiedStage.ps1 -Version $env:SNIPIT_VERSION -StageRun $env:SNIPIT_RUN -Commit $env:SNIPIT_COMMIT -ArchiveSha $env:SNIPIT_ARCHIVE -SetupSha $env:SNIPIT_SETUP -PortableSha $env:SNIPIT_PORTABLE
+  publish:
+    if: github.repository == 'SeanShaffer88/Snipit' && github.ref == 'refs/heads/main' && inputs.publish && inputs.native_verified
+    runs-on: windows-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify and publish the tested packages
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SNIPIT_VERSION: ${{ inputs.version }}
+          SNIPIT_RUN: ${{ inputs.stage_run }}
+          SNIPIT_COMMIT: ${{ inputs.candidate_sha }}
+          SNIPIT_ARCHIVE: ${{ inputs.archive_sha }}
+          SNIPIT_SETUP: ${{ inputs.tested_setup_sha }}
+          SNIPIT_PORTABLE: ${{ inputs.tested_portable_sha }}
+          SNIPIT_NATIVE_VERIFIED: ${{ inputs.native_verified }}
+        run: |
+          ./tools/Promote-VerifiedStage.ps1 -Version $env:SNIPIT_VERSION -StageRun $env:SNIPIT_RUN -Commit $env:SNIPIT_COMMIT -ArchiveSha $env:SNIPIT_ARCHIVE -SetupSha $env:SNIPIT_SETUP -PortableSha $env:SNIPIT_PORTABLE -Publish
