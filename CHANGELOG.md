@@ -6,6 +6,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [S
 
 ### Added
 
+- Select **Watermark** to add text to the image. Other annotations stay editable. Press **Ctrl+Z** to remove the watermark.
 - Select **Cut strip** to remove rows or columns from the image. The other pixels and editable annotations stay in the image. Press **Ctrl+Z** to restore the strip.
 - In the editor, select **Custom...** to enter a hex color for new annotations or for the selected annotation.
 - Snipit remembers the last color you apply in **Custom...**. It shows this color the next time you open the chooser. New editor windows still start with red.
