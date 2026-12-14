@@ -1,0 +1,242 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Structure proof. The synthetic build is refused by LaunchConditions. -->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="Snipit" Manufacturer="Sean Shaffer" Version="0.42.0"
+           ProductCode="$(var.ProductCode)" UpgradeCode="{0082ACD8-C8C1-46FF-A838-FFD0A91438CA}"
+           Scope="perUser" InstallerVersion="500">
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+    <MajorUpgrade Schedule="afterInstallExecute"
+                  DowngradeErrorMessage="A newer Snipit MSI is installed. This package did not change it." />
+    <Icon Id="SnipitIcon" SourceFile="$(var.AppIcon)" />
+    <Property Id="ARPPRODUCTICON" Value="SnipitIcon" />
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/SeanShaffer88/Snipit" />
+    <!-- Keep Windows FilesInUse reporting, not automatic Restart Manager shutdown. -->
+    <Property Id="MSIRESTARTMANAGERCONTROL" Value="DisableShutdown" />
+
+    <?if $(var.StructureFixture) = 1 ?>
+    <Property Id="SnipitStructureFixture" Value="1" />
+    <Launch Condition="NOT SnipitStructureFixture"
+            Message="This package is a structure proof. It cannot install Snipit." />
+    <?endif?>
+
+    <Launch Condition="Installed OR (Msix64 AND SNIPIT_WINBUILD &gt;= 17763)"
+            Message="Snipit requires 64-bit Windows 10 version 1809 or later." />
+    <Launch Condition="Installed OR NOT ALLUSERS"
+            Message="Install Snipit for the current Windows user." />
+    <Property Id="SNIPIT_WINBUILD" Secure="yes">
+      <RegistrySearch Id="ReadWindowsBuild" Root="HKLM" Bitness="always64"
+                      Key="SOFTWARE\Microsoft\Windows NT\CurrentVersion"
+                      Name="CurrentBuildNumber" Type="raw" />
+    </Property>
+
+    <!-- Only read known predecessor registrations. Never invoke their commands.
+         Check both views and both known Inno AppId representations. -->
+    <Property Id="OLD_CRIMSON_HKCU_32_NAME" Secure="yes">
+      <RegistrySearch Id="Find_OLD_CRIMSON_HKCU_32_NAME" Root="HKCU" Bitness="always32"
+                      Key="Software\Microsoft\Windows\CurrentVersion\Uninstall\Snipit"
+                      Name="DisplayName" Type="raw" />
+    </Property>
+    <Property Id="OLD_CRIMSON_HKCU_32_REMOVE" Secure="yes">
+      <RegistrySearch Id="Find_OLD_CRIMSON_HKCU_32_REMOVE" Root="HKCU" Bitness="always32"
+                      Key="Software\Microsoft\Windows\CurrentVersion\Uninstall\Snipit"
+                      Name="UninstallString" Type="raw" />
+    </Property>
+    <Property Id="OLD_CRIMSON_HKCU_64_NAME" Secure="yes">
+      <RegistrySearch Id="Find_OLD_CRIMSON_HKCU_64_NAME" Root="HKCU" Bitness="always64"
+                      Key="Software\Microsoft\Windows\CurrentVersion\Uninstall\Snipit"
+                      Name="DisplayName" Type="raw" />
+    </Property>
+    <Property Id="OLD_CRIMSON_HKCU_64_REMOVE" Secure="yes">
+      <RegistrySearch Id="Find_OLD_CRIMSON_HKCU_64_REMOVE" Root="HKCU" Bitness="always64"
+                      Key="Software\Microsoft\Windows\CurrentVersion\Uninstall\Snipit"
+                      Name="UninstallString" Type="raw" />
+    </Property>
+    <Property Id="OLD_CRIMSON_HKLM_32_NAME" Secure="yes">
+      <RegistrySearch Id="Find_OLD_CRIMSON_HKLM_32_NAME" Root="HKLM" Bitness="always32"
+                      Key="Software\Microsoft\Windows\CurrentVersion\Uninstall\Snipit"
+                      Name="DisplayName" Type="raw" />
+    </Property>
+    <Property Id="OLD_CRIMSON_HKLM_32_REMOVE" Secure="yes">
+      <RegistrySearch Id="Find_OLD_CRIMSON_HKLM_32_REMOVE" Root="HKLM" Bitness="always32"
+                      Key="Software\Microsoft\Windows\CurrentVersion\Uninstall\Snipit"
+                      Name="UninstallString" Type="raw" />
+    </Property>
+    <Property Id="OLD_CRIMSON_HKLM_64_NAME" Secure="yes">
+      <RegistrySearch Id="Find_OLD_CRIMSON_HKLM_64_NAME" Root="HKLM" Bitness="always64"
+                      Key="Software\Microsoft\Windows\CurrentVersion\Uninstall\Snipit"
+                      Name="DisplayName" Type="raw" />
+    </Property>
+    <Property Id="OLD_CRIMSON_HKLM_64_REMOVE" Secure="yes">
+      <RegistrySearch Id="Find_OLD_CRIMSON_HKLM_64_REMOVE" Root="HKLM" Bitness="always64"
+                      Key="Software\Microsoft\Windows\CurrentVersion\Uninstall\Snipit"
+                      Name="UninstallString" Type="raw" />
+    </Property>
+    <Property Id="OLD_INNO1_HKCU_32_NAME" Secure="yes">
+      <RegistrySearch Id="Find_OLD_INNO1_HKCU_32_NAME" Root="HKCU" Bitness="always32"
+                      Key="Software\Microsoft\Windows\CurrentVersion\Uninstall\{3114132b-886c-4c1f-9e39-8d9cd4fa970d}_is1"
+                      Name="DisplayName" Type="raw" />
+    </Property>
+    <Property Id="OLD_INNO1_HKCU_32_REMOVE" Secure="yes">
+      <RegistrySearch Id="Find_OLD_INNO1_HKCU_32_REMOVE" Root="HKCU" Bitness="always32"
+                      Key="Software\Microsoft\Windows\CurrentVersion\Uninstall\{3114132b-886c-4c1f-9e39-8d9cd4fa970d}_is1"
+                      Name="UninstallString" Type="raw" />
+    </Property>
+    <Property Id="OLD_INNO1_HKCU_64_NAME" Secure="yes">
+      <RegistrySearch Id="Find_OLD_INNO1_HKCU_64_NAME" Root="HKCU" Bitness="always64"
+                      Key="Software\Microsoft\Windows\CurrentVersion\Uninstall\{3114132b-886c-4c1f-9e39-8d9cd4fa970d}_is1"
+                      Name="DisplayName" Type="raw" />
+    </Property>
+    <Property Id="OLD_INNO1_HKCU_64_REMOVE" Secure="yes">
+      <RegistrySearch Id="Find_OLD_INNO1_HKCU_64_REMOVE" Root="HKCU" Bitness="always64"
+                      Key="Software\Microsoft\Windows\CurrentVersion\Uninstall\{3114132b-886c-4c1f-9e39-8d9cd4fa970d}_is1"
+                      Name="UninstallString" Type="raw" />
+    </Property>
+    <Property Id="OLD_INNO1_HKLM_32_NAME" Secure="yes">
+      <RegistrySearch Id="Find_OLD_INNO1_HKLM_32_NAME" Root="HKLM" Bitness="always32"
+                      Key="Software\Microsoft\Windows\CurrentVersion\Uninstall\{3114132b-886c-4c1f-9e39-8d9cd4fa970d}_is1"
+                      Name="DisplayName" Type="raw" />
+    </Property>
+    <Property Id="OLD_INNO1_HKLM_32_REMOVE" Secure="yes">
+      <RegistrySearch Id="Find_OLD_INNO1_HKLM_32_REMOVE" Root="HKLM" Bitness="always32"
+                      Key="Software\Microsoft\Windows\CurrentVersion\Uninstall\{3114132b-886c-4c1f-9e39-8d9cd4fa970d}_is1"
+                      Name="UninstallString" Type="raw" />
+    </Property>
+    <Property Id="OLD_INNO1_HKLM_64_NAME" Secure="yes">
+      <RegistrySearch Id="Find_OLD_INNO1_HKLM_64_NAME" Root="HKLM" Bitness="always64"
+                      Key="Software\Microsoft\Windows\CurrentVersion\Uninstall\{3114132b-886c-4c1f-9e39-8d9cd4fa970d}_is1"
+                      Name="DisplayName" Type="raw" />
+    </Property>
+    <Property Id="OLD_INNO1_HKLM_64_REMOVE" Secure="yes">
+      <RegistrySearch Id="Find_OLD_INNO1_HKLM_64_REMOVE" Root="HKLM" Bitness="always64"
+                      Key="Software\Microsoft\Windows\CurrentVersion\Uninstall\{3114132b-886c-4c1f-9e39-8d9cd4fa970d}_is1"
+                      Name="UninstallString" Type="raw" />
+    </Property>
+    <Property Id="OLD_INNO2_HKCU_32_NAME" Secure="yes">
+      <RegistrySearch Id="Find_OLD_INNO2_HKCU_32_NAME" Root="HKCU" Bitness="always32"
+                      Key="Software\Microsoft\Windows\CurrentVersion\Uninstall\{3114132b-886c-4c1f-9e39-8d9cd4fa970d}}_is1"
+                      Name="DisplayName" Type="raw" />
+    </Property>
+    <Property Id="OLD_INNO2_HKCU_32_REMOVE" Secure="yes">
+      <RegistrySearch Id="Find_OLD_INNO2_HKCU_32_REMOVE" Root="HKCU" Bitness="always32"
+                      Key="Software\Microsoft\Windows\CurrentVersion\Uninstall\{3114132b-886c-4c1f-9e39-8d9cd4fa970d}}_is1"
+                      Name="UninstallString" Type="raw" />
+    </Property>
+    <Property Id="OLD_INNO2_HKCU_64_NAME" Secure="yes">
+      <RegistrySearch Id="Find_OLD_INNO2_HKCU_64_NAME" Root="HKCU" Bitness="always64"
+                      Key="Software\Microsoft\Windows\CurrentVersion\Uninstall\{3114132b-886c-4c1f-9e39-8d9cd4fa970d}}_is1"
+                      Name="DisplayName" Type="raw" />
+    </Property>
+    <Property Id="OLD_INNO2_HKCU_64_REMOVE" Secure="yes">
+      <RegistrySearch Id="Find_OLD_INNO2_HKCU_64_REMOVE" Root="HKCU" Bitness="always64"
+                      Key="Software\Microsoft\Windows\CurrentVersion\Uninstall\{3114132b-886c-4c1f-9e39-8d9cd4fa970d}}_is1"
+                      Name="UninstallString" Type="raw" />
+    </Property>
+    <Property Id="OLD_INNO2_HKLM_32_NAME" Secure="yes">
+      <RegistrySearch Id="Find_OLD_INNO2_HKLM_32_NAME" Root="HKLM" Bitness="always32"
+                      Key="Software\Microsoft\Windows\CurrentVersion\Uninstall\{3114132b-886c-4c1f-9e39-8d9cd4fa970d}}_is1"
+                      Name="DisplayName" Type="raw" />
+    </Property>
+    <Property Id="OLD_INNO2_HKLM_32_REMOVE" Secure="yes">
+      <RegistrySearch Id="Find_OLD_INNO2_HKLM_32_REMOVE" Root="HKLM" Bitness="always32"
+                      Key="Software\Microsoft\Windows\CurrentVersion\Uninstall\{3114132b-886c-4c1f-9e39-8d9cd4fa970d}}_is1"
+                      Name="UninstallString" Type="raw" />
+    </Property>
+    <Property Id="OLD_INNO2_HKLM_64_NAME" Secure="yes">
+      <RegistrySearch Id="Find_OLD_INNO2_HKLM_64_NAME" Root="HKLM" Bitness="always64"
+                      Key="Software\Microsoft\Windows\CurrentVersion\Uninstall\{3114132b-886c-4c1f-9e39-8d9cd4fa970d}}_is1"
+                      Name="DisplayName" Type="raw" />
+    </Property>
+    <Property Id="OLD_INNO2_HKLM_64_REMOVE" Secure="yes">
+      <RegistrySearch Id="Find_OLD_INNO2_HKLM_64_REMOVE" Root="HKLM" Bitness="always64"
+                      Key="Software\Microsoft\Windows\CurrentVersion\Uninstall\{3114132b-886c-4c1f-9e39-8d9cd4fa970d}}_is1"
+                      Name="UninstallString" Type="raw" />
+    </Property>
+
+    <Property Id="OLD_DEFAULT_USER" Secure="yes">
+      <DirectorySearch Id="OldDefaultUserDir" Path="[LocalAppDataFolder]Programs\Snipit" Depth="0">
+        <FileSearch Name="Snipit.exe" />
+      </DirectorySearch>
+    </Property>
+    <Property Id="OLD_DEFAULT_MACHINE64" Secure="yes">
+      <DirectorySearch Id="OldDefaultMachine64Dir" Path="[ProgramFiles64Folder]Snipit" Depth="0">
+        <FileSearch Name="Snipit.exe" />
+      </DirectorySearch>
+    </Property>
+    <Property Id="OLD_DEFAULT_MACHINE32" Secure="yes">
+      <DirectorySearch Id="OldDefaultMachine32Dir" Path="[ProgramFilesFolder]Snipit" Depth="0">
+        <FileSearch Name="Snipit.exe" />
+      </DirectorySearch>
+    </Property>
+    <Launch Condition="Installed OR NOT (OLD_CRIMSON_HKCU_32_NAME OR OLD_CRIMSON_HKCU_32_REMOVE OR OLD_CRIMSON_HKCU_64_NAME OR OLD_CRIMSON_HKCU_64_REMOVE)"
+            Message="An older Snipit EXE installation is present. Back up your files and settings. Remove that installation from Windows Settings, then open this MSI again. This MSI does not remove the older copy." />
+    <Launch Condition="Installed OR NOT (OLD_CRIMSON_HKLM_32_NAME OR OLD_CRIMSON_HKLM_32_REMOVE OR OLD_CRIMSON_HKLM_64_NAME OR OLD_CRIMSON_HKLM_64_REMOVE)"
+            Message="An older Snipit EXE installation is present. Back up your files and settings. Remove that installation from Windows Settings, then open this MSI again. This MSI does not remove the older copy." />
+    <Launch Condition="Installed OR NOT (OLD_INNO1_HKCU_32_NAME OR OLD_INNO1_HKCU_32_REMOVE OR OLD_INNO1_HKCU_64_NAME OR OLD_INNO1_HKCU_64_REMOVE)"
+            Message="An older Snipit EXE installation is present. Back up your files and settings. Remove that installation from Windows Settings, then open this MSI again. This MSI does not remove the older copy." />
+    <Launch Condition="Installed OR NOT (OLD_INNO1_HKLM_32_NAME OR OLD_INNO1_HKLM_32_REMOVE OR OLD_INNO1_HKLM_64_NAME OR OLD_INNO1_HKLM_64_REMOVE)"
+            Message="An older Snipit EXE installation is present. Back up your files and settings. Remove that installation from Windows Settings, then open this MSI again. This MSI does not remove the older copy." />
+    <Launch Condition="Installed OR NOT (OLD_INNO2_HKCU_32_NAME OR OLD_INNO2_HKCU_32_REMOVE OR OLD_INNO2_HKCU_64_NAME OR OLD_INNO2_HKCU_64_REMOVE)"
+            Message="An older Snipit EXE installation is present. Back up your files and settings. Remove that installation from Windows Settings, then open this MSI again. This MSI does not remove the older copy." />
+    <Launch Condition="Installed OR NOT (OLD_INNO2_HKLM_32_NAME OR OLD_INNO2_HKLM_32_REMOVE OR OLD_INNO2_HKLM_64_NAME OR OLD_INNO2_HKLM_64_REMOVE)"
+            Message="An older Snipit EXE installation is present. Back up your files and settings. Remove that installation from Windows Settings, then open this MSI again. This MSI does not remove the older copy." />
+    <Launch Condition="Installed OR NOT (OLD_DEFAULT_USER OR OLD_DEFAULT_MACHINE64 OR OLD_DEFAULT_MACHINE32)"
+            Message="An older Snipit EXE installation is present. Back up your files and settings. Remove that installation from Windows Settings, then open this MSI again. This MSI does not remove the older copy." />
+
+    <!-- Uninstall.exe alone is deliberately not a blocker in the OLD location.
+         Never use the new MSI to remove or reuse old EXE files. -->
+    <Property Id="SNIPIT_MSI_TARGET_EXISTS" Secure="yes">
+      <DirectorySearch Id="FindMsiTarget" Path="[LocalAppDataFolder]Snipit-Installed" Depth="0" AssignToProperty="yes" />
+    </Property>
+    <Property Id="SNIPIT_MSI_TARGET_DATA" Secure="yes">
+      <DirectorySearch Id="FindPortableData" Path="[LocalAppDataFolder]Snipit-Installed\data" Depth="0" AssignToProperty="yes" />
+    </Property>
+    <Launch Condition="Installed OR (NOT SNIPIT_MSI_TARGET_DATA AND (WIX_UPGRADE_DETECTED OR NOT SNIPIT_MSI_TARGET_EXISTS))"
+            Message="The new Snipit program folder contains files that this MSI cannot claim. Back up the files. Do not delete them to continue." />
+
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="SnipitMsiRoot" Name="Snipit-Installed">
+        <Component Id="SnipitApplicationFiles" Guid="{5AC0D45D-FF55-41B1-B0AB-3F3A5F849948}" Bitness="always64">
+          <File Id="SnipitExe" Source="$(var.PayloadDir)\Snipit.exe" />
+          <File Id="SnipitNotices" Source="$(var.PayloadDir)\THIRD-PARTY-NOTICES.md" />
+          <RegistryValue Root="HKCU" Key="Software\Snipit\WindowsInstaller" Name="AppFiles"
+                         Type="integer" Value="1" KeyPath="yes" />
+          <RemoveFolder Id="RemoveEmptySnipitMsiRoot" On="uninstall" />
+        </Component>
+      </Directory>
+    </StandardDirectory>
+
+    <CustomAction Id="PrepareSnipitRemoval" FileRef="SnipitExe" ExeCommand="--prepare-msi-removal"
+                  Execute="deferred" Impersonate="yes" Return="check" />
+    <InstallExecuteSequence>
+      <Custom Action="PrepareSnipitRemoval" After="InstallInitialize"
+              Condition='Installed AND REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE' />
+    </InstallExecuteSequence>
+
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Component Id="SnipitStartLink" Guid="{CF71AE16-5B66-419A-945E-5A2497693DC4}" Bitness="always64">
+        <Shortcut Id="SnipitStart" Name="Snipit (Installed)" Target="[SnipitMsiRoot]Snipit.exe"
+                  WorkingDirectory="SnipitMsiRoot" Icon="SnipitIcon" Advertise="no" />
+        <RegistryValue Root="HKCU" Key="Software\Snipit\WindowsInstaller" Name="StartShortcut"
+                       Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+    </StandardDirectory>
+    <StandardDirectory Id="DesktopFolder">
+      <Component Id="SnipitDesktopLink" Guid="{D71CF10A-B4E1-4414-A39E-F7351FA64D04}" Bitness="always64">
+        <Shortcut Id="SnipitDesktop" Name="Snipit (Installed)" Target="[SnipitMsiRoot]Snipit.exe"
+                  WorkingDirectory="SnipitMsiRoot" Icon="SnipitIcon" Advertise="no" />
+        <RegistryValue Root="HKCU" Key="Software\Snipit\WindowsInstaller" Name="DesktopShortcut"
+                       Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+    </StandardDirectory>
+    <Feature Id="Snipit" Title="Snipit" AllowAbsent="no" AllowAdvertise="no" Level="1">
+      <ComponentRef Id="SnipitApplicationFiles" />
+      <ComponentRef Id="SnipitStartLink" />
+      <?if $(var.StructureFixture) = 0 ?>
+      <ComponentGroupRef Id="SnipitPublishedPayload" />
+      <?endif?>
+    </Feature>
+    <Feature Id="DesktopShortcut" Title="Desktop shortcut" AllowAdvertise="no" Level="1">
+      <ComponentRef Id="SnipitDesktopLink" />
+    </Feature>
+  </Package>
+</Wix>
