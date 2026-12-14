@@ -82,8 +82,8 @@ $data=Join-Path $payload 'Data'
 Require (!(Test-Path -LiteralPath $data)) 'Hosted payload must begin without settings.'
 [IO.Directory]::CreateDirectory($data) | Out-Null
 $scratch=[IO.Directory]::CreateTempSubdirectory('snipit-hosted-capture-')
-$ff=Get-Command ffmpeg.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
-if($null -eq $ff) { Write-Host 'Decoder unavailable in the existing hosted image. Do not install or download it.' }
+$decoder=Join-Path $PSScriptRoot 'MediaProbe/bin/Release/net10.0-windows10.0.19041.0/MediaProbe.exe'
+Require (Test-Path -LiteralPath $decoder -PathType Leaf) 'The in-box Windows media verification tool is absent.'
 
 function Invoke-OwnedProcess([string]$File,[string[]]$Arguments,[int]$Milliseconds,[scriptblock]$During=$null) {
     $info=[Diagnostics.ProcessStartInfo]::new($File)
@@ -108,7 +108,11 @@ function Invoke-OwnedProcess([string]$File,[string[]]$Arguments,[int]$Millisecon
         if($timedOut){$proc.Kill($true); [void]$proc.WaitForExit(3000)}
         $done=$proc.HasExited
         $code=if ($done) {$proc.ExitCode} else {$null}
-        $detail=if ($done -and $stdout.IsCompleted -and $stderr.IsCompleted) {$stdout.GetAwaiter().GetResult()+"`n"+$stderr.GetAwaiter().GetResult()} else {''}
+        $detail=''
+        if($done){
+            try{$detail=$stdout.WaitAsync([TimeSpan]::FromSeconds(2)).GetAwaiter().GetResult()+"`n"+$stderr.WaitAsync([TimeSpan]::FromSeconds(2)).GetAwaiter().GetResult()}
+            catch [TimeoutException] { }
+        }
         [pscustomobject]@{Exit=$code;Timeout=$timedOut;Detail=$detail}
     }finally{
         if(!$proc.HasExited){$proc.Kill($true);[void]$proc.WaitForExit(3000)}
@@ -141,7 +145,16 @@ function Run-Case([string]$Name,[bool]$Gif,[bool]$Full) {
     $cardPath=Join-Path $PSScriptRoot $spec[0]
     Require ((Digest $cardPath) -ceq $spec[1]) 'Fixture altered.'
     $ps=Join-Path $env:SystemRoot 'System32/WindowsPowerShell/v1.0/powershell.exe'
-    $card=Start-Process -FilePath $ps -ArgumentList @('-NoLogo','-NoProfile','-STA','-ExecutionPolicy','RemoteSigned','-File', ('"'+$cardPath+'"')) -WindowStyle Hidden -PassThru
+    $cardInfo=[Diagnostics.ProcessStartInfo]::new($ps)
+    $cardInfo.UseShellExecute=$false
+    $cardInfo.CreateNoWindow=$true  # Suppress only the console. The approved WPF window must be visible.
+    foreach($key in @($cardInfo.Environment.Keys)){
+        if ($key -match '(?i)TOKEN|SECRET|PASSWORD|CREDENTIAL|AUTHORIZATION') { [void]$cardInfo.Environment.Remove($key) }
+    }
+    foreach($arg in @('-NoLogo','-NoProfile','-NonInteractive','-STA','-ExecutionPolicy','RemoteSigned','-File',$cardPath)){
+        [void]$cardInfo.ArgumentList.Add($arg)
+    }
+    $card=[Diagnostics.Process]::Start($cardInfo)
     try {
         $limit=[DateTime]::UtcNow.AddSeconds(5)
         $hwnd=[IntPtr]::Zero
@@ -181,25 +194,19 @@ function Run-Case([string]$Name,[bool]$Gif,[bool]$Full) {
         if(Test-Path -LiteralPath $output -PathType Leaf){
             $bytes=(Get-Item -LiteralPath $output).Length
             if($bytes -gt 0){$hash=Digest $output}
-            if($record.Exit -eq 0 -and !$record.Timeout -and $bytes -gt 0 -and $null -ne $ff){
-                $raw=Join-Path $scratch.FullName "$Name.rgb"
-                $decoded=Invoke-OwnedProcess $ff.Source @('-hide_banner','-nostdin','-n','-i',$output,'-an','-vf','scale=1:1,format=rgb24','-f','rawvideo',$raw) 10000
+            if($record.Exit -eq 0 -and !$record.Timeout -and $bytes -gt 0){
+                $width=if($Full){$initial.Width}else{640}
+                $height=if($Full){$initial.Height}else{360}
+                $decoded=Invoke-OwnedProcess $decoder @($output,[string]$width,[string]$height) 12000
                 $decodeExit=$decoded.Exit
-                $target=if($Full){ "$($initial.Width)x$($initial.Height)" }else{'640x360'}
-                $codec=if($Gif){ $decoded.Detail -match 'Video: gif\b' }else{$decoded.Detail -match 'Video: h264\b'}
-                $dimensions=$decoded.Detail -match ('Video:[^\r\n]*\b'+[regex]::Escape($target)+'\b')
-                $silent=$decoded.Detail -notmatch 'Audio:'
-                $motion=$false
-                if($decoded.Exit -eq 0 -and (Test-Path -LiteralPath $raw -PathType Leaf)){
-                    $rgb=[IO.File]::ReadAllBytes($raw)
-                    $red=0;$blue=0
-                    for($i=0;$i -lt $rgb.Length-2;$i+=3) {
-                        if(([int]$rgb[$i]-[int]$rgb[$i+2]) -ge 30){$red++}
-                        if(([int]$rgb[$i+2]-[int]$rgb[$i]) -ge 70){$blue++}
-                    }
-                    $motion=$red -gt 0 -and $blue -gt 0
-                    [Array]::Clear($rgb)
-                    Remove-Item -LiteralPath $raw -Force
+                $summary=$null
+                try{$summary=$decoded.Detail.Trim()|ConvertFrom-Json -AsHashtable}catch{}
+                if($summary){
+                    $codec=$summary['Codec'] -eq $true
+                    $dimensions=$summary['Dimensions'] -eq $true
+                    $silent=$summary['Silent'] -eq $true
+                    $motion=$summary['Red'] -eq $true -and $summary['Blue'] -eq $true
+                    if($summary['hresult'] -match '^0x[0-9A-Fa-f]{8}$'){$errors+=@($summary['hresult'])}
                 }
             }
         }

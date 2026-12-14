@@ -14,18 +14,21 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 2
+          fetch-depth: 8
           persist-credentials: false
       - name: Verify exact recording sources and build the existing application
         shell: pwsh
         run: |
           $base = 'e89bc063a0f4f4372da8c0b60b4b41171b30e693'
-          if ((git rev-parse HEAD^) -cne $base) { throw 'The diagnostic does not directly extend the exact repair.' }
+          git merge-base --is-ancestor $base HEAD
+          if ($LASTEXITCODE -ne 0) { throw 'The diagnostic no longer extends the exact repair.' }
           $unexpected = @(git diff --name-only $base HEAD | Where-Object { $_ -ne '.github/workflows/hosted-recording-e89bc06.yml' -and $_ -notlike 'tests/HostedRecordingE89/*' })
           if ($unexpected.Count -or (git status --porcelain)) { throw 'The application or build inputs changed.' }
           dotnet --version
           if ($LASTEXITCODE -ne 0 -or (dotnet --version) -notmatch '^10\.') { throw 'The hosted image has no usable .NET 10 toolchain. Do not install one in this proof.' }
           dotnet build src/Snipit.App -c Release --nologo -v:minimal
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet run -c Release --project tests/HostedRecordingE89/MediaProbe
           exit $LASTEXITCODE
       - name: Run guarded synthetic region and full monitor cases
         shell: pwsh
