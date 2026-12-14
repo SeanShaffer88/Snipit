@@ -28,8 +28,17 @@ if (Get-Process -Name Snipit -ErrorAction SilentlyContinue) { throw 'Snipit is a
 foreach ($path in @($innoKey, $userKey, $systemKey, $local, $system, $data, (Join-Path $env:APPDATA 'SharpSnip'))) {
     if (Test-Path -LiteralPath $path) { throw "Release test requires a clean runner. Found $path." }
 }
-if (Get-ItemPropertyValue -LiteralPath $runKey -Name Snipit -ErrorAction SilentlyContinue) {
-    throw 'Release test requires a clean runner. Found a Snipit sign-in entry.'
+# A missing registry value is the expected clean state. On hosted Windows,
+# Get-ItemPropertyValue can throw for an absent value, even with SilentlyContinue.
+if (Test-Path -LiteralPath $runKey) {
+    $startup = Get-Item -LiteralPath $runKey
+    try {
+        if ($startup.GetValueNames() -contains 'Snipit') {
+            throw 'Release test requires a clean runner. Found a Snipit sign-in entry.'
+        }
+    } finally {
+        $startup.Dispose()
+    }
 }
 $lab = Join-Path $env:RUNNER_TEMP ('snipit-legacy-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $lab | Out-Null
