@@ -17,11 +17,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [S
 
 ### Changed
 
-- If you use the old installer from v0.29.1 or earlier, remove that version first. Setup keeps your settings.
-- Setup uses CrimsonInstall 0.17.0. The bundled FFmpeg build is n8.1.3-1018-g945159fc5b (LGPL).
+- The standard download is a Windows Installer package (MSI) for the current user on Windows 11 x64. If you installed Snipit with an older EXE, close Snipit and remove the older copy in Windows Settings before you open the MSI.
+- The bundled FFmpeg build is n8.1.3-1018-g945159fc5b (LGPL).
 
 ### Fixed
 
+- The width label in **Save smaller copy** is readable in the dark editor.
 - The command-line Capture Library reports a damaged index without changing it.
 - When automatic redaction is on, one-time command-line captures and interval frames are checked. Snipit does not save an image it could not check.
 
