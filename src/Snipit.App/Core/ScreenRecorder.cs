@@ -49,7 +49,7 @@ internal sealed class ScreenRecorder : IRecording
     private Task? _transcode;
     private readonly RectPx? _crop;
     private readonly TimeSpan _frameInterval;
-    private TimeSpan _lastPixelTs = TimeSpan.MinValue;
+    private TimeSpan? _lastPixelTs;
     // Rotating frame canvases (§3.4): a composed frame is wrapped in a
     // MediaStreamSample the encoder reads after MakeSample returns, so one
     // buffer is not enough — three rotate, which covers the pending + ready
@@ -132,14 +132,15 @@ internal sealed class ScreenRecorder : IRecording
         // The stream descriptor declares the SOURCE size; the transcode profile
         // carries the TARGET size, so the transcoder scales either path (GPU
         // surfaces or composed pixel frames) down to the requested output size.
-        var props = VideoEncodingProperties.CreateH264();
-        props.Width = (uint)w; props.Height = (uint)h;
+        // WGC surfaces and PixelCanvas buffers are raw BGRA8. Only the
+        // output profile requests H.264; declaring compressed samples here
+        // can cause the encoder to reject the raw frames.
+        var props = VideoEncodingProperties.CreateUncompressed(MediaEncodingSubtypes.Bgra8, (uint)w, (uint)h);
         props.FrameRate.Numerator = (uint)RecordingPlan.ClampFps(fps); props.FrameRate.Denominator = 1;
-        props.Bitrate = RecordingPlan.Bitrate(tw, th, fps, RecordingQuality.Factor(qualityName));
         var outProps = VideoEncodingProperties.CreateH264();
         outProps.Width = (uint)tw; outProps.Height = (uint)th;
         outProps.FrameRate.Numerator = (uint)RecordingPlan.ClampFps(fps); outProps.FrameRate.Denominator = 1;
-        outProps.Bitrate = props.Bitrate;
+        outProps.Bitrate = RecordingPlan.Bitrate(tw, th, fps, RecordingQuality.Factor(qualityName));
         var descriptor = new VideoStreamDescriptor(props);
         var source = new MediaStreamSource(descriptor) { BufferTime = TimeSpan.Zero };
         var recorder = new ScreenRecorder(stream, source, outputPath, videoPath, RecordingPlan.ClampFps(fps), crop, audioDir, cam, webcam);
@@ -217,7 +218,7 @@ internal sealed class ScreenRecorder : IRecording
     private MediaStreamSample? MakeSample(Direct3D11CaptureFrame frame, TimeSpan ts)
     {
         if (_crop is null && _webcam is null) return MediaStreamSample.CreateFromDirect3D11Surface(frame.Surface, ts);
-        if (ts - _lastPixelTs < _frameInterval * 0.9) return null;
+        if (!RecordingPlan.AcceptPixelFrame(ts, _lastPixelTs, _frameInterval)) return null;
         int slot = _canvasNext;
         _canvasNext = (_canvasNext + 1) % _canvasRing.Length;
         var dst = PixelCanvas.Compose(_stream, frame, _crop, _webcam, _webcamOpts, out _, out _, _canvasRing[slot]);

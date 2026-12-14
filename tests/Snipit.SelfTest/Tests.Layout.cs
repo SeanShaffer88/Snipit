@@ -69,6 +69,14 @@ static partial class Tests
         {
             Check(RecordingPlan.FileName(new DateTime(2026, 11, 13, 9, 5, 3)) == "recording-20261113-090503.mp4", "recording: timestamped mp4 name");
             Check(RecordingPlan.ClampFps(0) == 1 && RecordingPlan.ClampFps(30) == 30 && RecordingPlan.ClampFps(240) == 60, "recording: fps clamped to 1..60");
+            var interval = TimeSpan.FromMilliseconds(100);
+            Check(RecordingPlan.AcceptPixelFrame(TimeSpan.Zero, null, interval), "recording: first composed frame at time zero is accepted");
+            Check(!RecordingPlan.AcceptPixelFrame(TimeSpan.FromMilliseconds(89), TimeSpan.Zero, interval)
+                && RecordingPlan.AcceptPixelFrame(TimeSpan.FromMilliseconds(90), TimeSpan.Zero, interval),
+                "recording: composed frames respect the existing throttle boundary");
+            Check(!RecordingPlan.AcceptPixelFrame(TimeSpan.Zero, interval, interval)
+                && !RecordingPlan.AcceptPixelFrame(TimeSpan.Zero, TimeSpan.MinValue, interval),
+                "recording: rejects backwards or invalid timestamps without overflowing");
             Check(RecordingPlan.EvenSize(1920, 1080) == (1920, 1080) && RecordingPlan.EvenSize(1919, 1079) == (1918, 1078) && RecordingPlan.EvenSize(1, 3) == (2, 2), "recording: sizes rounded down to even, min 2");
             Check(RecordingPlan.Bitrate(320, 240, 30) >= 1_000_000u, "recording: tiny frames still get the floor bitrate");
             Check(RecordingPlan.Bitrate(3840, 2160, 60) is > 50_000_000u and < 80_000_000u, "recording: 4K60 lands in the high bitrate band");
