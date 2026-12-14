@@ -79,7 +79,14 @@ internal sealed partial class EditorWindow
                 .RaiseAutomationEvent(System.Windows.Automation.Peers.AutomationEvents.LiveRegionChanged);
         }
         input.TextChanged += (_, _) => Update();
-        dialog.Loaded += (_, _) => { TesselTheme.Apply(dialog); input.Focus(); input.SelectAll(); };
+        dialog.Loaded += (_, _) =>
+        {
+            TesselTheme.Apply(dialog);
+            // Label keeps its stock foreground when the application applies its dark theme.
+            label.Foreground = SystemParameters.HighContrast ? SystemColors.WindowTextBrush : TesselTheme.Foreground;
+            input.Focus();
+            input.SelectAll();
+        };
         ok.Click += (_, _) => dialog.DialogResult = true;
         Update();
         if (dialog.ShowDialog() != true) return;
