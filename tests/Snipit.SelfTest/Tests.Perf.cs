@@ -96,6 +96,17 @@ static partial class Tests
             () => { for (int i = 0; i < 100; i++) budget.Push(snapshot); });
         Report("undo accounting", push);
 
+        // Alternating narrow and wide runs force millions of queued segments in a 4K
+        // region. This is a deliberately awkward input for the scanline work stack.
+        const int fillW = 3840, fillH = 2160;
+        var stripes = new byte[fillW * fillH * bpp];
+        for (int y = 1; y < fillH; y += 2)
+            for (int x = 1; x < fillW; x += 2)
+                stripes[(y * fillW + x) * bpp] = 1;
+        var fill = Bench.Measure("ContiguousFill.Create 3840x2160 alternating runs", 3, 750,
+            () => _ = ContiguousFill.Create(stripes, fillW, fillH, 0, 0, 255, 0, 0));
+        Report("contiguous fill", fill);
+
         Tests.Area("Perf: covered (ceilings are regression guards, not targets)");
     }
 

@@ -15,6 +15,7 @@ internal sealed class AnnotationCanvas : FrameworkElement
     private IReadOnlyList<EditShape> _shapes = Array.Empty<EditShape>();
     private EditShape? _live;
     private int _selected = -1;
+    private Point? _fillMarker;
 
     public AnnotationCanvas() => IsHitTestVisible = true;
 
@@ -37,6 +38,12 @@ internal sealed class AnnotationCanvas : FrameworkElement
         InvalidateVisual();
     }
 
+    public void SetFillMarker(Point? point)
+    {
+        _fillMarker = point;
+        InvalidateVisual();
+    }
+
     public void SetSelected(int index)
     {
         _selected = index;
@@ -50,6 +57,18 @@ internal sealed class AnnotationCanvas : FrameworkElement
         AnnotationRenderer.Draw(dc, _shapes);
         if (_live is not null) AnnotationRenderer.Draw(dc, _live);
         if (_selected >= 0 && _selected < _shapes.Count) DrawChrome(dc, _shapes[_selected]);
+        if (_fillMarker is Point center)
+        {
+            // This cursor is view chrome only; it is never written into the image.
+            double arm = Math.Max(3, GripSize);
+            var outer = new Pen(Brushes.Black, arm * 0.55);
+            var inner = new Pen(Brushes.White, arm * 0.2);
+            foreach (var pen in new[] { outer, inner })
+            {
+                dc.DrawLine(pen, new Point(center.X - arm, center.Y), new Point(center.X + arm, center.Y));
+                dc.DrawLine(pen, new Point(center.X, center.Y - arm), new Point(center.X, center.Y + arm));
+            }
+        }
     }
 
     private void DrawChrome(DrawingContext dc, EditShape s)

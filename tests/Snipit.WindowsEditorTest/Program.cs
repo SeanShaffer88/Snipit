@@ -7,7 +7,7 @@ using Snipit;
 using Snipit.Core;
 using Snipit.Native;
 
-internal static class Program
+internal static partial class Program
 {
     [STAThread]
     private static void Main()
@@ -33,8 +33,10 @@ internal static class Program
         TestAnnotationColors();
         TestCropAndAdjustments();
         TestSmallerCopy();
+        TestFillSession();
+        TestFillToolbarAndKeyboard();
         TestScreenRuler();
-        Console.WriteLine("Offscreen editor privacy, editable project, drawing, and measurement proofs passed.");
+        Console.WriteLine("Offscreen editor privacy, editable project, drawing, Fill, and measurement proofs passed.");
     }
 
     private static void TestAnnotationColors()
