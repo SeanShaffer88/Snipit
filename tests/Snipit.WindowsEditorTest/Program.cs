@@ -53,6 +53,13 @@ internal static class Program
         var apply = controls.OfType<System.Windows.Controls.Button>().Single(button => button.IsDefault);
         Require(input.Focusable && System.Windows.Automation.AutomationProperties.GetName(input) == "Hex colour",
             "The custom RGB input must have a name and accept keyboard focus.");
+        var label = controls.OfType<System.Windows.Controls.Label>().Single();
+        // Run the same Loaded handler without showing the dialog or taking system focus.
+        dialog.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
+        var expectedLabel = SystemParameters.HighContrast ? SystemColors.WindowTextBrush : TesselTheme.Foreground;
+        Require(ReferenceEquals(label.ReadLocalValue(System.Windows.Controls.Control.ForegroundProperty), expectedLabel) &&
+            label.Content is "_Hex colour" && ReferenceEquals(label.Target, input),
+            "The colour label must use readable theme text and retain its input mnemonic.");
         Require(apply.IsEnabled && controls.OfType<System.Windows.Controls.Button>().Any(button => button.IsCancel),
             "A valid initial colour allows Enter; Esc is available without an edit.");
         foreach (var invalid in new[] { "", "not hex", "##FF00AA", "#00112233", "12345 " })
@@ -79,7 +86,7 @@ internal static class Program
         Require(session.Undo() && session.Shapes[0] == priorShape && session.Shapes[1] == untouched,
             "Undo must restore the selected shape's original colour.");
         dialog.Close();
-        Console.WriteLine("Offscreen custom annotation colour validation, preview, and undo proofs passed.");
+        Console.WriteLine("Offscreen custom annotation colour theme, validation, preview, and undo proofs passed.");
     }
 
     private static void TestProjects(EditSession redacted)

@@ -62,7 +62,14 @@ internal sealed class AnnotationColorDialog : Window
             ChosenColor = _candidate;
             DialogResult = true;
         };
-        Loaded += (_, _) => { TesselTheme.Apply(this); _input.Focus(); _input.SelectAll(); };
+        Loaded += (_, _) =>
+        {
+            TesselTheme.Apply(this);
+            // The stock WPF label is not styled by TesselTheme.
+            label.Foreground = SystemParameters.HighContrast ? SystemColors.WindowTextBrush : TesselTheme.Foreground;
+            _input.Focus();
+            _input.SelectAll();
+        };
     }
 
     private void UpdatePreview()
