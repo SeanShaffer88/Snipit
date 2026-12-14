@@ -1,0 +1,17 @@
+name: Isolated window recording admission draft
+
+on:
+  push:
+    branches: [prototype/window-recording-admission-20261214]
+
+permissions:
+  contents: read
+
+jobs:
+  draft-offscreen:
+    runs-on: windows-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Exercise admission, synthetic frames and no-overwrite stop
+        run: dotnet run -c Release --project prototypes/WindowRecordingDraft
