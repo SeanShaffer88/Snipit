@@ -75,8 +75,18 @@ function Test-CaptureLibraryWindow {
         $null = Find-Element $results 'Shot-2.png'
         $null = Find-Element $results '20261112-090807-006.png'
         $editable = Find-Element $results 'Editable board.snipit'
-        $editable.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
+        # WPF may expose the file name as a text child of the selectable row.
+        $row = $editable
+        $selection = $null
+        for ($depth = 0; $null -ne $row -and $depth -lt 6; $depth++) {
+            if ($row.TryGetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern, [ref]$selection)) { break }
+            $row = [System.Windows.Automation.TreeWalker]::RawViewWalker.GetParent($row)
+        }
+        if ($null -eq $selection) { throw 'The editable project has no selectable Library row.' }
+        $selection.Select()
         $open = Find-Element $window 'Open'
+        $deadline = [DateTime]::UtcNow.AddSeconds(5)
+        while (!$open.Current.IsEnabled -and [DateTime]::UtcNow -lt $deadline) { Start-Sleep -Milliseconds 100 }
         if (!$open.Current.IsEnabled) { throw 'A listed editable project must enable Open.' }
         $value.SetValue('Example tag')
         $null = Find-Element $results 'Shot-2.png'
