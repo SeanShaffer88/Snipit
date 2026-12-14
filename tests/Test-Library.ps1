@@ -12,6 +12,7 @@ $output = Join-Path $scratch 'output'
 $named = Join-Path $output '2026\11\Shot-2.png'
 $legacy = Join-Path $output '20261112-090807-006.png'
 $irrelevant = Join-Path $output 'not-a-capture.png'
+$project = Join-Path $output 'Editable board.snipit'
 
 function Invoke-Fixture([string[]]$arguments) {
     $info = [Diagnostics.ProcessStartInfo]::new((Join-Path $app 'Snipit.exe'))
@@ -73,6 +74,10 @@ function Test-CaptureLibraryWindow {
         $results = Find-Element $window 'Capture results'
         $null = Find-Element $results 'Shot-2.png'
         $null = Find-Element $results '20261112-090807-006.png'
+        $editable = Find-Element $results 'Editable board.snipit'
+        $editable.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
+        $open = Find-Element $window 'Open'
+        if (!$open.Current.IsEnabled) { throw 'A listed editable project must enable Open.' }
         $value.SetValue('Example tag')
         $null = Find-Element $results 'Shot-2.png'
         $legacyCondition = [System.Windows.Automation.PropertyCondition]::new(
@@ -104,27 +109,46 @@ try {
     $catalog = Join-Path $data 'capture-library.json'
     [IO.File]::WriteAllText($prefs, (@{ SchemaVersion = 1; OutputFolder = $output } | ConvertTo-Json -Compress))
     $row = @{ Path = $named; Kind = 0; SavedAt = '2026-11-12T00:00:00Z'; Tags = @('Example tag') }
-    [IO.File]::WriteAllText($catalog, (ConvertTo-Json -InputObject @($row) -Compress))
-    $before = @(Get-FileHash -LiteralPath $prefs, $catalog, $named, $legacy, $irrelevant)
+    $board = Invoke-Fixture @('--new-whiteboard', $project, '--size', '64x64')
+    if ($board.Code -ne 0 -or $board.Err -or !(Test-Path -LiteralPath $project -PathType Leaf)) {
+        throw "Could not create the editable project fixture: $($board.Err)"
+    }
+    $projectRow = @{ Path = $project; Kind = 4; SavedAt = '2026-11-12T00:00:01Z'; Tags = @('Guide') }
+    [IO.File]::WriteAllText($catalog, (ConvertTo-Json -InputObject @($row, $projectRow) -Compress))
+    $before = @(Get-FileHash -LiteralPath $prefs, $catalog, $named, $legacy, $irrelevant, $project)
     $list = Invoke-Fixture @('--list-captures')
     if ($list.Code -ne 0 -or $list.Err) { throw "Library CLI failed: $($list.Err)" }
     $rows = @(($list.Out | ConvertFrom-Json).captures)
-    if ($rows.Count -ne 2 -or $rows.path -notcontains $named -or $rows.path -notcontains $legacy) {
-        throw 'Library must keep custom dated captures and legacy captures but ignore unrelated files.'
+    if ($rows.Count -ne 3 -or $rows.path -notcontains $named -or $rows.path -notcontains $legacy) {
+        throw 'Library must keep custom dated captures, legacy captures, and tracked projects, but ignore unrelated files.'
+    }
+    $projectEntry = $rows | Where-Object path -eq $project
+    if ($projectEntry.type -ne 'project' -or $projectEntry.tags -notcontains 'Guide') {
+        throw 'An editable project must have its own type and keep its tags.'
     }
     $namedEntry = $rows | Where-Object path -eq $named
     if ($namedEntry.type -ne 'image' -or $namedEntry.tags -notcontains 'Example tag') { throw 'Capture type or tags did not survive.' }
-    $after = @(Get-FileHash -LiteralPath $prefs, $catalog, $named, $legacy, $irrelevant)
-    if (Compare-Object $before.Hash $after.Hash) { throw 'The read-only CLI changed a file.' }
+    $after = @(Get-FileHash -LiteralPath $prefs, $catalog, $named, $legacy, $irrelevant, $project)
+    if (Compare-Object $before $after -Property Path, Hash) { throw 'The read-only CLI changed a file.' }
     if ($VerifyWindow) { Test-CaptureLibraryWindow }
     $bad = Invoke-Fixture @('--list-captures', '--fullscreen')
     if ($bad.Code -ne 2 -or $bad.Err -notmatch 'by itself') { throw 'Library listing must not start another command.' }
+    $validCatalog = [IO.File]::ReadAllBytes($catalog)
+    $projectRow.Kind = 999
+    [IO.File]::WriteAllText($catalog, (ConvertTo-Json -InputObject @($row, $projectRow) -Compress))
+    $invalidHash = (Get-FileHash -LiteralPath $catalog).Hash
+    $badCatalog = Invoke-Fixture @('--list-captures')
+    if ($badCatalog.Code -ne 1 -or $badCatalog.Out -or $badCatalog.Err -notmatch 'Could not read the capture library' -or
+        (Get-FileHash -LiteralPath $catalog).Hash -ne $invalidHash) {
+        throw 'A catalog with an unknown entry type must report an error without changing it.'
+    }
+    [IO.File]::WriteAllBytes($catalog, $validCatalog)
     [IO.File]::WriteAllText($prefs, 'not valid JSON')
     $invalid = Invoke-Fixture @('--list-captures')
     if ($invalid.Code -ne 1 -or [IO.File]::ReadAllText($prefs) -ne 'not valid JSON') {
         throw 'A failed read must not move or rewrite settings.'
     }
-    Write-Host 'Capture Library CLI found named and legacy captures, preserved tags, and changed no files.'
+    Write-Host 'Capture Library CLI found named, legacy, and project entries, preserved tags, and left valid and invalid inputs unchanged.'
 }
 finally {
     $resolved = (Resolve-Path -LiteralPath $scratch).Path

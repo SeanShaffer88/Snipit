@@ -10,7 +10,7 @@ Capture a window, area, or individual control on Windows. Edit captures, record 
 
 Press **Print Screen** or choose **Capture** in the tray panel. Snipit takes over the Print Screen key while it runs. See [how to restore the key](#uninstalling-and-print-screen) if Windows does not get it back when Snipit closes.
 
-**On main, not yet in the download:** [Unreleased changes](CHANGELOG.md#unreleased) include the Capture Library, editable projects, ruler, whiteboard, and scheduled still captures.
+**On main, not yet in the download:** [Unreleased changes](CHANGELOG.md#unreleased) include the Capture Library, editable projects, ruler, whiteboard, and scheduled still captures. When you save an editable project in the editor, find it again under **Capture Library > Projects**.
 
 ## Screenshots
 

@@ -73,6 +73,13 @@ internal static class EditorDocument
         finally { if (created) File.Delete(temporary); }
     }
 
+    public static bool SaveTracked(string path, BitmapSource image, IReadOnlyList<EditShape> shapes, int nextStep,
+        CaptureLibrary? catalog = null)
+    {
+        Save(path, image, shapes, nextStep);
+        return CaptureLibrary.TrackSaved(path, LibraryKind.Project, catalog);
+    }
+
     public static Contents Open(string path)
     {
         using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);

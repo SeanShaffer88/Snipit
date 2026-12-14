@@ -229,7 +229,7 @@ public static class Program
             return Print(System.Text.Json.JsonSerializer.Serialize(new { captures = items.Select(entry => new
                 { path = entry.Path, savedAt = entry.SavedAt, type = entry.Kind.ToString().ToLowerInvariant(), tags = entry.Tags }) }), 0);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or System.Text.Json.JsonException)
         { return Print("Could not read the capture library: " + ex.Message, 1); }
     }
 

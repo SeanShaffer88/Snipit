@@ -4,7 +4,8 @@ using System.Text.Json;
 
 namespace Snipit;
 
-internal enum LibraryKind { Image, Recording, Pdf, Frames }
+// These values are stored in the capture library. Append new kinds.
+internal enum LibraryKind { Image, Recording, Pdf, Frames, Project }
 
 internal sealed record LibraryEntry(string Path, DateTimeOffset SavedAt, LibraryKind Kind, string[] Tags)
 {
@@ -22,15 +23,20 @@ internal sealed class CaptureLibrary(string catalogPath)
 
     public static CaptureLibrary Local() => new(Path.Combine(AppPaths.DataDir, "capture-library.json"));
 
-    public static void TrackSaved(string path, LibraryKind kind)
+    public static bool TrackSaved(string path, LibraryKind kind, CaptureLibrary? catalog = null)
     {
         try
         {
-            if (kind == LibraryKind.Frames ? Directory.Exists(path) : File.Exists(path))
-                Local().Remember(new LibraryEntry(Path.GetFullPath(path), DateTimeOffset.UtcNow, kind, []));
+            if (kind == LibraryKind.Frames ? !Directory.Exists(path) : !File.Exists(path))
+                return false;
+            (catalog ?? Local()).Remember(new LibraryEntry(Path.GetFullPath(path), DateTimeOffset.UtcNow, kind, []));
+            return true;
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
-        { Log.Warn("Capture saved, but it could not be added to the Library: " + ex.Message); }
+        {
+            Log.Warn("Capture saved, but it could not be added to the Library: " + ex.Message);
+            return false;
+        }
     }
 
     public void Remember(LibraryEntry entry) => Update(entries =>

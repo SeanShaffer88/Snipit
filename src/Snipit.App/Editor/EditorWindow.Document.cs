@@ -31,9 +31,9 @@ internal sealed partial class EditorWindow
         try
         {
             _status.Text = "Saving editable project…";
-            await Task.Run(() => EditorDocument.Save(path, snapshot.Base, snapshot.Shapes, step));
+            bool tracked = await Task.Run(() => EditorDocument.SaveTracked(path, snapshot.Base, snapshot.Shapes, step));
             _projectPath = path;
-            _status.Text = "Editable project saved.";
+            _status.Text = tracked ? "Editable project saved." : "Editable project saved. The Capture Library could not add it.";
         }
         catch (Exception ex)
         {
