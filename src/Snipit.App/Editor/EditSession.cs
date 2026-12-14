@@ -100,6 +100,14 @@ internal sealed class EditSession
         if (recordUndo) Changed?.Invoke(); else ShapesChanged?.Invoke();
     }
 
+    /// <summary>Changes the colour of one shape only. A missing shape or the same colour makes no edit.</summary>
+    public bool Recolor(int index, string hex)
+    {
+        if (index < 0 || index >= _shapes.Count || string.Equals(_shapes[index].Color, hex, StringComparison.OrdinalIgnoreCase)) return false;
+        Replace(index, _shapes[index] with { Color = hex });
+        return true;
+    }
+
     /// <summary>Removes a shape; returns false when the index is not a shape.</summary>
     public bool Delete(int index)
     {

@@ -2,6 +2,10 @@
 
 Keep release implementation details and testing limits here. See [the changelog](../CHANGELOG.md) for user-facing changes.
 
+## Annotation colour chooser
+
+The editor reuses its named swatches and the current colour application path. The custom dialog only accepts RGB hex. The screen colour picker stays separate so the editor does not take a desktop capture or change clipboard contents. Preview and Cancel do not edit the document. A deliberate colour change uses one undo step for the selected annotation only. The Windows offscreen test checks input, preview, and undo. The editor UI Automation test checks the open and close path and restores the preset. A physical screen reader and mixed DPI still need a manual check.
+
 ## Unreleased work on main
 
 - **Redaction is deliberately not an annotation.** [#110](https://github.com/SeanShaffer88/Snipit/pull/110) first bakes the current visible image, including overlapping annotations, then covers the region. A saved project contains only the current PNG and current annotation list; serializing undo would re-expose private pixels or text. The live-only undo is expected. Release Windows OCR and offscreen document tests must remain green before shipping.

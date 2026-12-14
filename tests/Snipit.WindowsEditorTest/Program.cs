@@ -30,10 +30,63 @@ internal static class Program
         TestProjects(session);
         TestProjectLibraryRoundTrip();
         TestDrawing();
+        TestAnnotationColors();
         TestCropAndAdjustments();
         TestSmallerCopy();
         TestScreenRuler();
         Console.WriteLine("Offscreen editor privacy, editable project, drawing, and measurement proofs passed.");
+    }
+
+    private static void TestAnnotationColors()
+    {
+        var dialog = new AnnotationColorDialog("#2D9CFF");
+        static IEnumerable<DependencyObject> Elements(DependencyObject owner)
+        {
+            foreach (var element in LogicalTreeHelper.GetChildren(owner).OfType<DependencyObject>())
+            {
+                yield return element;
+                foreach (var child in Elements(element)) yield return child;
+            }
+        }
+        var controls = Elements(dialog).ToArray();
+        var input = controls.OfType<System.Windows.Controls.TextBox>().Single();
+        var apply = controls.OfType<System.Windows.Controls.Button>().Single(button => button.IsDefault);
+        Require(input.Focusable && System.Windows.Automation.AutomationProperties.GetName(input) == "Hex colour",
+            "The custom RGB input must have a name and accept keyboard focus.");
+        var label = controls.OfType<System.Windows.Controls.Label>().Single();
+        // Run the same Loaded handler without showing the dialog or taking system focus.
+        dialog.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
+        var expectedLabel = SystemParameters.HighContrast ? SystemColors.WindowTextBrush : TesselTheme.Foreground;
+        Require(ReferenceEquals(label.ReadLocalValue(System.Windows.Controls.Control.ForegroundProperty), expectedLabel) &&
+            label.Content is "_Hex colour" && ReferenceEquals(label.Target, input),
+            "The colour label must use readable theme text and retain its input mnemonic.");
+        Require(apply.IsEnabled && controls.OfType<System.Windows.Controls.Button>().Any(button => button.IsCancel),
+            "A valid initial colour allows Enter; Esc is available without an edit.");
+        foreach (var invalid in new[] { "", "not hex", "##FF00AA", "#00112233", "12345 " })
+        {
+            input.Text = invalid;
+            Require(!apply.IsEnabled && dialog.ChosenColor is null, "An invalid RGB value must not be applied.");
+        }
+        input.Text = " #fa0 ";
+        Require(apply.IsEnabled && dialog.ChosenColor is null &&
+            controls.OfType<System.Windows.Controls.TextBlock>().Any(el => el.Text == "Preview: #FFAA00"),
+            "The short input expands to an uppercase RGB preview; typing does not commit.");
+
+        var session = CreateSession();
+        var priorShape = session.Shapes.Single();
+        var untouched = new EditShape(EditShapeKind.Step, 1, 28, 1, 28, "#2D9CFF", 4, Number: 1);
+        session.Add(untouched);
+        int history = session.HistoryDepth;
+        Require(!session.Recolor(-1, "#FFAA00") && session.HistoryDepth == history && session.Shapes[0] == priorShape,
+            "A style choice with no selected shape must not change existing annotations.");
+        Require(session.Recolor(0, "#FFAA00") && session.Shapes[0] == priorShape with { Color = "#FFAA00" } &&
+            session.Shapes[1] == untouched && session.HistoryDepth == history + 1, "Only the selected shape gets one colour edit.");
+        Require(!session.Recolor(0, "#ffaa00") && session.HistoryDepth == history + 1,
+            "Applying the same RGB colour again must not add an undo step.");
+        Require(session.Undo() && session.Shapes[0] == priorShape && session.Shapes[1] == untouched,
+            "Undo must restore the selected shape's original colour.");
+        dialog.Close();
+        Console.WriteLine("Offscreen custom annotation colour theme, validation, preview, and undo proofs passed.");
     }
 
     private static void TestProjects(EditSession redacted)
