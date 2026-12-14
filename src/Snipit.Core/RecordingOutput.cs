@@ -1,0 +1,60 @@
+namespace Snipit.Core;
+
+/// <summary>Publishes a completed recording without touching an existing destination.</summary>
+public sealed class RecordingOutput : IDisposable
+{
+    private bool _published;
+    private bool _disposed;
+    public string FinalPath { get; }
+    public string ScratchPath { get; }
+    public FileStream Stream { get; }
+
+    public RecordingOutput(string path, bool gif)
+    {
+        FinalPath = Path.GetFullPath(path);
+        if (Path.Exists(FinalPath)) throw new IOException("The recording destination already exists.");
+        string folder = Path.GetDirectoryName(FinalPath)!;
+        Directory.CreateDirectory(folder);
+        // Same volume as the final file. Open exclusively, never by truncating an
+        // existing path. Keep the final name absent until encoding succeeds.
+        ScratchPath = Path.Combine(folder, $".snipit-recording-{Guid.NewGuid():N}" + (gif ? ".gif" : ".mp4"));
+        Stream = new FileStream(ScratchPath, FileMode.CreateNew, FileAccess.Write, FileShare.Read);
+    }
+
+    public static async Task FinishEncodingAsync(Task encoding, TimeSpan timeout)
+    {
+        await encoding.WaitAsync(timeout).ConfigureAwait(false);
+    }
+
+    public void RequireContent(int frames)
+    {
+        Stream.Dispose();
+        if (frames <= 0) throw new InvalidDataException("No frames were captured.");
+        var file = new FileInfo(ScratchPath);
+        if (!file.Exists || (file.Attributes & FileAttributes.ReparsePoint) != 0 || file.Length == 0)
+            throw new InvalidDataException("The encoder returned an empty recording.");
+    }
+
+    public void Publish(int frames)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        RequireContent(frames);
+        // The non-replacing move also protects a destination created since
+        // the recording started. No check-and-overwrite step at completion.
+        File.Move(ScratchPath, FinalPath, overwrite: false);
+        _published = true;
+    }
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        Stream.Dispose();
+        if (!_published)
+        {
+            try { File.Delete(ScratchPath); }
+            catch (IOException) { } // A still-locked, uniquely named partial is never advertised as saved.
+            catch (UnauthorizedAccessException) { }
+        }
+    }
+}

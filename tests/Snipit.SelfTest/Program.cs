@@ -10,6 +10,7 @@ Tests.Encoders();
 Tests.Imaging();
 Tests.Layout();
 Tests.Media();
+Tests.RecordingArtifacts();
 Tests.Hardening();
 Tests.CrashDump();
 Tests.Launch();

@@ -444,7 +444,7 @@ public static class Program
             DateTime time = DateTime.Now;
             string path = Value("--out") ?? Exporter.AutomaticPath(prefs,
                 gif ? RecordingPlan.GifFileName(time) : RecordingPlan.FileName(time), time);
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            path = Path.GetFullPath(path);
             var audio = new AudioOptions(System: !CliArgs.Has(args, "--no-audio"),
                                          Mic: CliArgs.Has(args, "--mic"));
             string corner = "BottomRight";
@@ -471,6 +471,7 @@ public static class Program
                 Console.Error.WriteLine($"Recording monitor {monitor.Index} for {secs} s... Ctrl+C ends the process early.");
                 Thread.Sleep(secs * 1000);
                 rec.StopAsync().GetAwaiter().GetResult();
+                if (rec.Warning is { } warning) Console.Error.WriteLine(warning);
             }
             if (Value("--out") is null) CaptureLibrary.TrackSaved(path, LibraryKind.Recording);
             return Print(path, 0);

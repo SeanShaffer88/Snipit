@@ -12,7 +12,7 @@ namespace Snipit;
 /// are quantised by WPF to the halftone palette and streamed through the
 /// Core GifWriter with real per-frame delays. Silent by nature, capped at
 /// RecordingPlan.MaxGifFps. The file appears under its final name only at
-/// Stop — until then it is a ".tmp", so a killed run leaves no truncated GIF.
+/// Stop — until then it is a uniquely named staging file, so a killed run leaves no truncated GIF.
 /// </summary>
 [SupportedOSPlatform("windows10.0.19041.0")]
 internal sealed class GifRecorder : IRecording
@@ -29,7 +29,7 @@ internal sealed class GifRecorder : IRecording
     // Reused frame canvas (§3.4): AddIndexed copies the pixels out synchronously
     // inside OnFrame's lock, so the same buffer can serve every frame.
     private byte[]? _canvas;
-    private FileStream? _file;
+    private readonly RecordingOutput _output;
     private LimitWatcher? _watcher;
     private readonly PauseClock _clock = new();
     private TimeSpan? _base;
@@ -54,9 +54,9 @@ internal sealed class GifRecorder : IRecording
         }
     }
 
-    private GifRecorder(WgcStream stream, string outputPath, int fps, RectPx? crop, WebcamCapture? webcam, WebcamOptions? webcamOpts, string sizeName)
+    private GifRecorder(WgcStream stream, RecordingOutput output, int fps, RectPx? crop, WebcamCapture? webcam, WebcamOptions? webcamOpts, string sizeName)
     {
-        _stream = stream; OutputPath = outputPath; _crop = crop; _webcam = webcam; _webcamOpts = webcamOpts; _sizeName = sizeName;
+        _stream = stream; _output = output; OutputPath = output.FinalPath; _crop = crop; _webcam = webcam; _webcamOpts = webcamOpts; _sizeName = sizeName;
         _interval = TimeSpan.FromSeconds(1.0 / fps);
     }
 
@@ -66,19 +66,36 @@ internal sealed class GifRecorder : IRecording
         var stream = WgcStream.StartMonitor(monitor);
         if (stream is null) return null;
         WebcamCapture? cam = null;
-        if (webcam is { Enabled: true })
+        RecordingOutput? output = null;
+        GifRecorder? rec = null;
+        bool started = false;
+        try
         {
-            cam = await WebcamCapture.StartAsync();
-            if (cam is null) Log.Warn("Webcam overlay was requested but no camera opened; recording without it.");
+            output = new RecordingOutput(outputPath, gif: true);
+            if (webcam is { Enabled: true })
+            {
+                cam = await WebcamCapture.StartAsync();
+                if (cam is null) Log.Warn("Webcam overlay was requested but no camera opened; recording without it.");
+            }
+            rec = new GifRecorder(stream, output, Math.Min(RecordingPlan.ClampFps(fps), RecordingPlan.MaxGifFps),
+                crop, cam, webcam, RecordingSize.Sanitize(sizeName));
+            stream.FrameReady += rec.OnFrame;
+            if (maxSeconds > 0 || maxBytes > 0)
+            {
+                rec._watcher = new LimitWatcher(maxSeconds, maxBytes, () => new FileInfo(output.ScratchPath).Length);
+                rec._watcher.Reached += () => rec.LimitReached?.Invoke();
+            }
+            started = true;
+            return rec;
         }
-        var rec = new GifRecorder(stream, outputPath, Math.Min(RecordingPlan.ClampFps(fps), RecordingPlan.MaxGifFps), crop, cam, webcam, RecordingSize.Sanitize(sizeName));
-        stream.FrameReady += rec.OnFrame;
-        if (maxSeconds > 0 || maxBytes > 0)
+        finally
         {
-            rec._watcher = new LimitWatcher(maxSeconds, maxBytes, () => new FileInfo(outputPath + ".tmp").Length);
-            rec._watcher.Reached += () => rec.LimitReached?.Invoke();
+            if (!started)
+            {
+                if (rec is not null) rec.Dispose();
+                else { cam?.Dispose(); stream.Dispose(); output?.Dispose(); }
+            }
         }
-        return rec;
     }
 
     private void OnFrame(Direct3D11CaptureFrame frame)
@@ -103,8 +120,7 @@ internal sealed class GifRecorder : IRecording
                 }
                 if (_writer is null)
                 {
-                    _file = new FileStream(OutputPath + ".tmp", FileMode.Create, FileAccess.Write, FileShare.None);
-                    _writer = new GifWriter(_file, w, h, AnimatedGifSink.PaletteRgb(), loopCount: 0);
+                    _writer = new GifWriter(_output.Stream, w, h, AnimatedGifSink.PaletteRgb(), loopCount: 0);
                     _lastTs = ts;
                     AddIndexed(canvas, w, h, (ushort)Math.Clamp((int)Math.Round(_interval.TotalSeconds * 100), 2, 600));
                 }
@@ -137,12 +153,7 @@ internal sealed class GifRecorder : IRecording
             _stopping = true;
             _watcher?.Dispose(); _watcher = null;
             _writer?.Dispose(); _writer = null;
-            _file?.Dispose(); _file = null;
-            if (_frames > 0 && File.Exists(OutputPath + ".tmp"))
-            {
-                if (File.Exists(OutputPath)) File.Replace(OutputPath + ".tmp", OutputPath, null);
-                else File.Move(OutputPath + ".tmp", OutputPath);
-            }
+            _output.Publish(_frames);
         }
         return Task.CompletedTask;
     }
@@ -153,6 +164,6 @@ internal sealed class GifRecorder : IRecording
         _watcher?.Dispose();
         _stream.Dispose();
         _webcam?.Dispose();
-        lock (_gate) { _writer?.Dispose(); _file?.Dispose(); }
+        lock (_gate) { try { _writer?.Dispose(); } finally { _output.Dispose(); } }
     }
 }
