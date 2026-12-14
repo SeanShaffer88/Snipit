@@ -79,6 +79,8 @@ In the editor, use **Redact** to drag a black box over sensitive information. Th
 
 ## Use
 
+**Cut a strip:** Select **Cut strip** in the editor. Select **Rows** or **Columns**, then enter the first and last number to remove. Numbering starts at 1. Snipit joins the remaining parts of the image and moves any annotations beyond the strip. If the strip touches an annotation, the image does not change. Press Ctrl+Z to restore the strip. Cut strip works on images with up to 16 million pixels.
+
 **Fill an area:** Select a color, then select **Fill**. Click a pixel to fill the connected area of the same color. For keyboard use, move the marker with the arrow keys, then press Enter. Hold Shift to move ten pixels at a time. Press Esc to leave Fill, or Ctrl+Z to undo the last fill. Fill matches the base pixels exactly, including transparency. It does not use annotations as boundaries. Annotations stay editable. Fill works on images up to 16,777,216 pixels, including 4K images.
 
 | Action | Default |
