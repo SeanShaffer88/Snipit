@@ -34,7 +34,7 @@ internal sealed class GifRecorder : IRecording
     private readonly PauseClock _clock = new();
     private TimeSpan? _base;
     private TimeSpan _lastTs;
-    private int _frames;
+    private int _composed, _frames;
     private bool _stopping;
 
     public string OutputPath { get; }
@@ -63,7 +63,7 @@ internal sealed class GifRecorder : IRecording
     public static async Task<GifRecorder?> StartAsync(MonitorInfo monitor, string outputPath, int fps, RectPx? crop = null,
         WebcamOptions? webcam = null, int maxSeconds = 0, long maxBytes = 0, string? sizeName = null)
     {
-        var stream = WgcStream.StartMonitor(monitor);
+        var stream = WgcStream.CreateMonitor(monitor);
         if (stream is null) return null;
         WebcamCapture? cam = null;
         RecordingOutput? output = null;
@@ -80,6 +80,7 @@ internal sealed class GifRecorder : IRecording
             rec = new GifRecorder(stream, output, Math.Min(RecordingPlan.ClampFps(fps), RecordingPlan.MaxGifFps),
                 crop, cam, webcam, RecordingSize.Sanitize(sizeName));
             stream.FrameReady += rec.OnFrame;
+            stream.StartCapture();
             if (maxSeconds > 0 || maxBytes > 0)
             {
                 rec._watcher = new LimitWatcher(maxSeconds, maxBytes, () => new FileInfo(output.ScratchPath).Length);
@@ -110,6 +111,7 @@ internal sealed class GifRecorder : IRecording
                 if (_writer is not null && ts - _lastTs < _interval * 0.9) return;
                 var canvas = PixelCanvas.Compose(_stream, frame, _crop, _webcam, _webcamOpts, out int w, out int h, _canvas);
                 if (canvas is null) return;
+                _composed++;
                 _canvas = canvas;
                 _target ??= RecordingSize.Target(w, h, _sizeName);
                 if (_target.Value.W != w || _target.Value.H != h)
@@ -152,7 +154,10 @@ internal sealed class GifRecorder : IRecording
         {
             _stopping = true;
             _watcher?.Dispose(); _watcher = null;
+            Log.Info($"GIF recording: WGC callbacks={_stream.FrameCallbacks}, WGC frames={_stream.FramesReceived}, frames composed={_composed}, frames written={_frames}.");
             _writer?.Dispose(); _writer = null;
+            if (_stream.FrameFailure is { } captureError)
+                throw new InvalidOperationException("The recorder could not process a captured frame.", captureError);
             _output.Publish(_frames);
         }
         return Task.CompletedTask;
