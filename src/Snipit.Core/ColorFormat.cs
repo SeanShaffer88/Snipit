@@ -31,6 +31,15 @@ public static class ColorFormat
         return true;
     }
 
+    /// <summary>Accept only RGB hex with one optional #; reject alpha, other formats and extra prefixes.</summary>
+    public static bool TryParseRgbHex(string? input, out (byte R, byte G, byte B) color)
+    {
+        color = default;
+        string digits = input?.Trim() ?? "";
+        if (digits.StartsWith('#')) digits = digits[1..];
+        return digits.Length is 3 or 6 && digits.All(Uri.IsHexDigit) && TryParseHex(digits, out color);
+    }
+
     /// <summary>Evenly spaced palette from two colours (inclusive), 2 to 64 steps.</summary>
     public static (byte R, byte G, byte B)[] Gradient((byte R, byte G, byte B) a, (byte R, byte G, byte B) b, int steps)
     {

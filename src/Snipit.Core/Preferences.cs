@@ -78,6 +78,10 @@ public sealed class Preferences
     public bool WorkflowsLocked { get; set; }
     /// <summary>Colour picker output format (HEX, RGB, HTML, C++, Delphi); remembered between uses.</summary>
     public string ColorFormatName { get; set; } = ColorFormat.Default;
+    /// <summary>Last RGB value applied in the annotation chooser; null when none was applied.</summary>
+    [JsonConverter(typeof(LastAnnotationColorConverter))]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? LastCustomAnnotationColor { get; set; }
     /// <summary>Capture mode bar position along the top edge: its centre as a fraction of the monitor width. Saved after each drag.</summary>
     public double ModeBarCenter { get; set; } = ModeBarLayout.DefaultCenter;
     public string CaptureWorkflow { get; set; } = "";
@@ -143,6 +147,8 @@ public sealed class Preferences
         ExternalEditorPath = (ExternalEditorPath ?? "").Trim();
         FfmpegPath = (FfmpegPath ?? "").Trim();
         ColorFormatName = ColorFormat.Sanitize(ColorFormatName);
+        LastCustomAnnotationColor = ColorFormat.TryParseRgbHex(LastCustomAnnotationColor, out var color)
+            ? ColorFormat.Format("HTML", color.R, color.G, color.B) : null;
         ModeBarCenter = ModeBarLayout.SanitizeCenter(ModeBarCenter);
         WorkflowTrust ??= "";
         Workflows ??= new();
@@ -158,6 +164,19 @@ public sealed class Preferences
         if (PresetRect is not { Length: 4 } pr || pr[2] is < 1 or > 32767 || pr[3] is < 1 or > 32767) PresetRect = null;
         return this;
     }
+}
+
+/// <summary>Ignore a wrong JSON type for this optional preference without discarding the other settings.</summary>
+internal sealed class LastAnnotationColorConverter : JsonConverter<string>
+{
+    public override string? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        if (reader.TokenType == JsonTokenType.String) return reader.GetString();
+        reader.Skip();
+        return null;
+    }
+
+    public override void Write(Utf8JsonWriter writer, string value, JsonSerializerOptions options) => writer.WriteStringValue(value);
 }
 
 /// <summary>
