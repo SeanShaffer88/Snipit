@@ -164,7 +164,8 @@ internal static partial class Program
 
         var source = EditorDocument.CreateWhiteboard(160, 100);
         var result = new CaptureResult(source, new RectPx(0, 0, 160, 100), false, 0, 1);
-        var editor = new EditorWindow(result, new CaptureMeta("Resize test"), 1, 0, new Preferences(),
+        var preferences = new Preferences();
+        var editor = new EditorWindow(result, new CaptureMeta("Resize test"), 1, 0, () => preferences,
             () => { }, (_, _, _) => { });
         try
         {
