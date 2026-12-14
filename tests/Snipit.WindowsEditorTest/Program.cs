@@ -1,7 +1,12 @@
 using System.IO;
 using System.IO.Compression;
 using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Automation.Peers;
+using System.Windows.Automation.Provider;
+using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Threading;
 using System.Windows.Media.Imaging;
 using Snipit;
 using Snipit.Core;
@@ -36,6 +41,8 @@ internal static partial class Program
         TestFillSession();
         TestFillToolbarAndKeyboard();
         TestScreenRuler();
+        TestMenuCapture();
+        Console.WriteLine("Offscreen menu-capture launcher and cancellation proofs passed.");
         Console.WriteLine("Offscreen editor privacy, editable project, drawing, Fill, and measurement proofs passed.");
     }
 
@@ -381,6 +388,83 @@ internal static partial class Program
         hook.KeyDown!(0x1B);
         Require(cancelled.GetAwaiter().GetResult().Kind == PickKind.Cancel && hook.LeftDown is null,
             "Escape must remove the ruler without producing a rectangle.");
+    }
+
+    private static void TestMenuCapture()
+    {
+        var screen = MonitorEnumerator.Refresh(log: false).First(m => m.Bounds.Width > 100 && m.Bounds.Height > 100);
+        var commands = new List<string>();
+        var launcher = new CaptureLauncherWindow(screen, action => action(), commands.Add);
+        try
+        {
+            var buttons = LauncherButtons((DependencyObject)launcher.Content).ToArray();
+            Require(buttons.Length == 6, "The ordinary launcher must expose exactly one new button.");
+            Button menu = buttons.Single(b => AutomationProperties.GetName(b) == "Capture a menu");
+            Require(buttons[1] == menu && menu.Focusable && System.Windows.Input.KeyboardNavigation.GetIsTabStop(menu),
+                "The named menu capture button must be the next keyboard stop after Capture.");
+            var peer = new ButtonAutomationPeer(menu);
+            Require(peer.GetName() == "Capture a menu" && peer.GetPattern(PatternInterface.Invoke) is IInvokeProvider,
+                "The menu capture button must have a named Windows accessibility action.");
+            ((IInvokeProvider)peer.GetPattern(PatternInterface.Invoke)!).Invoke();
+            Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+            Require(commands.SequenceEqual([CommandIds.CaptureMenu]), "Automation must invoke only the menu capture command.");
+        }
+        finally { launcher.Close(); }
+
+        var box = screen.Bounds;
+        var prefs = new Preferences { DefaultDelaySeconds = 0 };
+        using var overlays = new OverlayHost([], OverlayStyle.From(prefs, false));
+        using var hook = new InputHook();
+        using var uia = new UiaWorker();
+        var context = new PickerContext
+        {
+            Hook = hook, Overlays = overlays, Prefs = prefs, Uia = uia,
+            DelaySeconds = DelayCycle.ForMenu(prefs.DefaultDelaySeconds),
+        };
+        var picker = new RegionPicker(context, captureOnRelease: true, menuCapture: true);
+        // Replay ordinary handlers, not injected OS events; no hook starts and no screen capture runs.
+        var selection = picker.RunAsync(CancellationToken.None);
+        Require(hook.KeyDown!(0x46) && hook.KeyDown!(0x20) && hook.KeyDown!(0x41)
+            && !selection.IsCompleted && context.DelaySeconds == 5,
+            "Full-screen, Space and multi-area keys cannot change this one-area delayed route.");
+        hook.LeftDown!(box.X + 15, box.Y + 17);
+        hook.Move!(box.X + 76, box.Y + 54);
+        hook.LeftUp!(box.X + 76, box.Y + 54);
+        var chosen = selection.WaitAsync(TimeSpan.FromSeconds(5)).GetAwaiter().GetResult();
+        Require(chosen.Kind == PickKind.Picked && chosen.Result?.Rect == new RectPx(box.X + 15, box.Y + 17, 61, 37)
+            && chosen.Result is { Meta.Mode: "Menu", Resolve: null, Areas: null },
+            "Only the exact chosen physical rectangle may reach the countdown; there is no full-screen fallback.");
+        Require(hook.LeftDown is null && hook.KeyDown is null && prefs.DefaultDelaySeconds == 0,
+            "Finish clears picker handlers without persisting the one-time delay.");
+        var cancelled = picker.RunAsync(CancellationToken.None);
+        hook.KeyDown!(0x1B);
+        Require(cancelled.WaitAsync(TimeSpan.FromSeconds(5)).GetAwaiter().GetResult().Kind == PickKind.Cancel
+            && hook.KeyDown is null, "Escape in the picker cannot produce a selection to capture.");
+
+        var ticks = new List<int>();
+        Require(DelayTimer.CountAsync(context.DelaySeconds, ticks.Add, _ => Task.CompletedTask, CancellationToken.None)
+            .GetAwaiter().GetResult() && ticks.SequenceEqual([5, 4, 3, 2, 1]),
+            "The countdown completes once after five ordered one-second ticks.");
+        ticks.Clear();
+        using var deadline = new CancellationTokenSource();
+        var countdown = DelayTimer.CountAsync(30, ticks.Add, token => Task.Delay(Timeout.Infinite, token), deadline.Token);
+        Require(!countdown.IsCompleted && !DelayTimer.CancelOnEscape(0x0D, deadline),
+            "Menu keystrokes are not consumed during the countdown.");
+        Require(DelayTimer.CancelOnEscape(0x1B, deadline)
+            && !countdown.WaitAsync(TimeSpan.FromSeconds(5)).GetAwaiter().GetResult()
+            && ticks.SequenceEqual([30]),
+            "Escape ends the wait without authorizing the capture or emitting another tick.");
+        ticks.Clear();
+        Require(!DelayTimer.CountAsync(5, ticks.Add, _ => Task.CompletedTask, deadline.Token).GetAwaiter().GetResult()
+            && ticks.Count == 0, "An already-cancelled countdown must not announce a capture.");
+    }
+
+    private static IEnumerable<Button> LauncherButtons(DependencyObject parent)
+    {
+        if (parent is Button button) { yield return button; yield break; }
+        foreach (var child in LogicalTreeHelper.GetChildren(parent).OfType<DependencyObject>())
+        foreach (var descendant in LauncherButtons(child))
+            yield return descendant;
     }
 
     private static EditSession CreateSession()

@@ -72,30 +72,42 @@ internal static class DelayTimer
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         var chip = new CountdownChip(where);
         hook.ClearHandlers();
-        hook.KeyDown = vk =>
-        {
-            if (vk != 0x1B) return false;
-            cts.Cancel();
-            return true;
-        };
+        hook.KeyDown = vk => CancelOnEscape(vk, cts);
         try
         {
             chip.Show();
-            for (int s = seconds; s > 0; s--)
-            {
-                chip.SetRemaining(s);
-                await Task.Delay(1000, cts.Token);
-            }
-            return true;
-        }
-        catch (OperationCanceledException)
-        {
-            return false;
+            return await CountAsync(seconds, chip.SetRemaining, token => Task.Delay(1000, token), cts.Token);
         }
         finally
         {
             hook.ClearHandlers();
             await CloseAndAwaitAsync(chip);
+        }
+    }
+
+    internal static bool CancelOnEscape(int key, CancellationTokenSource countdown)
+    {
+        if (key != 0x1B) return false;
+        countdown.Cancel();
+        return true;
+    }
+
+    internal static async Task<bool> CountAsync(int seconds, Action<int> showRemaining,
+        Func<CancellationToken, Task> waitOneSecond, CancellationToken ct)
+    {
+        try
+        {
+            for (int s = seconds; s > 0; s--)
+            {
+                ct.ThrowIfCancellationRequested();
+                showRemaining(s);
+                await waitOneSecond(ct);
+            }
+            return !ct.IsCancellationRequested;
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            return false;
         }
     }
 

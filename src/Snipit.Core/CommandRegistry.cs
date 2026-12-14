@@ -11,6 +11,7 @@ public static class CommandIds
     // Capture
     public const string ShowLauncher = "app.launcher.show";
     public const string CaptureToolbox = "capture.toolbox";
+    public const string CaptureMenu = "capture.menu";
     public const string CaptureQuickModeToggle = "capture.quickmode.toggle";
     public const string CaptureText = "capture.text";
     public const string CaptureScrolling = "capture.scrolling";

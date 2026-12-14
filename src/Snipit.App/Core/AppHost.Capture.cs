@@ -36,6 +36,8 @@ internal sealed partial class AppHost
 
     private Task CaptureSessionAsync() => DispatchCaptureActionAsync(() => _router.RunSessionAsync());
 
+    private Task CaptureMenuAsync() => DispatchCaptureActionAsync(() => _router.RunSessionAsync(menuCapture: true));
+
     private Task CaptureTextAsync() => DispatchCaptureActionAsync(() => _router.RunSessionAsync(text: true));
 
     private Task CaptureScrollingAsync() => DispatchCaptureActionAsync(() => _router.RunSessionAsync(scroll: true));
@@ -82,12 +84,7 @@ internal sealed partial class AppHost
         var (x, y) = MonitorEnumerator.CursorPos();
         var monitor = VirtualDesktop.MonitorAt(monitors, x, y) ?? monitors.FirstOrDefault();
         if (monitor is null) return;
-        var launcher = new CaptureLauncherWindow(monitor, DispatchCaptureAction,
-            ("Capture…", "\uE722", () => _commands.Run(CommandIds.CaptureToolbox)),
-            ("All screens", "\uE7F4", () => _commands.Run(CommandIds.CaptureAllScreens)),
-            ("Record screen…", "\uE7C8", () => _commands.Run(CommandIds.RecordScreen)),
-            ("Open image…", "\uE8B7", () => _commands.Run(CommandIds.LibraryOpenImage)),
-            ("Settings…", "\uE713", () => _commands.Run(CommandIds.AppSettings)));
+        var launcher = new CaptureLauncherWindow(monitor, DispatchCaptureAction, _commands.Run);
         _captureLauncher = launcher;
         launcher.Closed += (_, _) =>
         {

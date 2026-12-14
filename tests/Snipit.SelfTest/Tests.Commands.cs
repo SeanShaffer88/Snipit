@@ -24,7 +24,7 @@ static partial class Tests
         Tests.Area("CommandIds catalog");
         var ids = new[]
         {
-            CommandIds.ShowLauncher, CommandIds.CaptureToolbox, CommandIds.CaptureQuickModeToggle, CommandIds.CaptureText,
+            CommandIds.ShowLauncher, CommandIds.CaptureToolbox, CommandIds.CaptureMenu, CommandIds.CaptureQuickModeToggle, CommandIds.CaptureText,
             CommandIds.CaptureScrolling, CommandIds.CaptureColor, CommandIds.MeasureArea, CommandIds.ScheduleStill, CommandIds.CaptureFullScreen, CommandIds.CaptureAllScreens,
             CommandIds.CaptureRepeatLast, CommandIds.CapturePresetRegion, CommandIds.CapturePrintScreen,
             CommandIds.RecordScreen, CommandIds.RecordIntervalToggle, CommandIds.RecordStop, CommandIds.RecordExport,
@@ -76,6 +76,8 @@ static partial class Tests
                   "overlay: the App card has no Exit tile to duplicate");
             Check(!TrayOverlayLayout.HasTile(CommandIds.ShowLauncher) && !TrayOverlayLayout.HasTile(CommandIds.CapturePrintScreen),
                   "overlay: the panel opener and the hotkey are not tiles");
+            Check(!TrayOverlayLayout.HasTile(CommandIds.CaptureMenu) && !TrayOverlayLayout.StaysInTrayMenu(CommandIds.CaptureMenu),
+                  "menu capture stays in the launcher without adding a tray action");
             Check(TrayOverlayLayout.Tiles.Count(t => t.Quick) == 4, "overlay: four tiles are also in the menu");
             // Geometry: a tile's footprint includes its margin, the card includes its padding and
             // border. Getting any of these wrong is what made the shipped panel report one more
