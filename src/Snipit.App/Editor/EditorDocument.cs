@@ -127,6 +127,9 @@ internal static class EditorDocument
             throw new InvalidDataException("A project image can have at most 100 million pixels.");
     }
 
+    internal static void ValidateResizeAnnotations(EditShape[] shapes, int nextStep, int width, int height) =>
+        Validate(new Metadata(Version, shapes, nextStep), width, height);
+
     private static void Validate(Metadata data, int width, int height)
     {
         if (data.Shapes is null || data.Shapes.Length > MaxShapes || data.NextStep is < 1 or > MaxSteps)
