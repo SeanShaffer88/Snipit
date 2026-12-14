@@ -132,6 +132,7 @@ internal sealed partial class AppHost : IDisposable
             if (_disposed) return;
             Application.Current?.Shutdown();
         }));
+        if (_videoBridge is not null) Application.Current.Dispatcher.ShutdownStarted += OnVideoDispatcherShutdown;
         if (warn is not null) Notify("Snipit", warn, null);
         MonitorEnumerator.Refresh();
         Log.Info("Snipit started");
@@ -144,6 +145,11 @@ internal sealed partial class AppHost : IDisposable
     {
         if (_disposed) return;
         _disposed = true;
+        if (_videoBridge is { } bridge)
+        {
+            bridge.SealExternalShutdown(); // State only. Never join a dispatcher continuation here.
+            if (Application.Current is { } app) app.Dispatcher.ShutdownStarted -= OnVideoDispatcherShutdown;
+        }
         _captureLauncher?.Close();
         _trayOverlay?.Close();
         _exportWindow?.Close();

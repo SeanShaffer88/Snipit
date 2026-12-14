@@ -119,7 +119,7 @@ internal sealed partial class AppHost
             ToggleIntervalCommandAsync, title: () => _interval is not null ? "Stop interval capture" : "Start interval capture");
         _commands.Register(new CommandDef(CommandIds.RecordStop, "Stop recording", rec,
             "Finish the current recording and save the MP4."),
-            StopRecordingCommandAsync, enabled: () => _recorder is not null);
+            StopRecordingCommandAsync, enabled: () => _recorder is not null || _videoBridge?.RunningOrStarting is not null);
         _commands.Register(new CommandDef(CommandIds.RecordExport, "Export with FFmpeg…", rec,
             "Convert a recording or GIF to WebM, AV1, MKV, a palette GIF or audio-only, using the bundled FFmpeg."),
             () => ShowExport(lastRecording: null));
@@ -148,7 +148,7 @@ internal sealed partial class AppHost
             "Hand the Print Screen key back to Windows now (Snipping Tool). Snipit takes it again the next time it starts."), GivePrintScreenBack);
         _commands.Register(new CommandDef(CommandIds.AppExit, "Exit", app,
             "Quit Snipit. Print Screen goes back to what it did before."),
-            () => Application.Current.Shutdown());
+            ExitFromTrayAsync);
     }
 
     private void ToggleQuickMode()

@@ -20,7 +20,7 @@ internal readonly record struct WindowRecorderObservation(
 
 internal readonly record struct RecorderResult(RecorderOutcome Outcome, string? SavedPath = null);
 
-/// <summary>Pure shared ownership boundary for Recorder. Not wired into AppHost or used by any capture command yet.</summary>
+/// <summary>Pure shared ownership boundary for Recorder.</summary>
 internal sealed class RecorderAdmission<TSession> where TSession : class
 {
     internal sealed class Lease(RecorderLane lane, WindowRecorderIdentity? target, Task<RecorderResult> completion)
@@ -38,7 +38,53 @@ internal sealed class RecorderAdmission<TSession> where TSession : class
     private TaskCompletionSource<RecorderResult>? _completion;
     private RecorderPhase _phase;
     private TSession? _session;
-    private bool _closed;
+    private bool _closed, _startInvoked;
+
+    internal Lease? RunningOrStarting
+    {
+        get { lock (_gate) return _phase != RecorderPhase.Armed ? _current : null; }
+    }
+
+    internal bool ClaimStart(Lease owner)
+    {
+        lock (_gate)
+        {
+            if (!ReferenceEquals(_current, owner) || _startInvoked) return false;
+            if (_phase == RecorderPhase.CancelStarting)
+            {
+                CompleteLocked(new(RecorderOutcome.Cancelled)); // no backend was invoked
+                return false;
+            }
+            if (_closed || _phase != RecorderPhase.Starting) return false;
+            _startInvoked = true;
+            return true;
+        }
+    }
+
+    internal bool CanAttach(Lease owner)
+    {
+        lock (_gate) return !_closed && ReferenceEquals(_current, owner) && _phase == RecorderPhase.Starting;
+    }
+
+    // Removing a schedule never commands an attached video to stop.
+    internal void CancelPending(Lease owner)
+    {
+        lock (_gate)
+            if (ReferenceEquals(_current, owner) && _phase is RecorderPhase.Armed or RecorderPhase.Starting)
+                StopLocked(owner);
+    }
+
+    // Forced installer/OS shutdown retains its existing teardown path. Seal
+    // entry and invalidate a pending start, without ever waiting on the UI.
+    internal void SealExternalShutdown()
+    {
+        lock (_gate)
+        {
+            _closed = true;
+            if (_current is { } owner && _phase is RecorderPhase.Armed or RecorderPhase.Starting)
+                StopLocked(owner);
+        }
+    }
 
     internal Reservation ReserveExisting(RecorderLane lane)
     {
@@ -60,6 +106,7 @@ internal sealed class RecorderAdmission<TSession> where TSession : class
         if (_closed) return new(null, RecorderRejection.ShuttingDown);
         if (_current is not null) return new(null, RecorderRejection.Busy);
         _phase = lane == RecorderLane.Scheduled ? RecorderPhase.Armed : RecorderPhase.Starting;
+        _startInvoked = false;
         _completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
         _current = new Lease(lane, target, _completion.Task);
         return new(_current, RecorderRejection.None);

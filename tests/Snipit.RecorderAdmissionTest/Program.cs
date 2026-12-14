@@ -97,6 +97,8 @@ finally { SynchronizationContext.SetSynchronizationContext(context); }
 
 Console.WriteLine("Recorder admission: explicit target, shared lanes, schedule transfer, late start, Stop race, and shutdown passed. No capture initialized.");
 
+await RecorderHostReplay.RunAsync();
+
 sealed class NoDispatcher : SynchronizationContext
 {
     public override void Post(SendOrPostCallback callback, object? state) =>

@@ -5,5 +5,6 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="..\..\src\Snipit.App\Core\RecorderAdmission.cs" Link="RecorderAdmission.cs" />
+    <Compile Include="../../src/Snipit.App/Core/RecorderHostBridge.cs" Link="RecorderHostBridge.cs" />
   </ItemGroup>
 </Project>

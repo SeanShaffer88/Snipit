@@ -5,11 +5,19 @@ using System.Windows;
 using System.Windows.Media.Imaging;
 using Snipit.Core;
 using WinForms = System.Windows.Forms;
+using VideoLease = Snipit.RecorderAdmission<Snipit.IRecording>.Lease;
 namespace Snipit;
 
 /// <summary>AppHost — recording part. Split from AppHost.cs; a pure move, no behavior change.</summary>
 internal sealed partial class AppHost
 {
+    private readonly RecorderHostBridge<IRecording>? _videoBridge =
+        OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000)
+        && AppContext.TryGetSwitch("Snipit.ExperimentalRecorderAdmission", out bool enabled) && enabled ? new() : null;
+    private VideoLease? _scheduledVideoOwner;
+    private Action? _boundVideoLimit;
+    private bool _explicitVideoExit;
+
     private void ShowRecorder()
     {
         if (_recorderWindow is not null) { _recorderWindow.Activate(); return; }
@@ -24,7 +32,9 @@ internal sealed partial class AppHost
     }
 
     /// <summary>Starts the recorder; returns an error line for the window, or null on success.</summary>
-    private async Task<string?> StartRecordingAsync(RecordRequest req)
+    private Task<string?> StartRecordingAsync(RecordRequest req) => StartRecordingAsync(req, null);
+
+    private async Task<string?> StartRecordingAsync(RecordRequest req, VideoLease? scheduled)
     {
         if (_recorder is not null || _stopping is not null) return "A recording is already running or finishing.";
         if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041))
@@ -41,23 +51,45 @@ internal sealed partial class AppHost
         }
         DateTime time = DateTime.Now;
         string path = Exporter.AutomaticPath(_prefs, req.Gif ? RecordingPlan.GifFileName(time) : RecordingPlan.FileName(time), time);
-        IRecording? rec;
-        try
+        async Task<IRecording?> CreateAsync()
         {
-            rec = req.Gif
+            if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041)) return null;
+            return req.Gif
                 ? await GifRecorder.StartAsync(target, path, req.Fps, crop,
                     new WebcamOptions(req.Webcam, req.WebcamCorner, req.WebcamMirror, req.WebcamRound), req.MaxMinutes * 60, req.MaxMb * 1_000_000L, req.SizeName)
                 : await ScreenRecorder.StartAsync(target, path, req.Fps, crop, new AudioOptions(req.SystemAudio, req.Mic), req.Quality,
                     new WebcamOptions(req.Webcam, req.WebcamCorner, req.WebcamMirror, req.WebcamRound), req.MaxMinutes * 60, req.MaxMb * 1_000_000L, req.SizeName);
+        }
+        try
+        {
+            if (_videoBridge is { } bridge)
+            {
+                VideoLease? owner = scheduled;
+                if (owner is null)
+                {
+                    owner = bridge.ReserveManual(req.Gif);
+                    if (owner is null) return "A recording is already scheduled, starting, running or finishing.";
+                }
+                else if (!bridge.BeginSchedule(owner)) return "The scheduled recording was cancelled.";
+
+                var started = await bridge.StartAsync(owner, CreateAsync, DispatchVideoAttachAsync,
+                    BindOwnedRecording, session => Task.Run(session.Dispose));
+                if (!started.Attached) return started.Cancelled ? "Recording start cancelled."
+                    : "Recording could not start (capture or encoder unavailable).";
+            }
+            else
+            {
+                var rec = await CreateAsync();
+                if (rec is null) return "Recording could not start (capture or encoder unavailable).";
+                rec.LimitReached += OnRecordingLimit;
+                _recorder = rec; _recordPath = rec.OutputPath;
+            }
         }
         catch (Exception ex)
         {
             Log.Error("Starting the recording failed", ex);
             return "Recording could not start: " + ex.Message;
         }
-        if (rec is null) return "Recording could not start (capture or encoder unavailable).";
-        rec.LimitReached += OnRecordingLimit;
-        _recorder = rec; _recordPath = rec.OutputPath;
         _prefs.RecordingFps = RecordingPlan.ClampFps(req.Fps);
         _prefs.RecordSystemAudio = req.SystemAudio; _prefs.RecordMic = req.Mic;
         _prefs.RecordingQualityName = RecordingQuality.Sanitize(req.Quality);
@@ -69,13 +101,40 @@ internal sealed partial class AppHost
         return null;
     }
 
-    private void OnRecordingLimit()
+    private static async Task<bool> DispatchVideoAttachAsync(Func<bool> attach)
+    {
+        var dispatcher = Application.Current?.Dispatcher;
+        if (dispatcher is null || dispatcher.HasShutdownStarted || dispatcher.HasShutdownFinished) return false;
+        if (dispatcher.CheckAccess()) return attach();
+        try { return await dispatcher.InvokeAsync(attach).Task.ConfigureAwait(false); }
+        catch (OperationCanceledException) { return false; }
+    }
+
+    private void BindOwnedRecording(IRecording rec, VideoLease owner)
+    {
+        string path = rec.OutputPath;
+        Action handler = () => OnRecordingLimit(owner);
+        rec.LimitReached += handler;
+        _boundVideoLimit = handler;
+        _recorder = rec; _recordPath = path;
+    }
+
+    private void OnRecordingLimit() => OnRecordingLimit(null);
+
+    private void OnRecordingLimit(VideoLease? owner)
     {
         async Task StopAsync()
         {
             string? path = _recordPath;
             try
             {
+                if (_videoBridge is { } bridge && owner is not null)
+                {
+                    var stop = await bridge.StopAsync(owner, rec => StopRecordingCoreAsync(rec));
+                    if (stop is { Action: RecorderStopAction.Finalize, Result: { Outcome: RecorderOutcome.Saved } })
+                        Notify("Recording stopped", "A recording limit was reached.", stop.Value.Result.SavedPath);
+                    return;
+                }
                 await StopRecordingAsync();
                 if (_recordPath is not null) Notify("Recording stopped", "A recording limit was reached.", path);
             }
@@ -85,7 +144,9 @@ internal sealed partial class AppHost
                 Notify("Snipit", "The recording could not be stopped cleanly at its limit. See the log.", path);
             }
         }
-        var op = Application.Current.Dispatcher.InvokeAsync(new Func<Task>(StopAsync));
+        var dispatcher = Application.Current?.Dispatcher;
+        if (dispatcher is null || dispatcher.HasShutdownStarted) return;
+        var op = dispatcher.InvokeAsync(new Func<Task>(StopAsync));
         _ = op.Task.Unwrap().ContinueWith(t => Log.Error("Recording limit handling failed", t.Exception?.GetBaseException()),
             CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
     }
@@ -102,6 +163,11 @@ internal sealed partial class AppHost
         var now = DateTime.Now;
         var start = now.Date + at;
         if (start <= now.AddSeconds(5)) start = start.AddDays(1);
+        if (_videoBridge is { } bridge)
+        {
+            _scheduledVideoOwner = bridge.ArmSchedule();
+            if (_scheduledVideoOwner is null) return "A recording is already scheduled, starting, running or finishing.";
+        }
         _schedReq = req; _schedStart = start; _schedStop = null; _schedStarted = false; _schedDurationMinutes = dur;
         _schedTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         _schedTimer.Tick += OnScheduleTick;
@@ -112,8 +178,8 @@ internal sealed partial class AppHost
 
     private void CancelSchedule()
     {
-        _schedTimer?.Stop(); _schedTimer = null;
-        _schedReq = null; _schedStop = null; _schedStarted = false;
+        if (_videoBridge is { } bridge && _scheduledVideoOwner is { } owner) bridge.CancelSchedule(owner);
+        CancelScheduleKeepRecording();
     }
 
     /// <summary>
@@ -123,7 +189,10 @@ internal sealed partial class AppHost
     /// </summary>
     private async void OnScheduleTick(object? sender, EventArgs e)
     {
-        if (_schedTicking) return;
+        if (_schedTicking || (_videoBridge is not null && (_schedTimer is null || !ReferenceEquals(_schedTimer, sender)))) return;
+        var owner = _scheduledVideoOwner;
+        bool OwnsThisTimer() => _videoBridge is null ||
+            (ReferenceEquals(_schedTimer, sender) && ReferenceEquals(_scheduledVideoOwner, owner));
         _schedTicking = true;
         try
         {
@@ -133,7 +202,8 @@ internal sealed partial class AppHost
             {
                 _schedStarted = true;
                 var req = _schedReq;
-                string? err = await StartRecordingAsync(req);
+                string? err = await StartRecordingAsync(req, owner);
+                if (!OwnsThisTimer()) return;
                 if (err is not null) { Log.Error("Scheduled recording failed to start: " + err, null); Notify("Scheduled recording failed", err, null); CancelSchedule(); return; }
                 Notify("Recording started", "The scheduled recording is running.", _recordPath);
                 _schedStop = _schedDurationMinutes > 0 ? now.AddMinutes(_schedDurationMinutes) : null;
@@ -141,12 +211,15 @@ internal sealed partial class AppHost
             }
             else if (_schedStarted && _schedStop is { } stop && now >= stop)
             {
-                await StopRecordingAsync();
-                CancelSchedule();
+                if (_videoBridge is { } bridge && owner is not null)
+                    await bridge.StopAsync(owner, rec => StopRecordingCoreAsync(rec));
+                else await StopRecordingAsync();
+                if (OwnsThisTimer()) CancelSchedule();
             }
         }
         catch (Exception ex)
         {
+            if (!OwnsThisTimer()) return;
             Log.Error("Scheduled recording tick failed", ex);
             Notify("Scheduled recording failed", "The scheduled recording could not continue; it has been cancelled. See the log.", null);
             CancelSchedule();
@@ -156,7 +229,13 @@ internal sealed partial class AppHost
 
     private void CancelScheduleKeepRecording()
     {
-        _schedTimer?.Stop(); _schedTimer = null;
+        if (_schedTimer is { } timer)
+        {
+            timer.Stop();
+            timer.Tick -= OnScheduleTick;
+            _schedTimer = null;
+        }
+        _scheduledVideoOwner = null;
         _schedReq = null; _schedStop = null; _schedStarted = false;
     }
 
@@ -175,6 +254,11 @@ internal sealed partial class AppHost
     /// </summary>
     private async Task StopRecordingAsync()
     {
+        if (_videoBridge is { } bridge)
+        {
+            if (bridge.RunningOrStarting is { } owner) await bridge.StopAsync(owner, rec => StopRecordingCoreAsync(rec));
+            return;
+        }
         var inFlight = _stopping;
         if (inFlight is not null) { await inFlight; return; }
         var rec = _recorder;
@@ -185,10 +269,15 @@ internal sealed partial class AppHost
         finally { if (ReferenceEquals(_stopping, mine)) _stopping = null; }
     }
 
-    private async Task StopRecordingCoreAsync(IRecording rec)
+    private async Task<RecorderResult> StopRecordingCoreAsync(IRecording rec, bool notify = true)
     {
+        if (ReferenceEquals(_recorder, rec) && _boundVideoLimit is { } handler)
+        {
+            rec.LimitReached -= handler;
+            _boundVideoLimit = null;
+        }
         _recorder = null;
-        if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041)) return; // unreachable: a recorder can only exist on 19041+
+        if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041)) return new(RecorderOutcome.Failed);
         string path = rec.OutputPath;
         _recordPath = null; // No saved file until the recorder publishes it.
         try { await rec.StopAsync(); }
@@ -196,16 +285,33 @@ internal sealed partial class AppHost
         {
             Log.Error("Stopping the recording failed", ex);
             rec.Dispose();
-            Notify("Recording problem", "The recording was not saved. " + ex.Message, null);
-            return;
+            if (notify) Notify("Recording problem", "The recording was not saved. " + ex.Message, null);
+            return new(RecorderOutcome.Failed);
         }
         _recordPath = path;
         string? warning = rec.Warning;
         rec.Dispose();
+        if (!notify) return new(RecorderOutcome.Saved, path);
         if (warning is not null) Notify("Recording saved with a problem", warning, File.Exists(path) ? path : null);
         else Notify("Recording saved", Path.GetFileName(path), path);
         CaptureLibrary.TrackSaved(path, LibraryKind.Recording);
         WorkflowRunner.MaybeRun(_prefs, "Recording", path, Notify);
+        return new(RecorderOutcome.Saved, path);
+    }
+
+    private void OnVideoDispatcherShutdown(object? sender, EventArgs args) => _videoBridge?.SealExternalShutdown();
+
+    private async Task ExitFromTrayAsync()
+    {
+        if (_videoBridge is { } bridge)
+        {
+            if (_explicitVideoExit) return;
+            _explicitVideoExit = true;
+            CancelScheduleKeepRecording();
+            try { await bridge.ShutdownAsync(rec => StopRecordingCoreAsync(rec, notify: false)); }
+            catch (Exception ex) { Log.Error("Stopping the recording on tray exit failed", ex); }
+        }
+        Application.Current.Shutdown();
     }
 
     // ---- interval capture ----------------------------------------------------------------------
