@@ -39,13 +39,16 @@ else {
     & gh api "repos/$repo/actions/artifacts/$($files[0].id)/zip" > $zipPath
 }
 Require ((Get-Item -LiteralPath $zipPath).Length -eq $files[0].size_in_bytes -and (Sha $zipPath) -ceq $ArchiveSha) 'Downloaded archive differs.'
-$setupName = "Snipit-v$Version-x64-Setup.exe"
 $pafName = "SnipitPortable_$Version.paf.exe"
-$stagePaths = @("dist-installer/$setupName", "dist-installer/$pafName", 'dist-installer/SHA256SUMS.txt', 'release-notes.md')
-$allow = @($stagePaths + 'stage-receipt.json')
 $zip = [IO.Compression.ZipFile]::OpenRead($zipPath)
 try {
     $entries = @($zip.Entries | Where-Object { $_.FullName -cne 'dist-installer/' -or $_.Length -ne 0 })
+    $standardNames = @("dist-installer/Snipit-v$Version-x64-Setup.exe", "dist-installer/Snipit-v$Version-x64-Setup.msi")
+    $standard = @($entries | Where-Object { $standardNames -ccontains $_.FullName })
+    Require ($standard.Count -eq 1) 'The stage must contain exactly one supported standard installer.'
+    $setupName = [IO.Path]::GetFileName($standard[0].FullName)
+    $stagePaths = @($standard[0].FullName, "dist-installer/$pafName", 'dist-installer/SHA256SUMS.txt', 'release-notes.md')
+    $allow = @($stagePaths + 'stage-receipt.json')
     Require ($entries.Count -eq $allow.Count) 'Unexpected files in the stage archive.'
     foreach ($name in $allow) {
         $entry = @($entries | Where-Object FullName -CEQ $name)
@@ -103,7 +106,12 @@ if (!$release.Count) {
         '-f',"target_commitish=$Commit",'-F','draft=true','-F','prerelease=false','-F',"body=@$notesPath")
     $created = & gh @createArgs | ConvertFrom-Json
     Require ($created.tag_name -ceq $tag -and $created.draft -and $created.target_commitish -ceq $Commit) 'New draft identity differs.'
-    $release = @($created)
+    foreach ($delay in @(0, 1, 2, 4, 8)) {
+        if ($delay) { Start-Sleep -Seconds $delay }
+        $release = @(Find-Release)
+        if ($release.Count) { break }
+    }
+    Require ($release.Count -eq 1 -and $release[0].id -eq $created.id -and $release[0].draft) 'The new draft was not visible with the same identity. Do not create another.'
 }
 $r = $release[0]
 Require ($r.id -gt 0 -and $r.name -ceq "Snipit $Version" -and !$r.prerelease -and
@@ -131,8 +139,14 @@ foreach ($name in $artifacts.Keys) {
         $null = & gh release upload $tag $artifacts[$name].path --repo $repo
     }
 }
-$inventory = @(Api "repos/$repo/releases/$($r.id)/assets?per_page=100")
-Require ($inventory.Count -eq $artifacts.Count) 'The remote inventory is incomplete.'
+foreach ($delay in @(0, 1, 2, 4, 8)) {
+    if ($delay) { Start-Sleep -Seconds $delay }
+    $inventory = @(Api "repos/$repo/releases/$($r.id)/assets?per_page=100")
+    Require ($inventory.Count -le $artifacts.Count -and
+        @($inventory | Where-Object { $artifacts.Keys -cnotcontains $_.name }).Count -eq 0) 'Unexpected files in the remote release.'
+    if ($inventory.Count -eq $artifacts.Count -and !@($inventory | Where-Object state -CNE 'uploaded').Count) { break }
+}
+Require ($inventory.Count -eq $artifacts.Count -and !@($inventory | Where-Object state -CNE 'uploaded').Count) 'The remote inventory is incomplete.'
 foreach ($name in $artifacts.Keys) {
     $item = @($inventory | Where-Object name -CEQ $name)
     Require ($item.Count -eq 1) "Wrong remote asset name: $name."

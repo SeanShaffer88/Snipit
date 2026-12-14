@@ -36,7 +36,8 @@ internal static partial class Program
         TestFillSession();
         TestFillToolbarAndKeyboard();
         TestScreenRuler();
-        Console.WriteLine("Offscreen editor privacy, editable project, drawing, Fill, and measurement proofs passed.");
+        TestMsiRemoval();
+        Console.WriteLine("Offscreen editor privacy, project, drawing, Fill, measurement, and removal proofs passed.");
     }
 
     private static void TestAnnotationColors()
@@ -89,6 +90,59 @@ internal static partial class Program
             "Undo must restore the selected shape's original colour.");
         dialog.Close();
         Console.WriteLine("Offscreen custom annotation colour theme, validation, preview, and undo proofs passed.");
+    }
+
+    private static void TestMsiRemoval()
+    {
+        var dir = Directory.CreateTempSubdirectory("snipit-msi-removal-test-");
+        var path = Path.Combine(dir.FullName, "settings.json");
+        try
+        {
+            int reads = 0, writes = 0;
+            int? switchValue = 0;
+            int? Read() { reads++; return switchValue; }
+            void Write(int? value) { writes++; switchValue = value; }
+            Require(!MsiRemoval.RestoreRecordedState(path, Read, Write) && reads == 0 && writes == 0
+                && !File.Exists(path), "Absent settings must not touch Print Screen or create a file.");
+            const string settings = """{"PrintScreenPriorRecorded":false,"OtherField":{"Keep":true}}""";
+            File.WriteAllText(path, settings);
+            Require(!MsiRemoval.RestoreRecordedState(path, Read, Write) && reads == 0 && writes == 0
+                && File.ReadAllText(path) == settings, "An unrecorded switch must leave the settings bytes alone.");
+
+            foreach (int previous in new[] { -1, 0, 1 })
+            {
+                File.WriteAllText(path, $$$"""{"PrintScreenPriorRecorded":true,"PrintScreenSnippingPrior":{{{previous}}},"OtherField":{"Keep":true}}""");
+                switchValue = 0;
+                Require(MsiRemoval.RestoreRecordedState(path, Read, Write) && switchValue == (previous < 0 ? null : previous),
+                    "The exact prior switch, including an absent value, must be restored.");
+                using var saved = System.Text.Json.JsonDocument.Parse(File.ReadAllText(path));
+                Require(!saved.RootElement.GetProperty("PrintScreenPriorRecorded").GetBoolean()
+                    && saved.RootElement.GetProperty("OtherField").GetProperty("Keep").GetBoolean(),
+                    "A successful restore must clear the record and preserve unrelated settings.");
+            }
+            foreach (string invalid in new[] { "{", """{"PrintScreenPriorRecorded":true}""", """{"PrintScreenPriorRecorded":"no"}""" })
+            {
+                File.WriteAllText(path, invalid);
+                int previousWrites = writes;
+                bool refused = false;
+                try { MsiRemoval.RestoreRecordedState(path, Read, Write); }
+                catch (Exception ex) when (ex is InvalidDataException or System.Text.Json.JsonException) { refused = true; }
+                Require(refused && File.ReadAllText(path) == invalid && writes == previousWrites,
+                    "Malformed settings or a missing prior value must refuse removal without writing settings or the switch.");
+            }
+            const string recordedOne = """{"PrintScreenPriorRecorded":true,"PrintScreenSnippingPrior":1}""";
+            File.WriteAllText(path, recordedOne);
+            switchValue = 0;
+            bool rejected = false;
+            try { MsiRemoval.RestoreRecordedState(path, Read, _ => { }); }
+            catch (IOException) { rejected = true; }
+            Require(rejected && File.ReadAllText(path) == recordedOne, "A failed read-back must keep the recovery record.");
+        }
+        finally
+        {
+            foreach (var file in dir.EnumerateFiles()) file.Delete();
+            dir.Delete();
+        }
     }
 
     private static void TestProjects(EditSession redacted)
