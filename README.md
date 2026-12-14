@@ -72,6 +72,8 @@ The installer enables **Start at login** by default. To turn it off, clear **Sta
 
 Paste a capture into an image-aware app as PNG or bitmap, or paste into a File Explorer folder to copy a JPEG file. JPEGs staged for the clipboard live in the `clipboard` subfolder of Snipit's data directory. Snipit checks for retired files on later clipboard writes and keeps them for at least 24 hours after it first sees that the clipboard no longer references them. The image saved to your output folder uses the format selected in Settings. Successful still captures are silent. If copying fails, Snipit still saves the image.
 
+To use a color that is not in the palette, select **Custom...** beside the color buttons. Enter a hex color such as `#2D9CFF`, then select **Apply colour** or press Enter. Use Tab and Space to open the chooser, and Esc to cancel. If an annotation is selected, Apply changes only that annotation. Otherwise, the color applies to new annotations.
+
 In the editor, use **Redact** to drag a black box over sensitive information. This turns existing annotations into pixels before covering the area. Undo is available while the editor is open. Use **Save editable project** to keep any remaining editable annotations in a `.snipit` file. Open it from **Open image** in the tray. The project keeps no undo history. Use **Save** to share a normal image. To save a smaller PNG in the output folder, select **Adjust > Save smaller copy** and enter a width in pixels. The open image and its annotations do not change.
 
 ## Use

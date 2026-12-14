@@ -4,6 +4,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [S
 
 ## [Unreleased]
 
+### Added
+
+- In the editor, select **Custom...** to enter a hex color for new annotations or for the selected annotation.
+
 ## [0.42.0]
 
 ### Added
