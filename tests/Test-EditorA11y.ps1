@@ -18,7 +18,7 @@
 #      whole tree. It must carry the toolbar actions (Copy, Undo,
 #      Redo, Pin, Reveal, Save), the zoom controls (Zoom out, Fit,
 #      100% (actual size), Zoom in), every annotation tool (Arrow,
-#      Line, Box, Oval, Text, Step 1, Blur, Mosaic), Delete, the
+#      Line, Box, Oval, Text, Step 1, Fill, Blur, Mosaic), Delete, the
 #      "Stroke width" box, the named color choices and the "Capture metadata" panel.
 #   4. Every button and combo box in the tree must carry a name, and
 #      every toolbar action and tool a help text.
@@ -273,7 +273,7 @@ try {
     foreach ($name in @('Zoom out', 'Fit', '100% (actual size)', 'Zoom in')) {
         $null = Require-Control $elements $name 'ControlType.Button' -WithHelp
     }
-    foreach ($name in @('Arrow', 'Line', 'Box', 'Oval', 'Text', 'Step 1', 'Pen', 'Highlight', 'Callout', 'Crop', 'Adjust', 'Blur', 'Mosaic', 'Redact', 'Delete')) {
+    foreach ($name in @('Arrow', 'Line', 'Box', 'Oval', 'Text', 'Step 1', 'Pen', 'Highlight', 'Callout', 'Crop', 'Adjust', 'Fill', 'Blur', 'Mosaic', 'Redact', 'Delete')) {
         $null = Require-Control $elements $name 'ControlType.Button' -WithHelp
     }
     $colors = @{}

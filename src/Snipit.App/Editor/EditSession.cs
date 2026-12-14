@@ -148,6 +148,20 @@ internal sealed class EditSession
 
     public void ApplyBlur(RectPx region, int radius) => ApplyPixels(b => EditEffects.Blur(b, _w, _h, region, radius));
 
+    public bool ApplyFill(int x, int y, Color color)
+    {
+        var next = ContiguousFill.Create(_base, _w, _h, x, y, color.R, color.G, color.B);
+        if (next is null) return false;
+
+        // Replace only the base. The annotation list remains editable, and an earlier
+        // redaction has already destroyed the original pixels in this version of the base.
+        Push();
+        _base = next;
+        BaseBitmap = MakeBitmap();
+        Changed?.Invoke();
+        return true;
+    }
+
     public bool ApplyRedaction(RectPx region)
     {
         region = region.Intersect(new RectPx(0, 0, _w, _h));
