@@ -22,6 +22,22 @@ Use one coordinator only for tasks that share the Recorder and capture resources
 
 The host must validate the live handle immediately at binding. The draft does not identify protected surfaces, prove a native handle never gets reused, or inspect a desktop. Reject invalid dimensions, hidden or cloaked windows, and the application's own windows before capture. The Windows adapter must stop without probing other surfaces if the selected target becomes invalid, closes, is minimized or resized out of scope. Moving the same handle without a size change is not a new selection.
 
+## Smallest host patch after review
+
+Make this an independent, disabled-by-default experiment first. Do not enable Window capture or change WM_CLOSE, logoff, Print Screen restoration, the installer's close budget, still capture, scheduled still, or the released encoder paths.
+
+1. In `AppHost.Recording.StartRecordingAsync`, reserve after input validation and before awaiting `GifRecorder.StartAsync` or `ScreenRecorder.StartAsync`. Attach the actual session under that original lease. If Cancel arrived first, dispose the late result without calling Save or its workflow. Publish the cancellation outcome only after cleanup. Do not use a global Cancel flag.
+2. In `ScheduleRecording` and `OnScheduleTick`, keep the original lease beside the schedule. At the scheduled time use `TryBeginScheduled` on that lease; never open a second reservation. In `CancelSchedule`, disarm only its own pending reservation. Preserve the existing distinction between cancelling a schedule and stopping a recording already in progress.
+3. In `StopRecordingAsync`, take one finalization plan for the captured lease. The Recorder button, tray stop, limit closure, and scheduled stop share that terminal result. A stale callback returns without touching the latest session. Keep the lease through `StopRecordingCoreAsync` and cleanup. Call the existing path-tracking and workflow code only at the same successful publication point as before.
+4. For explicit tray Exit only, plan an awaitable pre-shutdown operation before `Application.Shutdown`. Do not join a dispatcher continuation inside `AppHost.Dispose`, which runs after `app.Run()` in `Program`. Leave the `AppHost` installer `ShutdownSignal` callback, OS logoff, and process-exit restore hooks unchanged. Avoid any native teardown that would add time to the five-second installer close contract without separate proof.
+
+Required Windows 11 x64 checks for that patch:
+
+- At the actual product Recorder entry point, start/stop the existing monitor and region MP4 and GIF routes; run one scheduled case. Confirm real process exit, decoded media, exactly one output and Saved notification, and the expected workflow only after save. Compare with the released v0.42.0 behavior.
+- Cancel while start is pending, including after the backend creates a session. No final or partial output may remain, and no new recording may begin until that session finishes cleanup. Repeat Stop from separate paths, then Start immediately. An old scheduled timer or limit notification must not stop the new session.
+- Exit from the tray while starting, recording, and finalizing. Check that the UI still pumps, the process exits, Print Screen returns, and no misleading success or leftover partial exists. Rerun the existing installer close/upgrade, logoff, and Print Screen proof scripts. Compare the previous close time and keep the existing installer budget.
+- Verify ordinary stills, scheduled still, and interval capture still start as before. Check the normal Recorder shows no Window control in the shipped build.
+
 ## Verification and next gate
 
 ```powershell
