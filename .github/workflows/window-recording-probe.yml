@@ -1,0 +1,20 @@
+name: Isolated window recording proof
+
+# This proof branch does not publish, run the app host or register input.
+on:
+  push:
+    branches: [probe/window-recording-hwnd-20261214]
+
+permissions:
+  contents: read
+
+jobs:
+  selected-window:
+    runs-on: windows-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Run offscreen rejection and bounds tests
+        run: dotnet run -c Release --project tests/Snipit.WindowRecordingProbe
+      - name: Record only generated fixture windows
+        run: dotnet run --no-build -c Release --project tests/Snipit.WindowRecordingProbe -- --synthetic-fixtures
