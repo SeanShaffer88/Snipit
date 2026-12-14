@@ -46,7 +46,7 @@ internal static partial class Program
         var input = BitmapSource.Create(rect.Width, rect.Height, 96, 96, PixelFormats.Bgra32, null, pixels, stride);
         input.Freeze();
         var result = new CaptureResult(input, rect, false, 0, 1);
-        var editor = new EditorWindow(result, new CaptureMeta("Fill test"), 1, 0, new Preferences(),
+        var editor = new EditorWindow(result, new CaptureMeta("Fill test"), 1, 0, () => new Preferences(),
             () => { }, (_, _, _) => { });
         try
         {

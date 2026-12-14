@@ -72,7 +72,7 @@ internal sealed partial class AppHost
         var image = EditorDocument.CreateWhiteboard();
         var rect = new RectPx(0, 0, image.PixelWidth, image.PixelHeight);
         var cap = new CaptureResult(image, rect, false, rect.Width * (double)rect.Height / 1_000_000, 1);
-        var window = new EditorWindow(cap, new CaptureMeta("Whiteboard"), 1, 0, _prefs, SavePrefs, Notify)
+        var window = new EditorWindow(cap, new CaptureMeta("Whiteboard"), 1, 0, () => _prefs, SavePrefs, Notify)
         { Title = "Snipit Whiteboard" };
         window.Show();
         window.Activate();
@@ -152,7 +152,7 @@ internal sealed partial class AppHost
             var cap = new CaptureResult(img, new RectPx(0, 0, img.PixelWidth, img.PixelHeight), false,
                 img.PixelWidth * (double)img.PixelHeight / 1_000_000, 1);
             var win = new EditorWindow(cap, new CaptureMeta(project is null ? mode : "Editable project"), 1, 0,
-                _prefs, SavePrefs, Notify, project, project is null ? null : path);
+                () => _prefs, SavePrefs, Notify, project, project is null ? null : path);
             win.Show();
             win.Activate();
         }

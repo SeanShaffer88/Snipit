@@ -32,6 +32,20 @@ static partial class Tests
             File.WriteAllText(file, "{ \"ImageFormat\": \"jpg\", // comment\n \"Unknown\": 1, }");
             Check(PrefsStore.Load(file, out var w3).ImageFormat == "jpg" && w3 is null, "comments, trailing commas, unknown keys tolerated");
 
+            Check(PrefsStore.ReadOnly(file).LastCustomAnnotationColor is null, "older settings have no remembered annotation colour");
+            PrefsStore.Save(file, new Preferences { LastCustomAnnotationColor = " #fa0 " });
+            var colorPrefs = PrefsStore.Load(file, out var colorWarning);
+            Check(colorWarning is null && colorPrefs.SchemaVersion == 1 && colorPrefs.LastCustomAnnotationColor == "#FFAA00" &&
+                colorPrefs.Clone().LastCustomAnnotationColor == "#FFAA00", "annotation colour normalizes and survives save, load and copy");
+            foreach (string invalid in new[] { "null", "7", "true", "[1,2,3]", "{\"Red\":1}", "\"##FFAA00\"", "\"#12345678\"" })
+            {
+                string text = $"{{\"SchemaVersion\":1,\"LastCustomAnnotationColor\":{invalid},\"ImageFormat\":\"jpg\"}}";
+                File.WriteAllText(file, text);
+                var otherSettings = PrefsStore.Load(file, out var warning);
+                Check(warning is null && otherSettings.LastCustomAnnotationColor is null && otherSettings.ImageFormat == "jpg" &&
+                    File.ReadAllText(file) == text, $"invalid optional annotation colour is ignored without changing settings: {invalid}");
+            }
+
             // The settings file is written by the source-generated serializer, so these
             // checks cover the generated mapping rather than reflection.
             var rich = new Preferences
