@@ -33,7 +33,7 @@ static partial class Tests
         using var slots = new RecordingFrameBuffers(16);
         var owned = Enumerable.Range(0, slots.Capacity).Select(_ => slots.TryRent()!).ToArray();
         owned[0].Pixels[0] = 91;
-        Check(slots.TryRent() is null && owned.Select(lease => lease.Pixels).Distinct().Count() == 4,
+        Check(slots.TryRent() is null && owned.Select(lease => lease.Pixels).Distinct().Count() == slots.Capacity,
             "recording CPU: slow encoder cannot produce an unbounded pool or overwrite a held frame");
         var undeliveredBuffer = owned[1].Pixels;
         owned[1].Dispose(); // e.g. replacing an undelivered queue item

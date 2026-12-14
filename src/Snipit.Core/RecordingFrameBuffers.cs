@@ -33,7 +33,9 @@ public readonly record struct RecordingBgraLayout(int Width, int Height, int Str
 public sealed class RecordingFrameBuffers : IDisposable
 {
     public const int MaxBufferedBytes = 160 * 1024 * 1024;
-    public const int MaxSlots = 4;
+    // Small crops get enough room for normal encoder lookahead. At large
+    // sizes the unchanged byte ceiling wins. Slots allocate only when rented.
+    public const int MaxSlots = 32;
     private readonly object _gate = new();
     private readonly int _frameBytes;
     private readonly byte[]?[] _buffers;

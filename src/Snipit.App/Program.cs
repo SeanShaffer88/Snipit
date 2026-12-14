@@ -464,7 +464,8 @@ public static class Program
             }
             IRecording? rec = gif
                 ? GifRecorder.StartAsync(monitor, path, fps, crop, webcam, 0, maxBytes, sizeName).GetAwaiter().GetResult()
-                : ScreenRecorder.StartAsync(monitor, path, fps, crop, audio, quality, webcam, 0, maxBytes, sizeName).GetAwaiter().GetResult();
+                : ScreenRecorder.StartAsync(monitor, path, fps, crop, audio, quality, webcam, 0, maxBytes, sizeName,
+                    requestedDuration: TimeSpan.FromSeconds(secs)).GetAwaiter().GetResult();
             if (rec is null) return Print("Recording could not start (capture or encoder unavailable).", 1);
             using (rec)
             {

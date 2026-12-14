@@ -12,6 +12,7 @@ Tests.Layout();
 Tests.Media();
 Tests.RecordingArtifacts();
 Tests.RecordingCpuFrames();
+Tests.RecordingCpuDuration();
 Tests.Hardening();
 Tests.CrashDump();
 Tests.Launch();
