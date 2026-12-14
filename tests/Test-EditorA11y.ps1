@@ -60,7 +60,26 @@ public static class WindowCloser
     [DllImport("user32.dll")] private static extern bool EnumWindows(EnumProc cb, IntPtr lParam);
     [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
     [DllImport("user32.dll")] private static extern bool PostMessage(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetWindowText(IntPtr hWnd, System.Text.StringBuilder text, int max);
+    [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr hWnd);
     private const uint WM_CLOSE = 0x0010;
+    public static IntPtr FindVisible(int pid, string title)
+    {
+        IntPtr found = IntPtr.Zero;
+        EnumWindows((h, l) =>
+        {
+            uint owner;
+            GetWindowThreadProcessId(h, out owner);
+            if (owner != (uint)pid || !IsWindowVisible(h)) return true;
+            var text = new System.Text.StringBuilder(256);
+            GetWindowText(h, text, text.Capacity);
+            if (!string.Equals(text.ToString(), title, StringComparison.Ordinal)) return true;
+            found = h;
+            return false;
+        }, IntPtr.Zero);
+        return found;
+    }
     public static int CloseAll(int pid)
     {
         int sent = 0;
@@ -167,9 +186,20 @@ function Open-SmallerCopy($editor, [int]$processId) {
     } while ($null -eq $item -and [DateTime]::UtcNow -lt $until)
     if ($null -eq $item) { throw 'Adjust does not expose the smaller-copy command.' }
     $item.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
-    $dialog = Find-AppWindow $processId 'Save smaller copy' 10
-    if ($null -eq $dialog) { throw 'The smaller-copy dialog did not open.' }
-    return $dialog
+    # An owned WPF modal with ShowInTaskbar=false is not always a desktop UIA child.
+    # Find the visible HWND for this exact process, then enter its UIA tree.
+    $deadline = [DateTime]::UtcNow.AddSeconds(10)
+    do {
+        $handle = [WindowCloser]::FindVisible($processId, 'Save smaller copy')
+        if ($handle -ne [IntPtr]::Zero) {
+            return [System.Windows.Automation.AutomationElement]::FromHandle($handle)
+        }
+        Start-Sleep -Milliseconds 120
+    } while ([DateTime]::UtcNow -lt $deadline)
+    Get-ChildItem -LiteralPath $logDir -Filter 'run-*.log' |
+        Sort-Object LastWriteTime -Descending | Select-Object -First 1 |
+        ForEach-Object { Get-Content -LiteralPath $_.FullName -Tail 20 | Write-Host }
+    throw 'The process did not show a smaller-copy window.'
 }
 
 $app = $null
@@ -269,7 +299,7 @@ try {
     $cancel = Require-Control $dialogControls 'Cancel' 'ControlType.Button'
     $cancel.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
     $deadline = [DateTime]::UtcNow.AddSeconds(5)
-    while ($null -ne (Find-AppWindow $app.Id 'Save smaller copy' 0)) {
+    while ([WindowCloser]::FindVisible($app.Id, 'Save smaller copy') -ne [IntPtr]::Zero) {
         if ([DateTime]::UtcNow -ge $deadline) { throw 'Cancel did not close the dialog.' }
         Start-Sleep -Milliseconds 100
     }

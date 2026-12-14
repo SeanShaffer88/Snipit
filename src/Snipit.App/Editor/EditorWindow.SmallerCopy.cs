@@ -10,6 +10,16 @@ internal sealed partial class EditorWindow
 {
     private async Task SaveSmallerCopyAsync()
     {
+        try { await SaveSmallerCopyCoreAsync(); }
+        catch (Exception ex)
+        {
+            Log.Error("Could not open smaller copy options", ex);
+            _status.Text = "Could not open the smaller copy options.";
+        }
+    }
+
+    private async Task SaveSmallerCopyCoreAsync()
+    {
         if (_busyFlattening) return;
         var snapshot = _session.Snapshot();
         if (snapshot.Width < 2)
