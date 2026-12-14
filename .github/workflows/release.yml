@@ -37,10 +37,12 @@ jobs:
         shell: pwsh
         run: |
           $pin = Get-Content -LiteralPath tools/ffmpeg.json -Raw | ConvertFrom-Json
-          $bundle = Join-Path $env:RUNNER_TEMP 'snipit-ffmpeg-bundle.zip'
+          if ($pin.name -cnotmatch '^ffmpeg-[0-9A-Za-z._-]+\.zip$') { throw 'Unexpected FFmpeg archive name.' }
+          $bundle = Join-Path $env:RUNNER_TEMP $pin.name
+          $payload = (Resolve-Path -LiteralPath dist/files).Path
           $receipt = Join-Path $env:RUNNER_TEMP 'snipit-ffmpeg-receipt.json'
           Invoke-WebRequest -Uri $pin.url -OutFile $bundle
-          python packaging/msi-poc/stage_ffmpeg.py --bundle $bundle --payload dist/files --receipt $receipt
+          python packaging/msi-poc/stage_ffmpeg.py --bundle $bundle --payload $payload --receipt $receipt
           Copy-Item -LiteralPath THIRD-PARTY-NOTICES.md -Destination dist/files/
 
       - name: Check the pinned PortableApps packagers
