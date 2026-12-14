@@ -49,6 +49,9 @@ These steps do not apply to a clean MSI installation or a PortableApps copy.
 
 ### Fixed
 
+- Cropped MP4 and GIF recordings use a Windows frame reader that can read the selected area.
+- Snipit reports a recording error if it cannot save the file. It keeps an existing file with the same name.
+- If cropped MP4 cannot record the requested duration, Snipit reports the error and does not save the short clip.
 - The width label in **Save smaller copy** is readable in the dark editor.
 - The command-line Capture Library reports a damaged index without changing it.
 - When automatic redaction is on, one-time command-line captures and interval frames are checked. Snipit does not save an image it could not check.

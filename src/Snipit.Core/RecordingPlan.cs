@@ -15,6 +15,10 @@ public static class RecordingPlan
 
     public static int ClampFps(int fps) => Math.Clamp(fps, MinFps, MaxFps);
 
+    /// <summary>The first composed frame is not throttled. Media timestamps cannot go backwards.</summary>
+    public static bool AcceptPixelFrame(TimeSpan time, TimeSpan? previous, TimeSpan interval) =>
+        time >= TimeSpan.Zero && (previous is not { } last || (last >= TimeSpan.Zero && time >= last && time - last >= interval * 0.9));
+
     public static string FileName(DateTime local) => $"recording-{local:yyyyMMdd-HHmmss}.mp4";
 
     public static string GifFileName(DateTime local) => $"recording-{local:yyyyMMdd-HHmmss}.gif";
