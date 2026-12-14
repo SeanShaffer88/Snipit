@@ -106,7 +106,12 @@ if (!$release.Count) {
         '-f',"target_commitish=$Commit",'-F','draft=true','-F','prerelease=false','-F',"body=@$notesPath")
     $created = & gh @createArgs | ConvertFrom-Json
     Require ($created.tag_name -ceq $tag -and $created.draft -and $created.target_commitish -ceq $Commit) 'New draft identity differs.'
-    $release = @($created)
+    foreach ($delay in @(0, 1, 2, 4, 8)) {
+        if ($delay) { Start-Sleep -Seconds $delay }
+        $release = @(Find-Release)
+        if ($release.Count) { break }
+    }
+    Require ($release.Count -eq 1 -and $release[0].id -eq $created.id -and $release[0].draft) 'The new draft was not visible with the same identity. Do not create another.'
 }
 $r = $release[0]
 Require ($r.id -gt 0 -and $r.name -ceq "Snipit $Version" -and !$r.prerelease -and
@@ -134,8 +139,14 @@ foreach ($name in $artifacts.Keys) {
         $null = & gh release upload $tag $artifacts[$name].path --repo $repo
     }
 }
-$inventory = @(Api "repos/$repo/releases/$($r.id)/assets?per_page=100")
-Require ($inventory.Count -eq $artifacts.Count) 'The remote inventory is incomplete.'
+foreach ($delay in @(0, 1, 2, 4, 8)) {
+    if ($delay) { Start-Sleep -Seconds $delay }
+    $inventory = @(Api "repos/$repo/releases/$($r.id)/assets?per_page=100")
+    Require ($inventory.Count -le $artifacts.Count -and
+        @($inventory | Where-Object { $artifacts.Keys -cnotcontains $_.name }).Count -eq 0) 'Unexpected files in the remote release.'
+    if ($inventory.Count -eq $artifacts.Count -and !@($inventory | Where-Object state -CNE 'uploaded').Count) { break }
+}
+Require ($inventory.Count -eq $artifacts.Count -and !@($inventory | Where-Object state -CNE 'uploaded').Count) 'The remote inventory is incomplete.'
 foreach ($name in $artifacts.Keys) {
     $item = @($inventory | Where-Object name -CEQ $name)
     Require ($item.Count -eq 1) "Wrong remote asset name: $name."
