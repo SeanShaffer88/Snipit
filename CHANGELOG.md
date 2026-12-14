@@ -26,11 +26,33 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [S
 
 ### Changed
 
-- If you use the old installer from v0.29.1 or earlier, remove that version first. Setup keeps your settings.
-- Setup uses CrimsonInstall 0.17.0. The bundled FFmpeg build is n8.1.3-1018-g945159fc5b (LGPL).
+- The standard download is a Windows Installer package (MSI) for the current user on Windows 11 x64. For a clean installation, open the MSI. For a portable copy, use the PortableApps download.
+- The bundled FFmpeg build is n8.1.3-1018-g945159fc5b (LGPL).
+
+### Move from an older EXE installation
+
+**Back up your files before you uninstall.** In a test of the published
+Snipit 0.41.1 EXE, its uninstaller removed another file from the program
+folder. The new MSI does not uninstall older EXE copies.
+
+1. Right-click the old Snipit shortcut. Select **Properties**, then **Open
+   File Location** on the **Shortcut** tab. Use this folder even if you
+   chose a custom location.
+2. Close Snipit. Copy the files you want to keep, your captures, and your
+   settings to a different folder **outside the old program folder**.
+3. Open the copies, or compare them with the originals. Do not continue
+   if you cannot find the old folder or verify the copies.
+4. In **Windows Settings > Apps > Installed apps**, uninstall the old Snipit.
+   When removal finishes, open the MSI. Keep your backup.
+
+These steps do not apply to a clean MSI installation or a PortableApps copy.
 
 ### Fixed
 
+- Cropped MP4 and GIF recordings use a Windows frame reader that can read the selected area.
+- Snipit reports a recording error if it cannot save the file. It keeps an existing file with the same name.
+- If cropped MP4 cannot record the requested duration, Snipit reports the error and does not save the short clip.
+- The width label in **Save smaller copy** is readable in the dark editor.
 - The command-line Capture Library reports a damaged index without changing it.
 - When automatic redaction is on, one-time command-line captures and interval frames are checked. Snipit does not save an image it could not check.
 

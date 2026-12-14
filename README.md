@@ -6,11 +6,36 @@ Capture a window, area, or individual control on Windows. Edit captures, record 
 
 ## Start here
 
-[**Download for Windows (x64)**](https://github.com/SeanShaffer88/Snipit/releases/latest). Choose **Setup** to install Snipit or **PortableApps** to keep it in a folder you can move. After unpacking the portable edition, run `SnipitPortable.exe`.
+[**Download for Windows (x64)**](https://github.com/SeanShaffer88/Snipit/releases/latest). Choose **Setup** for a clean Windows 11 x64 installation. If you used an earlier EXE installer, [back up your files before you uninstall](#move-from-an-older-exe-installation). Choose **PortableApps** for a copy you can move. After you unpack it, run `SnipitPortable.exe`.
 
 Press **Print Screen** or choose **Capture** in the tray panel. Snipit takes over the Print Screen key while it runs. See [how to restore the key](#uninstalling-and-print-screen) if Windows does not get it back when Snipit closes.
 
 **On main, not yet in the download:** [Unreleased changes](CHANGELOG.md#unreleased) include the Capture Library, editable projects, ruler, whiteboard, and scheduled still captures. When you save an editable project in the editor, find it again under **Capture Library > Projects**.
+
+## Move from an older EXE installation
+
+**Back up your files before you uninstall.** In a test of the published
+Snipit 0.41.1 EXE, Windows Settings removed another file from the old program
+folder. The new MSI does not remove the old copy.
+
+1. Find the shortcut for your old installed copy. Right-click it, select
+   **Properties**, then select **Open File Location** on the **Shortcut** tab.
+   This opens the actual program folder, including a custom folder. If Start
+   opens a folder with a shortcut, open that shortcut's **Properties** and
+   check the **Target**. Do not guess the path.
+2. Check your capture output folder in Snipit Settings, then close Snipit.
+   Copy files you want to keep from the old program folder. Also copy your
+   captures and your settings folder (`%APPDATA%\Snipit` or, if in use,
+   `%APPDATA%\SharpSnip`). Put all copies in a separate folder **outside the
+   old program folder**.
+3. Open the backup folder in File Explorer. Open copied captures and other
+   files to check them. Compare any files you cannot open with the originals.
+   If you cannot find the old program folder or verify the copies, stop.
+4. In **Windows Settings > Apps > Installed apps**, remove the old Snipit.
+   When removal finishes, open the MSI. Keep your backup.
+
+A clean MSI install does not need these steps. They do not apply to
+PortableApps. Use the `.paf.exe` for a portable copy.
 
 ## Screenshots
 

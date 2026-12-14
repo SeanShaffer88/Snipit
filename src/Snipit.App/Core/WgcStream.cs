@@ -18,9 +18,16 @@ internal sealed class WgcStream : IDisposable
     private readonly GraphicsCaptureSession _session;
     private readonly IDirect3DDevice _device;
     private readonly IntPtr _d3d, _context;
-    private bool _disposed;
+    private volatile bool _disposed;
+    private readonly object _cpuCallback = new();
+    private volatile bool _serializeCpuCallbacks;
+    private long _frameCallbacks, _framesReceived;
+    private Exception? _frameFailure;
 
     public SizeInt32 Size { get; }
+    public long FrameCallbacks => Interlocked.Read(ref _frameCallbacks);
+    public long FramesReceived => Interlocked.Read(ref _framesReceived);
+    public Exception? FrameFailure => Volatile.Read(ref _frameFailure);
 
     public event Action<Direct3D11CaptureFrame>? FrameReady;
 
@@ -29,7 +36,7 @@ internal sealed class WgcStream : IDisposable
         _pool = pool; _session = session; _device = device; _d3d = d3d; _context = context; Size = size;
     }
 
-    public static WgcStream? StartMonitor(MonitorInfo monitor)
+    public static WgcStream? CreateMonitor(MonitorInfo monitor)
     {
         try
         {
@@ -46,23 +53,61 @@ internal sealed class WgcStream : IDisposable
                 session.IsCursorCaptureEnabled = true;
             var stream = new WgcStream(pool, session, device, d3d, context, item.Size);
             pool.FrameArrived += stream.OnFrameArrived;
-            session.StartCapture();
             return stream;
         }
-        catch { return null; }
+        catch (Exception ex)
+        {
+            Log.Error("Could not create the recording capture session", ex);
+            return null;
+        }
     }
 
-    /// <summary>Reads a frame back to tight BGRA pixels (region recording crops from these). Null when the readback fails.</summary>
-    public byte[]? ReadPixels(Direct3D11CaptureFrame frame) => WgcCapture.ReadSurface(frame, _d3d, _context, Size);
+    /// <summary>Start the session only after its recorder can receive the first frame.</summary>
+    public void StartCapture(bool serializeCpuCallbacks = false)
+    {
+        if (FrameReady is null) throw new InvalidOperationException("Recording has no frame receiver.");
+        _serializeCpuCallbacks = serializeCpuCallbacks;
+        _session.StartCapture();
+    }
+
+    // The CPU recorder unhooks its handler and requests copy cancellation
+    // first. Returning here means its checked-out WGC frame has also closed.
+    public void DrainCpuCallbacks()
+    {
+        lock (_cpuCallback) { }
+    }
 
     private void OnFrameArrived(Direct3D11CaptureFramePool pool, object _)
     {
-        if (_disposed) return;
-        var frame = pool.TryGetNextFrame();
-        if (frame is null) return;
+        if (_serializeCpuCallbacks)
+        {
+            // No queue behind a slow software copy. The WGC pool normally
+            // calls on its own worker; drop any overlapping callback.
+            if (!Monitor.TryEnter(_cpuCallback)) return;
+            try { DispatchFrame(pool); }
+            finally { Monitor.Exit(_cpuCallback); }
+        }
+        else DispatchFrame(pool);
+    }
+
+    private void DispatchFrame(Direct3D11CaptureFramePool pool)
+    {
         var handler = FrameReady;
-        if (handler is null) { frame.Dispose(); return; }
-        handler(frame);
+        if (_disposed || handler is null) return;
+        Interlocked.Increment(ref _frameCallbacks);
+        try
+        {
+            var frame = pool.TryGetNextFrame();
+            if (frame is null) return;
+            Interlocked.Increment(ref _framesReceived);
+            handler(frame);
+        }
+        catch (Exception ex)
+        {
+            if (_disposed) return;
+            if (Interlocked.CompareExchange(ref _frameFailure, ex, null) is null)
+                Log.Error("Recording frame processing failed", ex);
+        }
     }
 
     public void Dispose()

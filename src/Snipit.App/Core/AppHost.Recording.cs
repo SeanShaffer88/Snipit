@@ -26,7 +26,7 @@ internal sealed partial class AppHost
     /// <summary>Starts the recorder; returns an error line for the window, or null on success.</summary>
     private async Task<string?> StartRecordingAsync(RecordRequest req)
     {
-        if (_recorder is not null) return "A recording is already running.";
+        if (_recorder is not null || _stopping is not null) return "A recording is already running or finishing.";
         if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041))
             return "Recording needs Windows 10 version 2004 (build 19041) or later.";
         DismissCaptureLauncher();
@@ -41,14 +41,23 @@ internal sealed partial class AppHost
         }
         DateTime time = DateTime.Now;
         string path = Exporter.AutomaticPath(_prefs, req.Gif ? RecordingPlan.GifFileName(time) : RecordingPlan.FileName(time), time);
-        IRecording? rec = req.Gif
-            ? await GifRecorder.StartAsync(target, path, req.Fps, crop,
-                new WebcamOptions(req.Webcam, req.WebcamCorner, req.WebcamMirror, req.WebcamRound), req.MaxMinutes * 60, req.MaxMb * 1_000_000L, req.SizeName)
-            : await ScreenRecorder.StartAsync(target, path, req.Fps, crop, new AudioOptions(req.SystemAudio, req.Mic), req.Quality,
-                new WebcamOptions(req.Webcam, req.WebcamCorner, req.WebcamMirror, req.WebcamRound), req.MaxMinutes * 60, req.MaxMb * 1_000_000L, req.SizeName);
+        IRecording? rec;
+        try
+        {
+            rec = req.Gif
+                ? await GifRecorder.StartAsync(target, path, req.Fps, crop,
+                    new WebcamOptions(req.Webcam, req.WebcamCorner, req.WebcamMirror, req.WebcamRound), req.MaxMinutes * 60, req.MaxMb * 1_000_000L, req.SizeName)
+                : await ScreenRecorder.StartAsync(target, path, req.Fps, crop, new AudioOptions(req.SystemAudio, req.Mic), req.Quality,
+                    new WebcamOptions(req.Webcam, req.WebcamCorner, req.WebcamMirror, req.WebcamRound), req.MaxMinutes * 60, req.MaxMb * 1_000_000L, req.SizeName);
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Starting the recording failed", ex);
+            return "Recording could not start: " + ex.Message;
+        }
         if (rec is null) return "Recording could not start (capture or encoder unavailable).";
         rec.LimitReached += OnRecordingLimit;
-        _recorder = rec; _recordPath = path;
+        _recorder = rec; _recordPath = rec.OutputPath;
         _prefs.RecordingFps = RecordingPlan.ClampFps(req.Fps);
         _prefs.RecordSystemAudio = req.SystemAudio; _prefs.RecordMic = req.Mic;
         _prefs.RecordingQualityName = RecordingQuality.Sanitize(req.Quality);
@@ -68,7 +77,7 @@ internal sealed partial class AppHost
             try
             {
                 await StopRecordingAsync();
-                Notify("Recording stopped", "A recording limit was reached.", path);
+                if (_recordPath is not null) Notify("Recording stopped", "A recording limit was reached.", path);
             }
             catch (Exception ex)
             {
@@ -181,14 +190,16 @@ internal sealed partial class AppHost
         _recorder = null;
         if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041)) return; // unreachable: a recorder can only exist on 19041+
         string path = rec.OutputPath;
+        _recordPath = null; // No saved file until the recorder publishes it.
         try { await rec.StopAsync(); }
         catch (Exception ex)
         {
             Log.Error("Stopping the recording failed", ex);
             rec.Dispose();
-            Notify("Recording problem", "Stopping the recording failed. Check " + path + " and the log.", File.Exists(path) ? path : null);
+            Notify("Recording problem", "The recording was not saved. " + ex.Message, null);
             return;
         }
+        _recordPath = path;
         string? warning = rec.Warning;
         rec.Dispose();
         if (warning is not null) Notify("Recording saved with a problem", warning, File.Exists(path) ? path : null);

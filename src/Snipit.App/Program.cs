@@ -90,6 +90,12 @@ public static class Program
         if (Has("--help") || Has("-h") || Has("/?")) return Print(Usage, 0);
         if (Has("--version")) return Print("Snipit " + Version, 0);
         if (Has("--clean")) return Clean();
+        if (Has("--prepare-msi-removal"))
+        {
+            if (args.Length != 1) return Print("Use --prepare-msi-removal by itself.", 2);
+            var result = MsiRemoval.Prepare(MutexName);
+            return Print(result.Message, result.Exit);
+        }
         if (Has("--restore-printscreen"))
             return Print(PrintScreenKey.RestoreFromFile()
                 ? "Print Screen handed back to Windows."
@@ -438,7 +444,7 @@ public static class Program
             DateTime time = DateTime.Now;
             string path = Value("--out") ?? Exporter.AutomaticPath(prefs,
                 gif ? RecordingPlan.GifFileName(time) : RecordingPlan.FileName(time), time);
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            path = Path.GetFullPath(path);
             var audio = new AudioOptions(System: !CliArgs.Has(args, "--no-audio"),
                                          Mic: CliArgs.Has(args, "--mic"));
             string corner = "BottomRight";
@@ -458,13 +464,15 @@ public static class Program
             }
             IRecording? rec = gif
                 ? GifRecorder.StartAsync(monitor, path, fps, crop, webcam, 0, maxBytes, sizeName).GetAwaiter().GetResult()
-                : ScreenRecorder.StartAsync(monitor, path, fps, crop, audio, quality, webcam, 0, maxBytes, sizeName).GetAwaiter().GetResult();
+                : ScreenRecorder.StartAsync(monitor, path, fps, crop, audio, quality, webcam, 0, maxBytes, sizeName,
+                    requestedDuration: TimeSpan.FromSeconds(secs)).GetAwaiter().GetResult();
             if (rec is null) return Print("Recording could not start (capture or encoder unavailable).", 1);
             using (rec)
             {
                 Console.Error.WriteLine($"Recording monitor {monitor.Index} for {secs} s... Ctrl+C ends the process early.");
                 Thread.Sleep(secs * 1000);
                 rec.StopAsync().GetAwaiter().GetResult();
+                if (rec.Warning is { } warning) Console.Error.WriteLine(warning);
             }
             if (Value("--out") is null) CaptureLibrary.TrackSaved(path, LibraryKind.Recording);
             return Print(path, 0);

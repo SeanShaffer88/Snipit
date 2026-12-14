@@ -1,0 +1,138 @@
+# Snipit MSI proof of concept
+
+This is an engineering package for a disposable test machine. It is not a
+release. It does not replace the published Setup or the PortableApps package.
+This source is the Windows 11 x64 engineering successor to the separate
+native proof package. Do not use a receipt for one package as proof for
+the other.
+
+## What this package changes
+
+- It installs for the current user, in %LOCALAPPDATA%\Snipit-Installed. Start
+  has a shortcut. The desktop shortcut is a separate MSI feature. The package
+  does not set startup options, start Snipit, or request elevation.
+- It refuses known old Snipit EXE registrations in HKCU and HKLM, in both
+  registry views. It also refuses a Snipit.exe at a known old default path.
+  It does not run an old uninstaller, edit an old key, or clean an old folder.
+  An old Uninstall.exe by itself is not a reason to block the new, separate
+  directory. An unknown custom path with no registration is not detectable
+  by this declarative check. Do not use this package for that case.
+- The MSI owns only the declared publish files, its shortcuts, and its own
+  HKCU marker keys. It removes the new program directory only if empty.
+  It does not manage captures or the %APPDATA%\Snipit and SharpSnip settings
+  folders. An existing new target folder blocks a first install; a portable
+  data marker also blocks a new MSI upgrade into that folder.
+- A new installation requires Windows 11 x64 desktop (build 22000 or later).
+  The package gets the build number from the native 64-bit registry. The
+  execute sequence compares the costed target path with the fixed current-user
+  path before it validates the installation. This is a path-string check. It
+  does not prove that Windows resolves the folder without a link.
+
+## Back up before you remove an older EXE
+
+A test of the published Snipit 0.41.1 EXE showed that its uninstaller can
+remove another file from the old program folder. The new MSI does not run
+or change that uninstaller. See [how to find the actual old folder and
+verify a backup](../../README.md#move-from-an-older-exe-installation) before
+uninstalling in Windows Settings.
+
+Windows Installer does not upgrade an older EXE installation in place. Do not
+try to use the MSI while the old program or its registration remains. The old
+path, shortcut choices, and startup choices do not transfer. Keep the backup.
+These steps do not apply to a clean MSI installation or a PortableApps copy.
+
+## Removal check
+
+After InstallInitialize, Windows Installer calls the installed Snipit.exe
+file with --prepare-msi-removal. It waits and checks the exit code. The action
+runs as the current user, not as an elevated helper. The MSI does not close
+any app. This action applies to a full uninstall, not to removal of an
+earlier MSI by a major upgrade. Its order is before file, shortcut, and
+registry removal. If the app refuses, Windows Installer stops.
+
+The CLI validates the installed context, refuses if an active Snipit copy
+could still own Print Screen, and verifies the prior value before it clears
+the app's recovery record. A portable copy is not closed or modified. If it
+blocks removal, exit it normally and try again.
+
+## Build without installing
+
+Use the reviewed Windows x64 self-contained publish from an isolated checkout.
+It must contain the reviewed removal command. Copy THIRD-PARTY-NOTICES.md
+from this source into a new publish directory. Do not point these tools at an
+existing user install. To include recording, get the archive specified in
+tools/ffmpeg.json. Stage the archive before generating the file list. The
+overlay script checks the pin and copies only ffmpeg.exe, the shared DLLs,
+and LICENSE.txt. It does not run FFmpeg. Keep the overlay receipt with the
+MSI file hashes. Use a new publish directory if staging fails.
+The inventory script lists and hashes the exact publish files
+except debug symbols. It refuses linked paths, app/user state and a portable
+data directory. The MSI compiles an explicit file/component list from it.
+
+~~~~powershell
+dotnet publish src/Snipit.App/Snipit.App.csproj -c Release -r win-x64 --self-contained true -o $payload
+Copy-Item -LiteralPath THIRD-PARTY-NOTICES.md -Destination $payload
+python packaging/msi-poc/stage_ffmpeg.py --bundle $archive --payload $payload --receipt $overlayReceipt
+python packaging/msi-poc/payload_inventory.py --payload $payload --fragment $fragment --inventory $inventory
+& $wix build -arch x64 -d "ProductCode=$reviewedProductCode" -d "ProductVersion=$productVersion" -d "AppIcon=$appIcon" -d "PayloadDir=$payload" -d "StructureFixture=0" -out $msi packaging/msi-poc/Snipit-Standard.wxs $fragment
+python packaging/msi-poc/verify_msi.py --msi $msi --inventory $inventory --product-version $productVersion
+& $wix msi decompile -x $readback -o $decompiledSource $msi
+python packaging/msi-poc/verify_msi.py --msi $msi --inventory $inventory --product-version $productVersion --extracted-files (Join-Path $readback 'File')
+~~~~
+
+Use the approved WiX 5.0.2 binary. Its SHA-256 is
+53c9b07507c5812dc78ccc9c9ad3ddf37af068ea56da08399a212958a6346909.
+The read-only verifier does not run an installer. It checks the table data
+and compares the MSI file inventory to the publish list. The optional
+read-back checks the SHA-256 of each file from the MSI cabinet. For a synthetic
+two-file payload, use --fixture on the inventory command, set
+StructureFixture=1, and omit the generated fragment from the WiX command.
+That synthetic MSI has a launch condition that blocks installation. Do not
+use the overlay for a structure fixture.
+
+## Compare two MSI versions
+
+A major upgrade uses a new ProductCode and a higher three-part MSI
+ProductVersion. Keep UpgradeCode and per-user scope the same. The engine
+schedules removal of the prior MSI after InstallExecute and before
+InstallFinalize. This schedule is inside the MSI transaction. It does not
+by itself prove rollback.
+
+Supply --prior-msi and --prior-sha256 to the verifier to check the reviewed
+predecessor. The verifier compares seven ownership tables, including component
+GUIDs, key paths, file names, shortcuts, and removal entries. Stop if the
+layout changes. Review a migration design before admitting added, moved,
+or removed components. A passing static comparison does not show that repair
+or rollback works on Windows.
+
+The native proof package includes the app and its .NET runtime. It does not
+include the separate pinned FFmpeg overlay. Its tests cannot qualify
+recording or replace native tests for this successor.
+
+## Before release
+
+- In a disposable Windows guest, test the verified v0.41.1 EXE, old Inno
+  registration, both scopes, custom folders, and a stale Uninstall.exe by
+  itself. Check that a blocked install does not change files or keys. Run the
+  documented uninstall-first flow and compare preserved settings and captures.
+- Use the exact MSI with Windows Settings and quiet Windows Installer
+  removal. Confirm current-user registry access, a nonzero refusal that
+  leaves the installed files and shortcuts intact, and success when no
+  other copy holds Print Screen. Test the original Print Screen states
+  1, 0, and missing, plus no record and malformed settings.
+- Test a second Windows user, a portable copy, locked files, known folder and
+  registry ownership, and MSI upgrade, cancellation, and rollback with a
+  separately staged newer MSI. Verify that unrelated files and settings stay
+  in place. A restart request is not a clean-removal result.
+- Check that custom target overrides fail before file changes. Check the
+  Windows 11 minimum-build boundary and that Windows 10 and Windows Server
+  fail the new-install condition. Verify real guest path resolution,
+  including a safe junction test to an unrelated sentinel directory.
+- In the upgrade test, check that the earlier and newer MSI have exact
+  read-back inventories and equal ownership tables. Test successful upgrade
+  and an interrupted or failed upgrade. Check registration, file hashes,
+  shortcuts, Print Screen state, and preserved data after rollback. Do not
+  claim rollback if any check fails.
+- Record native logs, hashes, and package identity. Test Snipit's recording
+  flow and FFmpeg file ownership with the pinned overlay. Check current
+  third-party notices. Do not reuse EXE or PortableApps evidence for this MSI.
