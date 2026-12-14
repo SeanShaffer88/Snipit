@@ -47,6 +47,7 @@ $dataDir = Join-Path $portableDir 'data'
 $logDir = Join-Path $dataDir 'logs'
 $portableExe = Join-Path $portableDir 'Snipit.exe'
 $capturePath = Join-Path $scratch 'editor-proof.png'
+$outputDir = Join-Path $scratch 'output'
 
 Add-Type -AssemblyName UIAutomationClient
 Add-Type -AssemblyName UIAutomationTypes
@@ -59,7 +60,26 @@ public static class WindowCloser
     [DllImport("user32.dll")] private static extern bool EnumWindows(EnumProc cb, IntPtr lParam);
     [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
     [DllImport("user32.dll")] private static extern bool PostMessage(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetWindowText(IntPtr hWnd, System.Text.StringBuilder text, int max);
+    [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr hWnd);
     private const uint WM_CLOSE = 0x0010;
+    public static IntPtr FindVisible(int pid, string title)
+    {
+        IntPtr found = IntPtr.Zero;
+        EnumWindows((h, l) =>
+        {
+            uint owner;
+            GetWindowThreadProcessId(h, out owner);
+            if (owner != (uint)pid || !IsWindowVisible(h)) return true;
+            var text = new System.Text.StringBuilder(256);
+            GetWindowText(h, text, text.Capacity);
+            if (!string.Equals(text.ToString(), title, StringComparison.Ordinal)) return true;
+            found = h;
+            return false;
+        }, IntPtr.Zero);
+        return found;
+    }
     public static int CloseAll(int pid)
     {
         int sent = 0;
@@ -147,11 +167,50 @@ function Require-Control($elements, [string]$name, [string]$controlType, [switch
     return $el
 }
 
+function Open-SmallerCopy($editor, [int]$processId) {
+    $adjust = Require-Control (Get-AllElements $editor) 'Adjust' 'ControlType.Button' -WithHelp
+    $adjust.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+    $root = [System.Windows.Automation.AutomationElement]::RootElement
+    $process = [System.Windows.Automation.PropertyCondition]::new(
+        [System.Windows.Automation.AutomationElement]::ProcessIdProperty, $processId)
+    $command = [System.Windows.Automation.PropertyCondition]::new(
+        [System.Windows.Automation.AutomationElement]::AutomationIdProperty, 'SaveSmallerCopy')
+    $until = [DateTime]::UtcNow.AddSeconds(10)
+    $item = $null
+    do {
+        foreach ($top in $root.FindAll([System.Windows.Automation.TreeScope]::Children, $process)) {
+            $item = $top.FindFirst([System.Windows.Automation.TreeScope]::Subtree, $command)
+            if ($null -ne $item) { break }
+        }
+        if ($null -eq $item) { Start-Sleep -Milliseconds 100 }
+    } while ($null -eq $item -and [DateTime]::UtcNow -lt $until)
+    if ($null -eq $item) { throw 'Adjust does not expose the smaller-copy command.' }
+    $item.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+    # An owned WPF modal with ShowInTaskbar=false is not always a desktop UIA child.
+    # Find the visible HWND for this exact process, then enter its UIA tree.
+    $deadline = [DateTime]::UtcNow.AddSeconds(10)
+    do {
+        $handle = [WindowCloser]::FindVisible($processId, 'Save smaller copy')
+        if ($handle -ne [IntPtr]::Zero) {
+            return [System.Windows.Automation.AutomationElement]::FromHandle($handle)
+        }
+        Start-Sleep -Milliseconds 120
+    } while ([DateTime]::UtcNow -lt $deadline)
+    Get-ChildItem -LiteralPath $logDir -Filter 'run-*.log' |
+        Sort-Object LastWriteTime -Descending | Select-Object -First 1 |
+        ForEach-Object { Get-Content -LiteralPath $_.FullName -Tail 20 | Write-Host }
+    throw 'The process did not show a smaller-copy window.'
+}
+
 $app = $null
 try {
     New-Item -ItemType Directory -Path $portableDir -Force | Out-Null
     Copy-Item -Path (Join-Path $sourceDir '*') -Destination $portableDir -Recurse -Force
     New-Item -ItemType Directory -Path $dataDir -Force | Out-Null
+
+    [IO.File]::WriteAllText((Join-Path $dataDir 'settings.json'), (@{
+        SchemaVersion = 1; OutputFolder = $outputDir; ImageFormat = 'jpg'; CaptureNamePattern = 'Shared test'
+    } | ConvertTo-Json -Compress))
 
     # A real capture is the image the editor opens.
     $info = [System.Diagnostics.ProcessStartInfo]::new($portableExe)
@@ -227,6 +286,53 @@ try {
     $value = $meta.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value
     if ($value -notmatch 'Mode: Editor test') { throw "The metadata panel does not name the mode. Value: $value" }
     if ($value -notmatch "Size: $width × $height px") { throw "The metadata panel does not carry the capture's ${width}x${height} size. Value: $value" }
+
+    $sourceHash = (Get-FileHash -LiteralPath $capturePath).Hash
+    $dialog = Open-SmallerCopy $window $app.Id
+    $dialogControls = Get-AllElements $dialog
+    $input = Require-Control $dialogControls 'Width in pixels' 'ControlType.Edit'
+    $save = Require-Control $dialogControls 'Save PNG copy' 'ControlType.Button'
+    if (-not $input.Current.IsKeyboardFocusable) { throw 'The width field must accept keyboard focus.' }
+    $widthValue = $input.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern)
+    $widthValue.SetValue('0')
+    if ($save.Current.IsEnabled) { throw 'An invalid width must disable saving.' }
+    $cancel = Require-Control $dialogControls 'Cancel' 'ControlType.Button'
+    $cancel.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+    $deadline = [DateTime]::UtcNow.AddSeconds(5)
+    while ([WindowCloser]::FindVisible($app.Id, 'Save smaller copy') -ne [IntPtr]::Zero) {
+        if ([DateTime]::UtcNow -ge $deadline) { throw 'Cancel did not close the dialog.' }
+        Start-Sleep -Milliseconds 100
+    }
+    if (Test-Path -LiteralPath $outputDir) { throw 'Cancel must not write an output file.' }
+
+    # A fixed name pattern forces a collision. Neither save may replace the other.
+    $copyWidth = 100
+    $copyHeight = [Math]::Max(1, [Math]::Floor(($copyWidth * $height + [Math]::Floor($width / 2)) / $width))
+    $target = Join-Path $outputDir 'Shared test.png'
+    $second = Join-Path $outputDir 'Shared test (2).png'
+    $firstHash = $null
+    foreach ($expect in @($target, $second)) {
+        $dialog = Open-SmallerCopy $window $app.Id
+        $dialogControls = Get-AllElements $dialog
+        $input = Require-Control $dialogControls 'Width in pixels' 'ControlType.Edit'
+        $input.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue("$copyWidth")
+        $save = Require-Control $dialogControls 'Save PNG copy' 'ControlType.Button'
+        $save.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+        $until = [DateTime]::UtcNow.AddSeconds(20)
+        while (!(Test-Path -LiteralPath $expect -PathType Leaf) -and [DateTime]::UtcNow -lt $until) { Start-Sleep -Milliseconds 100 }
+        if (!(Test-Path -LiteralPath $expect -PathType Leaf)) { throw "The editor did not write '$expect'." }
+        $decoded = [System.Windows.Media.Imaging.PngBitmapDecoder]::new([Uri]::new($expect),
+            [System.Windows.Media.Imaging.BitmapCreateOptions]::None,
+            [System.Windows.Media.Imaging.BitmapCacheOption]::OnLoad).Frames[0]
+        if ($decoded.PixelWidth -ne $copyWidth -or $decoded.PixelHeight -ne $copyHeight) {
+            throw "The PNG dimensions were $($decoded.PixelWidth)x$($decoded.PixelHeight), not $($copyWidth)x$($copyHeight)."
+        }
+        if ($null -eq $firstHash) { $firstHash = (Get-FileHash -LiteralPath $target).Hash }
+    }
+    if ((Get-FileHash -LiteralPath $target).Hash -ne $firstHash -or (Get-FileHash -LiteralPath $capturePath).Hash -ne $sourceHash) {
+        throw 'A smaller copy must not change the first output or the source.'
+    }
+    Write-Host "Smaller copy: cancel leaves no file; both PNGs decode at $($copyWidth)x$($copyHeight); original and first copy are unchanged."
 
     if (-not [WindowCloser]::CloseHandle($window.Current.NativeWindowHandle)) {
         throw 'The close request to the editor window failed.'

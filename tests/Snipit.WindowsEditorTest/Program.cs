@@ -31,6 +31,7 @@ internal static class Program
         TestProjectLibraryRoundTrip();
         TestDrawing();
         TestCropAndAdjustments();
+        TestSmallerCopy();
         TestScreenRuler();
         Console.WriteLine("Offscreen editor privacy, editable project, drawing, and measurement proofs passed.");
     }
@@ -196,6 +197,42 @@ internal static class Program
             foreach (var file in folder.EnumerateFiles()) file.Delete();
             folder.Delete();
         }
+    }
+
+    private static void TestSmallerCopy()
+    {
+        Require(SmallerCopy.TryGetSize("101", 401, 201, out int w, out int h) && w == 101 && h == 51,
+            "Height must use the original proportions, rounded to pixels.");
+        Require(SmallerCopy.TryGetSize("1", 500, 1, out w, out h) && w == 1 && h == 1,
+            "A one-row image keeps at least one row.");
+        Require(!SmallerCopy.TryGetSize("200", 200, 200, out _, out _)
+            && !SmallerCopy.TryGetSize("201", 200, 200, out _, out _)
+            && !SmallerCopy.TryGetSize("0", 200, 200, out _, out _)
+            && !SmallerCopy.TryGetSize("17.5", 200, 200, out _, out _)
+            && !SmallerCopy.TryGetSize(null, 200, 200, out _, out _)
+            && !SmallerCopy.TryGetSize("5000", 8000, 8000, out _, out _)
+            && !SmallerCopy.TryGetSize("50", 100, 100000, out _, out _),
+            "Do not accept enlargement, invalid widths or an unbounded render.");
+        var source = new EditSession(EditorDocument.CreateWhiteboard(240, 120));
+        Require(source.ApplyRedaction(new RectPx(0, 0, 80, 120)), "Could not redact the fixture.");
+        source.Add(new EditShape(EditShapeKind.Line, 145, 60, 205, 60, "#FF0000", 10));
+        var original = source.Snapshot();
+        int undo = source.HistoryDepth;
+        BitmapSource smaller = Task.Run(() => SmallerCopy.Render(original.Base, original.Shapes, 120, 60)).GetAwaiter().GetResult();
+        using var png = new MemoryStream();
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(smaller));
+        encoder.Save(png);
+        png.Position = 0;
+        var output = BitmapDecoder.Create(png, BitmapCreateOptions.None, BitmapCacheOption.OnLoad).Frames[0];
+        Require(output.PixelWidth == 120 && output.PixelHeight == 60, "Decoded PNG must have the requested size.");
+        Require(Pixel(output, 15, 30).SequenceEqual(new byte[] { 0, 0, 0, 255 }),
+            "Redacted pixels must stay opaque black in the smaller file.");
+        Require(Pixel(output, 90, 30).SequenceEqual(new byte[] { 0, 0, 255, 255 }),
+            "The exported line must follow the reduced image scale.");
+        Require(ReferenceEquals(original.Base, source.BaseBitmap) && source.Width == 240 && source.Height == 120
+            && source.Shapes.SequenceEqual(original.Shapes) && source.HistoryDepth == undo && source.CanUndo,
+            "Export must not edit the master, flatten its annotations, or change its undo history.");
     }
 
     private static void TestCropAndAdjustments()

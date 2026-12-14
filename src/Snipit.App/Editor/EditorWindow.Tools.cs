@@ -50,8 +50,14 @@ internal sealed partial class EditorWindow
 
     private Button BuildAdjustMenu()
     {
-        var button = ZoomChip("Adjust", "Rotate, flip, or change the colors of the image. These actions flatten annotations. Undo restores your edits.");
+        var button = ZoomChip("Adjust", "Save a smaller copy, or rotate, flip, or change the image. Image changes flatten annotations; a smaller copy does not change the open image.");
         var menu = new ContextMenu { PlacementTarget = button, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
+        var smallerCopy = new MenuItem { Header = "Save smaller copy..." };
+        System.Windows.Automation.AutomationProperties.SetAutomationId(smallerCopy, "SaveSmallerCopy");
+        smallerCopy.Click += (_, _) => _ = SaveSmallerCopyAsync();
+        menu.Items.Add(smallerCopy);
+        menu.Items.Add(new Separator());
+
         void Command(string label, Action apply)
         {
             var item = new MenuItem { Header = label };
