@@ -17,6 +17,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [S
 - Use Redact to cover sensitive information with a solid black box.
 - Measure an area of the screen in pixels without taking a screenshot.
 - Save an editable project to keep its annotations. Open it again from **Capture Library > Projects**. Projects do not keep undo history.
+- Select **Adjust > Save smaller copy** to save a PNG at a smaller width. The open image and its editable annotations do not change.
 - Find captures by name, tag, or text inside an image. Snipit does not save the image text.
 - Use file and folder name patterns to organize new captures.
 - Open a blank whiteboard to draw without taking a screenshot.

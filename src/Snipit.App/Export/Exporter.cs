@@ -18,12 +18,21 @@ internal static class Exporter
             defaultName, time, path => File.Exists(path) || Directory.Exists(path));
 
     /// <summary>Write the image atomically (temp file, flush, move). Returns the final path.</summary>
-    public static string Save(BitmapSource image, Preferences prefs, string? pathOverride = null)
+    public static string Save(BitmapSource image, Preferences prefs, string? pathOverride = null) =>
+        SaveImage(image, prefs, pathOverride, prefs.ImageFormat);
+
+    public static string SaveSmallerPng(BitmapSource image, Preferences prefs) =>
+        SaveImage(image, prefs, null, "png", $"-{image.PixelWidth}x{image.PixelHeight}");
+
+    private static string SaveImage(BitmapSource image, Preferences prefs, string? pathOverride, string defaultFormat,
+        string suffix = "")
     {
         // Generated names never overwrite an earlier capture (two saves can land in the
         // same millisecond); a path the user named explicitly may overwrite, as asked.
         DateTime time = DateTime.Now;
-        string Automatic() => AutomaticPath(prefs, OutputNaming.FileName(time, prefs.Extension), time);
+        string fileName = OutputNaming.FileName(time, defaultFormat);
+        string defaultName = Path.GetFileNameWithoutExtension(fileName) + suffix + Path.GetExtension(fileName);
+        string Automatic() => AutomaticPath(prefs, defaultName, time);
         string path = pathOverride ?? Automatic();
         string dir = Path.GetDirectoryName(Path.GetFullPath(path))!;
         Directory.CreateDirectory(dir);
@@ -38,7 +47,7 @@ internal static class Exporter
 
         // The bytes written always match the file name: the format comes from the
         // path's extension (falling back to the configured format), never silently PNG.
-        string format = ImageFormats.FromPath(path, prefs.ImageFormat);
+        string format = ImageFormats.FromPath(path, defaultFormat);
 
         if (format == "apng")
         {
