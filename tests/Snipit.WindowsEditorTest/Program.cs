@@ -28,6 +28,7 @@ internal static class Program
         Require(session.Redo() && session.Shapes.Count == 0 && Pixel(session.Flatten(), 4, 4).SequenceEqual(Pixel(redacted, 4, 4)),
             "Redo must remove the sensitive pixels and the old editable annotation again.");
         TestProjects(session);
+        TestProjectLibraryRoundTrip();
         TestDrawing();
         TestCropAndAdjustments();
         TestScreenRuler();
@@ -95,6 +96,100 @@ internal static class Program
             try { EditorDocument.Open(path); }
             catch (InvalidDataException ex) when (ex.Message.Contains("version", StringComparison.OrdinalIgnoreCase)) { unsupported = true; }
             Require(unsupported, "An unsupported project version must fail before loading the pixels.");
+        }
+        finally
+        {
+            foreach (var file in folder.EnumerateFiles()) file.Delete();
+            folder.Delete();
+        }
+    }
+
+    private static void TestProjectLibraryRoundTrip()
+    {
+        var folder = Directory.CreateTempSubdirectory("snipit-library-project-proof-");
+        try
+        {
+            string index = Path.Combine(folder.FullName, "library.json");
+            var library = new CaptureLibrary(index);
+            string originalPath = Path.Combine(folder.FullName, "Factory guide.snipit");
+            string maskedPath = Path.Combine(folder.FullName, "Shared guide.snipit");
+            // Do not discover or index any project that was not saved through the editor.
+            string untracked = Path.Combine(folder.FullName, "20261214-112233.snipit");
+            var board = EditorDocument.CreateWhiteboard(420, 180);
+            EditorDocument.Save(untracked, board, [], 1);
+            Require(library.List(folder.FullName).Count == 0, "The Library must not discover unrelated project files.");
+
+            var session = new EditSession(board);
+            var callout = new EditShape(EditShapeKind.Callout, 22, 103, 87, 115, "#4060FF", 3, Text: "Check the panel");
+            session.Add(callout);
+            Require(EditorDocument.SaveTracked(originalPath, session.BaseBitmap, session.Shapes, session.NextStep, library),
+                "Saving an editable project must put it in the Library.");
+            var card = new CaptureLibrary(index).List(folder.FullName).Single();
+            Require(card.Kind == LibraryKind.Project && card.Path == originalPath, "Find the exact saved project as a Project.");
+            library.SetTags(card, "Guide");
+            var original = EditorDocument.Open(card.Path);
+            var reopened = new EditSession(original.Image, shapes: original.Shapes, nextStep: original.NextStep);
+            Require(!reopened.CanUndo && reopened.Shapes.Single() == callout, "The Library project must reopen with an editable callout.");
+            var changed = callout with { Text = "Check the switch" };
+            reopened.Replace(0, changed);
+            Require(EditorDocument.SaveTracked(card.Path, reopened.BaseBitmap, reopened.Shapes, reopened.NextStep, library),
+                "Saving again must update the same Library entry.");
+            card = new CaptureLibrary(index).List(folder.FullName).Single();
+            Require(card.Tags.SequenceEqual(new[] { "Guide" }) && CaptureLibrary.Matches(card, "Factory")
+                && CaptureLibrary.Matches(card, "guide") && EditorDocument.Open(card.Path).Shapes.Single() == changed,
+                "Save again must retain tags and the revised annotation, without a second Library entry.");
+
+            byte[] priorProject = File.ReadAllBytes(originalPath);
+            const string privateText = "SYNTHETIC_PRIVATE";
+            var share = new EditSession(board);
+            share.Add(new EditShape(EditShapeKind.Text, 27, 24, 27, 24, "#A02020", 4, Text: privateText));
+            var mask = new RectPx(18, 16, 300, 55);
+            Require(share.ApplyRedaction(mask) && share.Shapes.Count == 0,
+                "Redaction must flatten the old annotations before covering the displayed pixels.");
+            var newLabel = new EditShape(EditShapeKind.Callout, 38, 100, 106, 110, "#4060FF", 3, Text: "Share this copy");
+            share.Add(newLabel);
+            Require(EditorDocument.SaveTracked(maskedPath, share.BaseBitmap, share.Shapes, share.NextStep, library),
+                "The redacted copy must have its own Library entry.");
+            var redactedCard = new CaptureLibrary(index).List(folder.FullName).Single(el => el.Path == maskedPath);
+            var safe = EditorDocument.Open(redactedCard.Path);
+            var edited = new EditSession(safe.Image, shapes: safe.Shapes, nextStep: safe.NextStep);
+            Require(edited.Shapes.Single() == newLabel && !edited.CanUndo && !edited.Undo(),
+                "Only the new label must be editable. The redaction and old undo states must not be reversible.");
+            var moved = ShapeTransform.Move(newLabel, 8, 12);
+            edited.Replace(0, moved);
+            Require(edited.Shapes.Single() == moved && edited.Undo() && edited.Shapes.Single() == newLabel
+                && !edited.CanUndo && edited.Redo(), "Only the new post-reopen edit may be undone or redone.");
+            using (var zip = ZipFile.OpenRead(maskedPath))
+            using (var json = new StreamReader(zip.GetEntry("annotations.json")!.Open()))
+                Require(zip.Entries.Count == 2 && !json.ReadToEnd().Contains(privateText, StringComparison.OrdinalIgnoreCase),
+                    "The editable file must not keep the old annotation text or extra archive entries.");
+
+            string exportedPath = Path.Combine(folder.FullName, "shared.png");
+            using (var stream = File.Create(exportedPath))
+            {
+                var encoder = new PngBitmapEncoder();
+                encoder.Frames.Add(BitmapFrame.Create(edited.Flatten()));
+                encoder.Save(stream);
+            }
+            using (var stream = File.OpenRead(exportedPath))
+            {
+                var decoder = new PngBitmapDecoder(stream, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
+                var png = new FormatConvertedBitmap(decoder.Frames[0], PixelFormats.Bgra32, null, 0);
+                byte[] covered = new byte[mask.Width * mask.Height * 4];
+                png.CopyPixels(new Int32Rect(mask.X, mask.Y, mask.Width, mask.Height), covered, mask.Width * 4, 0);
+                for (int i = 0; i < covered.Length; i += 4)
+                    Require(covered[i] == 0 && covered[i + 1] == 0 && covered[i + 2] == 0 && covered[i + 3] == 255,
+                        "Every covered pixel must remain opaque black in the flattened export.");
+                Require(Pixel(png, 417, 177).SequenceEqual(new byte[] { 255, 255, 255, 255 }),
+                    "Export must not change the pixels outside the tools.");
+            }
+
+            Require(File.ReadAllBytes(originalPath).SequenceEqual(priorProject),
+                "Saving a separate redacted copy must not change an earlier project.");
+            File.Delete(maskedPath);
+            Require(new CaptureLibrary(index).List(folder.FullName).Single().Path == originalPath,
+                "The Library must not offer a missing project.");
+            Console.WriteLine("Project Library and editable redaction round trips passed.");
         }
         finally
         {

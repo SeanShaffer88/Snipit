@@ -77,7 +77,7 @@ internal sealed class CaptureLibraryWindow : Window
         root.Children.Add(columns);
         Content = root;
 
-        _kind.ItemsSource = new[] { "All captures", "Images", "Recordings", "PDF files", "Frame folders" };
+        _kind.ItemsSource = new[] { "All captures", "Images", "Recordings", "PDF files", "Frame folders", "Projects" };
         _sort.ItemsSource = new[] { "Newest first", "Oldest first", "Name" };
         _kind.SelectedIndex = _sort.SelectedIndex = 0;
         _kind.SelectionChanged += (_, _) => ApplyFilter();
