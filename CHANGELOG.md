@@ -4,28 +4,26 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [S
 
 ## [Unreleased]
 
-- Setup is now built with CrimsonInstall 0.17.0.
-- Over a copy from the old installer (0.29.1 or earlier), Setup now asks you to uninstall that copy first. Your settings stay.
-- The bundled FFmpeg moves to n8.1.3-1018-g945159fc5b (LGPL); the old download was removed upstream.
+## [0.42.0]
 
 ### Added
 
-- Schedule one screenshot of a monitor. Close the schedule window or select Cancel capture to stop it.
+- Keep editable annotations with **Save editable project**. Open the project again from **Capture Library > Projects**. Projects do not keep undo history.
+- Use **Adjust > Save smaller copy** to save a PNG at the width you need. The open image and its annotations do not change.
+- Draw freehand lines, highlight an area, or add a label that points to part of the image. Use **Redact** to cover sensitive information with a solid black box.
+- Crop, rotate, flip, or change image colors. Use Undo to restore the previous image and its editable annotations.
+- Find captures by name, tag, or text inside an image. Snipit does not save that text. Set file and folder name patterns for new captures.
+- Draw on a blank whiteboard, measure a screen area without taking a screenshot, or schedule one screenshot of a monitor.
 
-- Draw freehand lines, highlight an area, and add a label that points to part of the image.
-- Crop, rotate, flip, or change the colors in the editor. Use Undo to restore the previous image and its editable annotations.
-- Use Redact to cover sensitive information with a solid black box.
-- Measure an area of the screen in pixels without taking a screenshot.
-- Save an editable project to keep its annotations. Open it again from **Capture Library > Projects**. Projects do not keep undo history.
-- Select **Adjust > Save smaller copy** to save a PNG at a smaller width. The open image and its editable annotations do not change.
-- Find captures by name, tag, or text inside an image. Snipit does not save the image text.
-- Use file and folder name patterns to organize new captures.
-- Open a blank whiteboard to draw without taking a screenshot.
+### Changed
+
+- If you use the old installer from v0.29.1 or earlier, remove that version first. Setup keeps your settings.
+- Setup uses CrimsonInstall 0.17.0. The bundled FFmpeg build is n8.1.3-1018-g945159fc5b (LGPL).
 
 ### Fixed
 
-- If the Capture Library index is not valid, the command-line list shows an error and keeps the index unchanged.
-- Snipit now checks one-time command-line captures and interval frames when automatic redaction is on. It does not save an image it could not check.
+- The command-line Capture Library reports a damaged index without changing it.
+- When automatic redaction is on, one-time command-line captures and interval frames are checked. Snipit does not save an image it could not check.
 
 ## [0.41.1] - 2026-12-11
 
