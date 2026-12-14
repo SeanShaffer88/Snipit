@@ -17,6 +17,12 @@ internal sealed partial class EditorWindow
         bool ctrl = (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control;
         bool shift = (Keyboard.Modifiers & ModifierKeys.Shift) == ModifierKeys.Shift;
         if (_textBox is not null) return;   // the text box owns its keys
+        if (_tool == EditTool.Fill && ReferenceEquals(e.OriginalSource, _annotation)
+            && (Keyboard.Modifiers & ~ModifierKeys.Shift) == ModifierKeys.None && FillFromKey(e.Key, shift))
+        {
+            e.Handled = true;
+            return;
+        }
         switch (e.Key)
         {
             case Key.Escape:
@@ -78,7 +84,11 @@ internal sealed partial class EditorWindow
     {
         // Grips and hit tolerances are sized in image pixels; keep them a constant on-screen size.
         // The field is checked because the viewport can raise this while the window is built.
-        if (_annotation is not null) _annotation.GripSize = GripPixels();
+        if (_annotation is not null)
+        {
+            _annotation.GripSize = GripPixels();
+            if (_tool == EditTool.Fill) SetFillSeed(_fillX, _fillY);
+        }
         UpdateZoomLabel();
     }
 
@@ -100,6 +110,7 @@ internal sealed partial class EditorWindow
         if (resized) _sized = false;
         SizeStageForCapture();
         if (resized && _refitOnResize) _viewport.Fit();
+        if (resized && _tool == EditTool.Fill) SetFillSeed(_fillX, _fillY);
         RefreshShapes();
         _undoBtn.IsEnabled = _session.CanUndo;
         _redoBtn.IsEnabled = _session.CanRedo;

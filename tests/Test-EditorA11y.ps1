@@ -18,7 +18,7 @@
 #      whole tree. It must carry the toolbar actions (Copy, Undo,
 #      Redo, Pin, Reveal, Save), the zoom controls (Zoom out, Fit,
 #      100% (actual size), Zoom in), every annotation tool (Arrow,
-#      Line, Box, Oval, Text, Step 1, Blur, Mosaic), Delete, the
+#      Line, Box, Oval, Text, Step 1, Fill, Blur, Mosaic), Delete, the
 #      "Stroke width" box, the named color choices and the "Capture metadata" panel.
 #   4. Every button and combo box in the tree must carry a name, and
 #      every toolbar action and tool a help text.
@@ -167,6 +167,27 @@ function Require-Control($elements, [string]$name, [string]$controlType, [switch
     return $el
 }
 
+function Open-AnnotationColor($button, [int]$processId) {
+    $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+    $deadline = [DateTime]::UtcNow.AddSeconds(10)
+    do {
+        $handle = [WindowCloser]::FindVisible($processId, 'Custom annotation colour')
+        if ($handle -ne [IntPtr]::Zero) {
+            return [System.Windows.Automation.AutomationElement]::FromHandle($handle)
+        }
+        Start-Sleep -Milliseconds 100
+    } while ([DateTime]::UtcNow -lt $deadline)
+    throw 'The editor did not open the custom annotation colour dialog.'
+}
+
+function Wait-AnnotationColorClosed([int]$processId) {
+    $deadline = [DateTime]::UtcNow.AddSeconds(5)
+    while ([WindowCloser]::FindVisible($processId, 'Custom annotation colour') -ne [IntPtr]::Zero) {
+        if ([DateTime]::UtcNow -ge $deadline) { throw 'The custom annotation colour dialog did not close.' }
+        Start-Sleep -Milliseconds 100
+    }
+}
+
 function Open-SmallerCopy($editor, [int]$processId) {
     $adjust = Require-Control (Get-AllElements $editor) 'Adjust' 'ControlType.Button' -WithHelp
     $adjust.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
@@ -252,7 +273,7 @@ try {
     foreach ($name in @('Zoom out', 'Fit', '100% (actual size)', 'Zoom in')) {
         $null = Require-Control $elements $name 'ControlType.Button' -WithHelp
     }
-    foreach ($name in @('Arrow', 'Line', 'Box', 'Oval', 'Text', 'Step 1', 'Pen', 'Highlight', 'Callout', 'Crop', 'Adjust', 'Blur', 'Mosaic', 'Redact', 'Delete')) {
+    foreach ($name in @('Arrow', 'Line', 'Box', 'Oval', 'Text', 'Step 1', 'Pen', 'Highlight', 'Callout', 'Crop', 'Adjust', 'Fill', 'Blur', 'Mosaic', 'Redact', 'Delete')) {
         $null = Require-Control $elements $name 'ControlType.Button' -WithHelp
     }
     $colors = @{}
@@ -268,6 +289,41 @@ try {
     if (-not $colors['Blue'].Current.IsSelected -or $colors['Red'].Current.IsSelected) {
         throw 'Choosing a color did not select it and clear the previous color.'
     }
+    $customColor = Require-Control $elements 'Custom annotation colour' 'ControlType.Button' -WithHelp
+    if (-not $customColor.Current.IsKeyboardFocusable) { throw 'Custom must accept keyboard focus.' }
+    $modal = Open-AnnotationColor $customColor $app.Id
+    $controls = Get-AllElements $modal
+    $hexInput = Require-Control $controls 'Hex colour' 'ControlType.Edit' -WithHelp
+    $hexValue = $hexInput.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern)
+    if (-not $hexInput.Current.IsKeyboardFocusable -or $hexValue.Current.Value -ne '#2D9CFF') {
+        throw 'The custom input must accept focus and start with the current palette colour.'
+    }
+    $applyColor = Require-Control $controls 'Apply colour' 'ControlType.Button'
+    $hexValue.SetValue('not hex')
+    if ($applyColor.Current.IsEnabled) { throw 'Invalid RGB input must disable Apply.' }
+    $hexValue.SetValue('#fa0')
+    if (-not $applyColor.Current.IsEnabled) { throw 'A short RGB input must enable Apply.' }
+    (Require-Control $controls 'Cancel' 'ControlType.Button').GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+    Wait-AnnotationColorClosed $app.Id
+    if (-not $colors['Blue'].Current.IsSelected -or $customColor.Current.ItemStatus -ne 'Current colour: #2D9CFF') {
+        throw 'Cancel must leave the active colour unchanged.'
+    }
+
+    $modal = Open-AnnotationColor $customColor $app.Id
+    $controls = Get-AllElements $modal
+    $hexValue = (Require-Control $controls 'Hex colour' 'ControlType.Edit').GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern)
+    $hexValue.SetValue('#fa0')
+    (Require-Control $controls 'Apply colour' 'ControlType.Button').GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+    Wait-AnnotationColorClosed $app.Id
+    if ($colors['Blue'].Current.IsSelected -or $customColor.Current.ItemStatus -ne 'Current colour: #FFAA00') {
+        throw 'Apply must normalize the colour, expose it, and clear the previous preset marker.'
+    }
+    $colors['Blue'].Select()
+    if (-not $colors['Blue'].Current.IsSelected -or $customColor.Current.ItemStatus -ne 'Current colour: #2D9CFF') {
+        throw 'The preset palette must remain usable after choosing a custom colour.'
+    }
+    Write-Host 'Custom annotation colour: focusable controls, invalid input, Cancel, Apply, and preset restoration verified.'
+
     $null = Require-Control $elements 'Stroke width' 'ControlType.ComboBox' -WithHelp
     $null = Require-Control $elements 'Save editable project' 'ControlType.Button' -WithHelp
     $meta = Require-Control $elements 'Capture metadata' 'ControlType.Edit'

@@ -100,6 +100,14 @@ internal sealed class EditSession
         if (recordUndo) Changed?.Invoke(); else ShapesChanged?.Invoke();
     }
 
+    /// <summary>Changes the colour of one shape only. A missing shape or the same colour makes no edit.</summary>
+    public bool Recolor(int index, string hex)
+    {
+        if (index < 0 || index >= _shapes.Count || string.Equals(_shapes[index].Color, hex, StringComparison.OrdinalIgnoreCase)) return false;
+        Replace(index, _shapes[index] with { Color = hex });
+        return true;
+    }
+
     /// <summary>Removes a shape; returns false when the index is not a shape.</summary>
     public bool Delete(int index)
     {
@@ -139,6 +147,20 @@ internal sealed class EditSession
     public void ApplyPixelate(RectPx region, int block) => ApplyPixels(b => EditEffects.Pixelate(b, _w, _h, region, block));
 
     public void ApplyBlur(RectPx region, int radius) => ApplyPixels(b => EditEffects.Blur(b, _w, _h, region, radius));
+
+    public bool ApplyFill(int x, int y, Color color)
+    {
+        var next = ContiguousFill.Create(_base, _w, _h, x, y, color.R, color.G, color.B);
+        if (next is null) return false;
+
+        // Replace only the base. The annotation list remains editable, and an earlier
+        // redaction has already destroyed the original pixels in this version of the base.
+        Push();
+        _base = next;
+        BaseBitmap = MakeBitmap();
+        Changed?.Invoke();
+        return true;
+    }
 
     public bool ApplyRedaction(RectPx region)
     {

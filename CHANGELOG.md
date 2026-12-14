@@ -4,7 +4,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [S
 
 ## [Unreleased]
 
-- Select **Capture a menu** in the launcher. Drag around the area, then open the menu during the countdown. Press **Esc** to cancel without saving an image.
+### Added
+
+- In the editor, select **Custom...** to enter a hex color for new annotations or for the selected annotation.
+- Select **Capture a menu** in the launcher. Drag around the area, then open the menu during the countdown. Press **Esc** to cancel without saving or copying an image.
 
 ## [0.42.0]
 

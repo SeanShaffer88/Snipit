@@ -26,6 +26,7 @@ internal sealed partial class EditorWindow
         if (_tool != EditTool.None)
         {
             Select(-1);
+            if (_tool == EditTool.Fill) { FillFromClick(img); e.Handled = true; return; }
             if (_tool == EditTool.Step)
             {
                 _session.Add(new EditShape(EditShapeKind.Step, img.X, img.Y, img.X, img.Y, _color, _width, Number: _session.NextStep));

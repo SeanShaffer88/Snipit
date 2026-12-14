@@ -27,7 +27,7 @@ namespace Snipit;
 /// </remarks>
 internal sealed partial class EditorWindow : Window
 {
-    private enum EditTool { None, Arrow, Line, Rect, Ellipse, Pen, Highlight, Text, Callout, Step, Crop, Blur, Pixelate, Redact }
+    private enum EditTool { None, Arrow, Line, Rect, Ellipse, Pen, Highlight, Text, Callout, Step, Crop, Blur, Pixelate, Redact, Fill }
 
     private static readonly (string Name, string Hex)[] Palette =
     {
@@ -306,6 +306,7 @@ internal sealed partial class EditorWindow : Window
         Tool("Callout", EditTool.Callout, "Callout: drag from the point of interest to the label, type, and press Enter.");
         Tool("Step 1", EditTool.Step, "Numbered step: click to place the next number.");
         Tool("Crop", EditTool.Crop, "Keep only the area you select. Existing annotations become part of the image. Undo restores the full image.");
+        Tool("Fill", EditTool.Fill, "Fill matching base pixels with the selected color. Click, or use the arrow keys and press Enter. Esc exits.");
         Tool("Blur", EditTool.Blur, "Privacy: drag a rectangle to blur it.");
         Tool("Mosaic", EditTool.Pixelate, "Privacy: drag a rectangle to pixelate it.");
         Tool("Redact", EditTool.Redact, "Draw a black box over sensitive information. Existing annotations become part of the image. Undo restores your edits.");
@@ -316,8 +317,10 @@ internal sealed partial class EditorWindow : Window
             swatch.Checked += (_, _) => SetColor(hex);
             // Clicking the current swatch still applies it to an annotation made in a different colour.
             swatch.Click += (_, _) => SetColor(hex);
+            _annotationColorSwatches.Add((hex, swatch));
             bar.Children.Add(swatch);
         }
+        bar.Children.Add(CreateCustomColorButton());
 
         System.Windows.Automation.AutomationProperties.SetName(_widthBox, "Stroke width");
         _widthBox.ItemsSource = new List<double> { 1, 2, 4, 6, 8, 12 };
