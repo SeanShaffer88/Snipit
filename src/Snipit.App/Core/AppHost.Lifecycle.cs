@@ -64,6 +64,8 @@ internal sealed partial class AppHost
     {
         // The tray can change Quick Mode while the Settings window is open.
         p.QuickMode = _prefs.QuickMode;
+        // The annotation chooser can update this preference while Settings is open.
+        p.LastCustomAnnotationColor = _prefs.LastCustomAnnotationColor;
         // Sanitize drops a workflow whose name is blank (the name is its key), which would
         // silently throw away the steps the user typed. Give it a name, and make duplicate
         // names distinct, so everything that was entered survives the save.

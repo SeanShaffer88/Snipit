@@ -7,6 +7,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [S
 ### Added
 
 - In the editor, select **Custom...** to enter a hex color for new annotations or for the selected annotation.
+- Snipit remembers the last color you apply in **Custom...**. It shows this color the next time you open the chooser. New editor windows still start with red.
 
 ## [0.42.0]
 

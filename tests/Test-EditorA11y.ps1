@@ -291,6 +291,8 @@ try {
     }
     $customColor = Require-Control $elements 'Custom annotation colour' 'ControlType.Button' -WithHelp
     if (-not $customColor.Current.IsKeyboardFocusable) { throw 'Custom must accept keyboard focus.' }
+    $settingsPath = Join-Path $dataDir 'settings.json'
+    $beforeColor = (Get-FileHash -LiteralPath $settingsPath).Hash
     $modal = Open-AnnotationColor $customColor $app.Id
     $controls = Get-AllElements $modal
     $hexInput = Require-Control $controls 'Hex colour' 'ControlType.Edit' -WithHelp
@@ -308,6 +310,9 @@ try {
     if (-not $colors['Blue'].Current.IsSelected -or $customColor.Current.ItemStatus -ne 'Current colour: #2D9CFF') {
         throw 'Cancel must leave the active colour unchanged.'
     }
+    if ((Get-FileHash -LiteralPath $settingsPath).Hash -ne $beforeColor) {
+        throw 'Cancel must not write settings.'
+    }
 
     $modal = Open-AnnotationColor $customColor $app.Id
     $controls = Get-AllElements $modal
@@ -322,7 +327,18 @@ try {
     if (-not $colors['Blue'].Current.IsSelected -or $customColor.Current.ItemStatus -ne 'Current colour: #2D9CFF') {
         throw 'The preset palette must remain usable after choosing a custom colour.'
     }
-    Write-Host 'Custom annotation colour: focusable controls, invalid input, Cancel, Apply, and preset restoration verified.'
+    $modal = Open-AnnotationColor $customColor $app.Id
+    $controls = Get-AllElements $modal
+    $hexValue = (Require-Control $controls 'Hex colour' 'ControlType.Edit').GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern)
+    if ($hexValue.Current.Value -ne '#FFAA00' -or (Get-Content -LiteralPath $settingsPath -Raw | ConvertFrom-Json).LastCustomAnnotationColor -ne '#FFAA00') {
+        throw 'The chooser must prefill the last applied colour and keep it in local settings.'
+    }
+    (Require-Control $controls 'Cancel' 'ControlType.Button').GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+    Wait-AnnotationColorClosed $app.Id
+    if (-not $colors['Blue'].Current.IsSelected -or $customColor.Current.ItemStatus -ne 'Current colour: #2D9CFF') {
+        throw 'Reopening and canceling the chooser must not replace the active preset.'
+    }
+    Write-Host 'Custom annotation colour: focus, validation, saved Apply, remembered prefill, and Cancel without a settings write verified.'
 
     $null = Require-Control $elements 'Stroke width' 'ControlType.ComboBox' -WithHelp
     $null = Require-Control $elements 'Save editable project' 'ControlType.Button' -WithHelp
