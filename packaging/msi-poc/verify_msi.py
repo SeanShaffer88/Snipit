@@ -112,7 +112,7 @@ def verify_readback(root, items):
     return len(items)
 
 
-def verify(msi, inventory):
+def verify(msi, inventory, expected_version):
     db = HANDLE()
     # MSIDBOPEN_READONLY is NULL. Queries do not apply MSI transactions.
     checked(open_database(str(msi.resolve(strict=True)), None, c.byref(db)), "open MSI read-only")
@@ -137,7 +137,7 @@ def verify(msi, inventory):
     finally:
         close(db)
 
-    require(prop.get("ProductName") == "Snipit" and prop.get("ProductVersion") == "0.42.0",
+    require(prop.get("ProductName") == "Snipit" and prop.get("ProductVersion") == expected_version,
             "Not the expected Snipit package.")
     require(not prop.get("ALLUSERS"), "The authored package is not per-user.")
     require(platform.split(";")[0].lower() == "x64" and word_count & 8,
@@ -147,10 +147,22 @@ def verify(msi, inventory):
     require(not ({"ServiceInstall", "ServiceControl", "RemoveRegistry", "MoveFile",
                   "DuplicateFile", "MsiEmbeddedChainer"} & tables),
             "Unexpected machine changes, file moves, or chained removal in the MSI.")
-    # See MSI Type 18 (installed EXE) + msidbCustomActionTypeInScript
-    # (0x400). There is no NoImpersonate, Async, Continue, or script flag.
-    require(action == [["PrepareSnipitRemoval", "1042", "SnipitExe", "--prepare-msi-removal"]],
+    # Only one action executes a file. Type 18 + InScript (0x400);
+    # no NoImpersonate, Async, Continue, or script flag.
+    require(sorted(action) == sorted([
+        ["PrepareSnipitRemoval", "1042", "SnipitExe", "--prepare-msi-removal"],
+        ["SetSnipitExpectedRoot", "51", "SnipitExpectedRoot", "[LocalAppDataFolder]Snipit-Installed\\"],
+        ["RejectSnipitTargetOverride", "19", "", "This MSI can use only the fixed Snipit-Installed folder in your Windows local app data."],
+    ]),
             f"Changed uninstall action: {action}")
+    require(
+        seq["CostFinalize"][1] < seq["SetSnipitExpectedRoot"][1]
+        < seq["RejectSnipitTargetOverride"][1] < seq["InstallValidate"][1],
+        "The authored target constraint is not run after costing and before validation.",
+    )
+    require(seq["RejectSnipitTargetOverride"][0] ==
+            "NOT LocalAppDataFolder OR NOT SnipitMsiRoot OR SnipitMsiRoot ~<> SnipitExpectedRoot",
+            "The costed target is not compared against the private expected path.")
     cond, before_removal = seq["PrepareSnipitRemoval"]
     require(cond == 'Installed AND REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE',
             f"Unexpected removal condition: {cond}")
@@ -161,6 +173,11 @@ def verify(msi, inventory):
             "Prior MSI removal moved outside the expected replacement transaction.")
 
     conditions = [condition for condition, _ in launch]
+    require("Installed OR (Msix64 AND MsiNTProductType = 1 AND SNIPIT_WINBUILD >= 22000)" in conditions,
+            "The installer is not limited to Windows 11 x64 desktop.")
+    require(loc[search["SNIPIT_WINBUILD"]] ==
+            (2, r"SOFTWARE\Microsoft\Windows NT\CurrentVersion", "CurrentBuildNumber", 18),
+            "The Windows version check is not the native 64-bit build lookup.")
     old_keys = ("Snipit", "{3114132b-886c-4c1f-9e39-8d9cd4fa970d}_is1",
                 "{3114132b-886c-4c1f-9e39-8d9cd4fa970d}}_is1")
     prefix = r"Software\Microsoft\Windows\CurrentVersion\Uninstall" + "\\"
@@ -203,23 +220,105 @@ def verify(msi, inventory):
             "The MSI has a private executable uninstaller.")
     require(("NOT SnipitStructureFixture" in conditions) == inventory["structure_fixture"],
             "The synthetic package is not tagged and blocked as expected.")
-    return {"custom_action_type": int(action[0][1]), "action_sequence": before_removal,
+    return {"custom_action_type": 1042, "action_sequence": before_removal,
             "remove_files_sequence": seq["RemoveFiles"][1],
             "legacy_registrations": 24, "protected_path_searches": 5,
             "architecture": platform, "word_count_flags": word_count,
+            "windows_minimum_native_build": 22000, "fixed_target_guard": True,
+            "remove_existing_products_sequence": seq["RemoveExistingProducts"][1],
+            "install_finalize_sequence": seq["InstallFinalize"][1],
             "verified_file_table_rows": len(rows), "fixture_install_blocked": inventory["structure_fixture"]}
+
+
+OWNERSHIP_TABLES = {
+    "Directory": ("Directory", "Directory_Parent", "DefaultDir"),
+    "Component": ("Component", "ComponentId", "Directory_", "Attributes", "Condition", "KeyPath"),
+    "File": ("File", "Component_", "FileName", "Attributes"),
+    "Registry": ("Registry", "Root", "Key", "Name", "Value", "Component_"),
+    "FeatureComponents": ("Feature_", "Component_"),
+    "Shortcut": ("Shortcut", "Directory_", "Name", "Component_", "Target"),
+    "RemoveFile": ("FileKey", "Component_", "FileName", "DirProperty", "InstallMode"),
+}
+
+
+def ownership(msi):
+    db = HANDLE()
+    checked(open_database(str(msi.resolve(strict=True)), None, c.byref(db)), "open MSI ownership read-only")
+    try:
+        prop = dict(select(db, "Property", "Property", "Value"))
+        keys = {name: sorted(select(db, name, *fields)) for name, fields in OWNERSHIP_TABLES.items()}
+        sequence = {action: (condition, int(order)) for action, condition, order in
+                    select(db, "InstallExecuteSequence", "Action", "Condition", "Sequence")}
+        upgrade = select(db, "Upgrade", "UpgradeCode", "VersionMin", "VersionMax",
+                         "Language", "Attributes", "Remove", "ActionProperty")
+        return prop, keys, sequence, upgrade
+    finally:
+        close(db)
+
+
+def version_tuple(version):
+    require(re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version), f"Invalid MSI version: {version}")
+    fields = tuple(map(int, version.split(".")))
+    require(all(field <= limit for field, limit in zip(fields, (255, 255, 65535))),
+            f"MSI version exceeds the Windows Installer limits: {version}")
+    return fields
+
+
+def verifying_upgrade(candidate, prior, prior_digest):
+    with prior.open("rb") as stream:
+        require(hashlib.file_digest(stream, "sha256").hexdigest() == prior_digest,
+                "Prior MSI does not match the reviewed hash.")
+    old_prop, old, old_seq, old_upgrade = ownership(prior)
+    new_prop, new, new_seq, new_upgrade = ownership(candidate)
+    require(old_prop["UpgradeCode"] == new_prop["UpgradeCode"] and
+            old_prop["ProductCode"] != new_prop["ProductCode"],
+            "UpgradeCode must stay the same and ProductCode must change.")
+    require(version_tuple(new_prop["ProductVersion"]) > version_tuple(old_prop["ProductVersion"]),
+            "The candidate must use a new MSI product version.")
+    require(old_prop.get("SnipitStructureFixture") == new_prop.get("SnipitStructureFixture"),
+            "Never compare a fixture as the predecessor of a real MSI.")
+    require(not old_prop.get("ALLUSERS") and not new_prop.get("ALLUSERS"),
+            "This upgrade check is only for per-user packages.")
+    for prop, sequence, upgrade in ((old_prop, old_seq, old_upgrade), (new_prop, new_seq, new_upgrade)):
+        require(sequence["FindRelatedProducts"][0] == "" and
+                sequence["FindRelatedProducts"][1] < sequence["InstallValidate"][1],
+                "FindRelatedProducts must run before install validation.")
+        require(sequence["RemoveExistingProducts"][0] == "" and sequence["InstallExecute"][1]
+                < sequence["RemoveExistingProducts"][1] < sequence["InstallFinalize"][1],
+                "RemoveExistingProducts must stay within the replacement transaction.")
+        code, product_version = prop["UpgradeCode"], prop["ProductVersion"]
+        # Compare exact WiX MajorUpgrade ranges, excluding the same version
+        # and limiting newer products to detection without removal.
+        require(sorted(upgrade) == sorted([
+            [code, "", product_version, "", "1", "", "WIX_UPGRADE_DETECTED"],
+            [code, product_version, "", "", "2", "", "WIX_DOWNGRADE_DETECTED"],
+        ]), "The package upgrade ranges or replacement flags changed.")
+    for table in OWNERSHIP_TABLES:
+        require(old[table] == new[table],
+                f"{table} ownership changed. Stop for a reviewed migration plan; do not assume rollback.")
+    return {"prior_sha256": prior_digest, "prior_version": old_prop["ProductVersion"],
+            "candidate_version": new_prop["ProductVersion"], "stable_ownership_tables": len(OWNERSHIP_TABLES),
+            "native_rollback_qualified": False}
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--msi", type=Path, required=True)
     parser.add_argument("--inventory", type=Path, required=True)
+    parser.add_argument("--product-version", required=True)
     parser.add_argument("--extracted-files", type=Path,
                         help="The File directory from read-only WiX decompile -x")
+    parser.add_argument("--prior-msi", type=Path)
+    parser.add_argument("--prior-sha256")
     args = parser.parse_args()
+    version_tuple(args.product_version)
+    if bool(args.prior_msi) != bool(args.prior_sha256):
+        parser.error("--prior-msi and --prior-sha256 must be supplied together")
     with args.inventory.open(encoding="utf-8") as stream:
         inventory = json.load(stream)
-    proof = verify(args.msi, inventory)
+    proof = verify(args.msi, inventory, args.product_version)
+    if args.prior_msi:
+        proof["authored_upgrade"] = verifying_upgrade(args.msi, args.prior_msi, args.prior_sha256.lower())
     if args.extracted_files:
         proof["verified_cabinet_files"] = verify_readback(args.extracted_files, inventory["files"])
     with args.msi.open("rb") as stream:

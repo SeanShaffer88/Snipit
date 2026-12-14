@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Structure proof. The synthetic build is refused by LaunchConditions. -->
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
-  <Package Name="Snipit" Manufacturer="Sean Shaffer" Version="0.42.0"
+  <Package Name="Snipit" Manufacturer="Sean Shaffer" Version="$(var.ProductVersion)"
            ProductCode="$(var.ProductCode)" UpgradeCode="{0082ACD8-C8C1-46FF-A838-FFD0A91438CA}"
            Scope="perUser" InstallerVersion="500">
     <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
@@ -19,8 +19,8 @@
             Message="This package is a structure proof. It cannot install Snipit." />
     <?endif?>
 
-    <Launch Condition="Installed OR (Msix64 AND SNIPIT_WINBUILD &gt;= 17763)"
-            Message="Snipit requires 64-bit Windows 10 version 1809 or later." />
+    <Launch Condition="Installed OR (Msix64 AND MsiNTProductType = 1 AND SNIPIT_WINBUILD &gt;= 22000)"
+            Message="This Snipit MSI requires Windows 11 x64 desktop." />
     <Launch Condition="Installed OR NOT ALLUSERS"
             Message="Install Snipit for the current Windows user." />
     <Property Id="SNIPIT_WINBUILD" Secure="yes">
@@ -207,7 +207,16 @@
 
     <CustomAction Id="PrepareSnipitRemoval" FileRef="SnipitExe" ExeCommand="--prepare-msi-removal"
                   Execute="deferred" Impersonate="yes" Return="check" />
+    <!-- Compare the costed private target with the Windows current-user path.
+         These are a property assignment and a failure message, not executables. -->
+    <SetProperty Id="SnipitExpectedRoot" Action="SetSnipitExpectedRoot"
+                 Value="[LocalAppDataFolder]Snipit-Installed\"
+                 After="CostFinalize" Sequence="execute" />
+    <CustomAction Id="RejectSnipitTargetOverride"
+                  Error="This MSI can use only the fixed Snipit-Installed folder in your Windows local app data." />
     <InstallExecuteSequence>
+      <Custom Action="RejectSnipitTargetOverride" After="SetSnipitExpectedRoot"
+              Condition="NOT LocalAppDataFolder OR NOT SnipitMsiRoot OR SnipitMsiRoot ~&lt;&gt; SnipitExpectedRoot" />
       <Custom Action="PrepareSnipitRemoval" After="InstallInitialize"
               Condition='Installed AND REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE' />
     </InstallExecuteSequence>
