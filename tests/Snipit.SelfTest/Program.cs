@@ -13,6 +13,7 @@ Tests.Media();
 Tests.RecordingArtifacts();
 Tests.RecordingCpuFrames();
 Tests.RecordingCpuDuration();
+Tests.RecorderScheduleControls();
 Tests.Hardening();
 Tests.CrashDump();
 Tests.Launch();
