@@ -38,6 +38,7 @@ internal static partial class Program
         TestAnnotationColors();
         TestCropAndAdjustments();
         TestSmallerCopy();
+        TestCanvasResize();
         TestFillSession();
         TestFillToolbarAndKeyboard();
         TestScreenRuler();

@@ -178,6 +178,29 @@ internal sealed class EditSession
         return true;
     }
 
+    public bool ApplyCanvasResize(int width, int height)
+    {
+        if (!CanvasResize.Supports(width, height) || (width == _w && height == _h)) return false;
+
+        double scaleX = (double)width / _w, scaleY = (double)height / _h;
+        var shapes = _shapes.Select(shape => CanvasResize.Relocate(shape, scaleX, scaleY)).ToArray();
+        // Check the result before committing anything: an unusual off-canvas position may no
+        // longer fit the project's valid range after an extreme change in aspect ratio.
+        EditorDocument.ValidateResizeAnnotations(shapes, _nextStep, width, height);
+        var next = ToBgra(CanvasResize.RenderBase(BaseBitmap, width, height));
+        var resized = MakeBitmap(next, width, height);
+
+        Push();
+        _base = next;
+        _w = width;
+        _h = height;
+        _shapes.Clear();
+        _shapes.AddRange(shapes);
+        BaseBitmap = resized;
+        Changed?.Invoke();
+        return true;
+    }
+
     public bool ApplyCrop(RectPx region)
     {
         region = region.Intersect(new RectPx(0, 0, _w, _h));
@@ -312,9 +335,11 @@ internal sealed class EditSession
         BaseBitmap = MakeBitmap();
     }
 
-    private BitmapSource MakeBitmap()
+    private BitmapSource MakeBitmap() => MakeBitmap(_base, _w, _h);
+
+    private static BitmapSource MakeBitmap(byte[] pixels, int width, int height)
     {
-        var bmp = BitmapSource.Create(_w, _h, 96, 96, PixelFormats.Bgra32, null, _base, _w * 4);
+        var bmp = BitmapSource.Create(width, height, 96, 96, PixelFormats.Bgra32, null, pixels, width * 4);
         bmp.Freeze();
         return bmp;
     }
