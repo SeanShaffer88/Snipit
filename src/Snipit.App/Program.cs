@@ -90,6 +90,12 @@ public static class Program
         if (Has("--help") || Has("-h") || Has("/?")) return Print(Usage, 0);
         if (Has("--version")) return Print("Snipit " + Version, 0);
         if (Has("--clean")) return Clean();
+        if (Has("--prepare-msi-removal"))
+        {
+            if (args.Length != 1) return Print("Use --prepare-msi-removal by itself.", 2);
+            var result = MsiRemoval.Prepare(MutexName);
+            return Print(result.Message, result.Exit);
+        }
         if (Has("--restore-printscreen"))
             return Print(PrintScreenKey.RestoreFromFile()
                 ? "Print Screen handed back to Windows."
