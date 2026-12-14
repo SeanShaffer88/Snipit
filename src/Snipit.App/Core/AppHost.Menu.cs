@@ -85,6 +85,8 @@ internal sealed partial class AppHost
             "Open the capture launcher at the top of the screen."), ShowCaptureLauncher);
         _commands.Register(new CommandDef(CommandIds.CaptureToolbox, "Capture…", cap,
             "Open the capture toolbox."), CaptureSessionAsync);
+        _commands.Register(new CommandDef(CommandIds.CaptureMenu, CaptureLauncherWindow.MenuCaptureLabel, cap,
+            "Select an area. Open the menu during the countdown."), CaptureMenuAsync);
         _commands.Register(new CommandDef(CommandIds.CaptureQuickModeToggle, "Quick Mode", cap,
             "Print Screen immediately captures the full-screen target set in Settings and copies and saves the image."),
             ToggleQuickMode, isToggle: true, isChecked: () => _prefs.QuickMode);

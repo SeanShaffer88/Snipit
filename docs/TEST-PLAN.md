@@ -24,7 +24,7 @@ Use an isolated Windows profile with neither `%APPDATA%\Snipit` nor `%APPDATA%\S
 | 8 | All-monitors capture at 100% + 150% | One image, no gaps/overlap; pixel test at monitor seam |
 | 9 | L-shaped arrangement | Union rect correct, gap filled with matte |
 | 10 | One-shot CLI `Snipit --fullscreen` | Clipboard image in < 250 ms, no UI flash |
-| 11 | Delay 3/5/10 s, open a menu during countdown, `Esc` | Menu captured; `Esc` cancels; chip not in image |
+| 11 | From the tray, open **Show capture launcher**, then press Tab and Enter on **Capture a menu**. Drag around the expected menu, release, then open it. Repeat with the default delay off and with it set to 30 s. Cancel one test in the picker and another during the countdown. | Only the selected rectangle and the open menu are in the image. The launcher, outline, and countdown are not in the image. The countdown lasts 5 s when delay is off. Esc cancels without a file or a clipboard change. The normal setting remains unchanged. |
 | 12 | Unplug a monitor during countdown | No crash; capture continues |
 | 13 | `Esc` from every picker, right-click | No leaked hook/timer/overlay (check Task Manager, input stays normal) |
 | 14 | 60 s idle in the menu | Watchdog closes the session |

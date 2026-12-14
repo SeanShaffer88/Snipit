@@ -8,6 +8,14 @@ The editor reuses its named swatches and the current colour application path. Th
 
 **Remembered annotation colour.** Store only the last applied RGB in the existing local settings. Do not load it into the active palette; use it only to fill the chooser. Use the same strict RGB validation for settings and the dialog. An absent or malformed key does not change other settings. Use the current Preferences instance even if Settings replaced it while the editor was open. Cancel skips the save callback. The offscreen test saves to an isolated file, loads a new editor, and verifies the chooser and unchanged default. The hosted editor checks the real Apply and Cancel paths.
 
+## Capture a menu
+
+[PR #127](https://github.com/SeanShaffer88/Snipit/pull/127) adds a focusable action to the existing launcher. It starts the one-area picker, not a new global shortcut. With the delay off, this action waits 5 seconds without changing the saved setting. An offscreen Windows test checks the launcher action, the selected rectangle, the countdown, and both Esc paths.
+
+On 2026-12-14, the [exact pre-merge build](https://github.com/SeanShaffer88/Snipit/commit/2feca587d16a2ad502d6d6ed60f4d5acf70c5f78) passed a live test in one isolated Windows 11 x64 guest. The build SHA-256 was `e551372b4178bc3b9cf79056cfc6b7cde8127c6edbfc6f0f745725eb4c5dc35d`. Tab and Enter started the picker. A real Windows Forms popup opened during the countdown. The 440 × 300 PNG contained all 324 menu marker pixels. All 7,296 pixels sampled inside the observed countdown area matched the fixture background. Esc closed the picker before selection and closed the countdown after selection. Neither cancellation added a file or changed the clipboard.
+
+This guest test used one 1024 × 768 display and the 5-second delay. It did not cover physical displays, mixed DPI, menus in other apps, or a 30-second live countdown. See [the test plan](TEST-PLAN.md) for the repeatable steps.
+
 ## Unreleased work on main
 
 - **Redaction is deliberately not an annotation.** [#110](https://github.com/SeanShaffer88/Snipit/pull/110) first bakes the current visible image, including overlapping annotations, then covers the region. A saved project contains only the current PNG and current annotation list; serializing undo would re-expose private pixels or text. The live-only undo is expected. Release Windows OCR and offscreen document tests must remain green before shipping.

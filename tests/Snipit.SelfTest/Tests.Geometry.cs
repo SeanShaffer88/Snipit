@@ -110,6 +110,10 @@ static partial class Tests
         Check(DelayCycle.Next(0) == 3 && DelayCycle.Next(3) == 5 && DelayCycle.Next(5) == 10 && DelayCycle.Next(10) == 30 && DelayCycle.Next(30) == 0, "0>3>5>10>30>0");
         Check(DelayCycle.Next(7) == 0, "unknown value restarts at 0");
         Check(DelayCycle.Sanitize(4) == 0 && DelayCycle.Sanitize(5) == 5, "sanitize");
+        Check(new[] { int.MinValue, 0, 1, 4, 31, int.MaxValue }.All(d => DelayCycle.ForMenu(d) == 5),
+            "menu capture uses five seconds when the configured delay is off or invalid");
+        Check(DelayCycle.Steps.Where(d => d > 0).All(d => DelayCycle.ForMenu(d) == d),
+            "menu capture keeps supported nonzero delays (3 to 30 seconds)");
 
 
         Tests.Area("RegionGeometry");
