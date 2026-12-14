@@ -12,4 +12,11 @@ public static class DelayCycle
     }
 
     public static int Sanitize(int value) => Steps.Contains(value) ? value : 0;
+
+    /// <summary>A menu always needs time to open. Invalid and disabled settings use five seconds for this capture only.</summary>
+    public static int ForMenu(int configuredSeconds)
+    {
+        int delay = Sanitize(configuredSeconds);
+        return delay > 0 ? delay : 5;
+    }
 }

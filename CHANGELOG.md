@@ -4,6 +4,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [S
 
 ## [Unreleased]
 
+- Select **Capture a menu** in the launcher. Drag around the area, then open the menu during the countdown. Press **Esc** to cancel without saving an image.
+
 ## [0.42.0]
 
 ### Added

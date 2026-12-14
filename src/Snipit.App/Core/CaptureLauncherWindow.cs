@@ -14,9 +14,19 @@ namespace Snipit;
 /// <summary>On-demand launch panel attached to the top of the monitor.</summary>
 internal sealed class CaptureLauncherWindow : Window
 {
-    public CaptureLauncherWindow(MonitorInfo monitor, Action<Action> dispatch,
-        params (string Label, string Glyph, Action Run)[] commands)
+    public const string MenuCaptureLabel = "Capture a menu";
+
+    public CaptureLauncherWindow(MonitorInfo monitor, Action<Action> dispatch, Action<string> runCommand)
     {
+        (string Label, string Glyph, string Id)[] commands =
+        [
+            ("Capture…", "\uE722", CommandIds.CaptureToolbox),
+            (MenuCaptureLabel, "\uE700", CommandIds.CaptureMenu),
+            ("All screens", "\uE7F4", CommandIds.CaptureAllScreens),
+            ("Record screen…", "\uE7C8", CommandIds.RecordScreen),
+            ("Open image…", "\uE8B7", CommandIds.LibraryOpenImage),
+            ("Settings…", "\uE713", CommandIds.AppSettings),
+        ];
         double scale = monitor.Scale;
         Width = Math.Min(690, monitor.Bounds.Width / scale);
         double sideInset = Math.Min(67, Width * 0.16);
@@ -89,7 +99,7 @@ internal sealed class CaptureLauncherWindow : Window
                 button.BorderBrush = primary ? edge : new SolidColorBrush(Color.FromRgb(92, 102, 112));
             }
             AutomationProperties.SetName(button, command.Label);
-            button.Click += (_, _) => dispatch(command.Run);
+            button.Click += (_, _) => dispatch(() => runCommand(command.Id));
             buttons.Children.Add(button);
         }
         content.Children.Add(buttons);

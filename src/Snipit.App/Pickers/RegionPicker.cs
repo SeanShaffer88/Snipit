@@ -14,7 +14,7 @@ internal sealed class RegionPicker : PickerBase
 
     private const int HandleTol = 8, SnapTol = 8;
     private const int MinSelection = 4, DragThreshold = 4;
-    private readonly bool _captureOnRelease, _measureOnly;
+    private readonly bool _captureOnRelease, _measureOnly, _menuCapture;
 
     private Drag _drag;
     private RegionHandle _handle;
@@ -27,10 +27,11 @@ internal sealed class RegionPicker : PickerBase
     private RectPx _union;
     private readonly List<RectPx> _areas = new();
 
-    public RegionPicker(PickerContext ctx, bool captureOnRelease, bool measureOnly = false) : base(ctx)
+    public RegionPicker(PickerContext ctx, bool captureOnRelease, bool measureOnly = false, bool menuCapture = false) : base(ctx)
     {
         _captureOnRelease = captureOnRelease;
         _measureOnly = measureOnly;
+        _menuCapture = menuCapture;
     }
     public override PickMode Mode => PickMode.Region;
 
@@ -39,14 +40,14 @@ internal sealed class RegionPicker : PickerBase
         _union = VirtualDesktop.Union(Ctx.Monitors);
         (_x, _y) = MonitorEnumerator.CursorPos();
 
-        foreach (var w in _measureOnly ? [] : WindowEnumerator.Snapshot())
+        foreach (var w in _measureOnly || _menuCapture ? [] : WindowEnumerator.Snapshot())
         {
             _snapX.Add(w.Frame.X); _snapX.Add(w.Frame.Right);
             _snapY.Add(w.Frame.Y); _snapY.Add(w.Frame.Bottom);
         }
 
         // Frozen frame for the loupe. Only safe when overlays are excluded from capture; otherwise the loupe is skipped.
-        if (!_measureOnly && Ctx.Overlays.AllExcludedFromCapture)
+        if (!_measureOnly && !_menuCapture && Ctx.Overlays.AllExcludedFromCapture)
         {
             try { var cap = CaptureEngine.Capture(_union, Ctx.Monitors, 0xFF000000u); _frozen = cap.Image; _frozenRect = cap.Rect; }
             catch (Exception ex) { Log.Warn("Loupe snapshot failed: " + ex.Message); }
@@ -66,6 +67,11 @@ internal sealed class RegionPicker : PickerBase
         if (_measureOnly)
         {
             Ctx.Overlays.HintAt("Measure area: drag to see the size in pixels. Enter confirms. Esc cancels.", _x, _y);
+            return;
+        }
+        if (_menuCapture)
+        {
+            Ctx.Overlays.HintAt($"Capture a menu: drag to select the area. Open the menu during the {DelayText} countdown. Esc cancels.", _x, _y);
             return;
         }
         Ctx.Overlays.HintAt(_areas.Count > 0
@@ -139,7 +145,7 @@ internal sealed class RegionPicker : PickerBase
         if (h == RegionHandle.None)
         {
             _drag = Drag.New;
-            _stageNewRegion = !_captureOnRelease || _areas.Count > 0 || ShiftDown();
+            _stageNewRegion = !_captureOnRelease || (!_menuCapture && (_areas.Count > 0 || ShiftDown()));
             _anchorX = SnapX(x); _anchorY = SnapY(y);
             _rect = RectPx.Empty;
         }
@@ -181,6 +187,12 @@ internal sealed class RegionPicker : PickerBase
             if (vk == 0x08 && _drag == Drag.None) { _rect = RectPx.Empty; Visuals(); }
             return true;
         }
+        if (_menuCapture)
+        {
+            // No mode switches, multi-area selections or zero delay for this route.
+            return vk is VkEsc or 0x10 or 0x11 or 0x12 or 0x5B or 0x5C or 0xA0 or 0xA1 or 0xA2 or 0xA3 or 0xA4 or 0xA5
+                ? base.HandleKey(vk) : true;
+        }
         if (vk == 0x41) // [A] keep this area and start another
         {
             if (_drag == Drag.None && !_rect.IsEmpty && _areas.Count < AreaMask.MaxAreas) { _areas.Add(_rect); _rect = RectPx.Empty; Visuals(); }
@@ -202,7 +214,7 @@ internal sealed class RegionPicker : PickerBase
         var areas = new List<RectPx>(_areas);
         if (!_rect.IsEmpty) areas.Add(_rect);
         if (areas.Count == 0) return;
-        if (areas.Count == 1) { Finish(PickOutcome.Picked(new PickResult(areas[0], new CaptureMeta("Region")))); return; }
+        if (areas.Count == 1) { Finish(PickOutcome.Picked(new PickResult(areas[0], new CaptureMeta(_menuCapture ? "Menu" : "Region")))); return; }
         Finish(PickOutcome.Picked(new PickResult(AreaMask.Bounds(areas), new CaptureMeta("Multi-area"), Areas: areas)));
     }
 }
