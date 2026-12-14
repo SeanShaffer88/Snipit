@@ -18,7 +18,7 @@ namespace Snipit;
 /// <see cref="UndoBudget{T}"/> that evicts the oldest states once the total passes the
 /// ceiling. The newest state is always kept, so the last edit is never lost.
 /// </remarks>
-internal sealed class EditSession
+internal sealed partial class EditSession
 {
     private sealed record Memento(byte[] Base, IReadOnlyList<EditShape> Shapes, int Width, int Height, int NextStep, long Bytes);
 

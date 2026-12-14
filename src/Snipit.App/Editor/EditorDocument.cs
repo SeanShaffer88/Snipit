@@ -134,7 +134,7 @@ internal static class EditorDocument
     {
         if (data.Shapes is null || data.Shapes.Length > MaxShapes || data.NextStep is < 1 or > MaxSteps)
             throw new InvalidDataException("The project annotation list is not valid.");
-        double range = Math.Max(width, height) * 4d + 1024;
+        double range = CoordinateLimit(width, height);
         bool Coordinate(double value) => double.IsFinite(value) && Math.Abs(value) <= range;
         foreach (EditShape? shape in data.Shapes)
         {
@@ -147,6 +147,8 @@ internal static class EditorDocument
                 throw new InvalidDataException("One or more project annotations are not valid.");
         }
     }
+
+    internal static double CoordinateLimit(int width, int height) => Math.Max(width, height) * 4d + 1024;
 
     private static bool ContainsOnlyHex(this ReadOnlySpan<char> text)
     {

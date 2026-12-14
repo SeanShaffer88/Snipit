@@ -42,6 +42,8 @@ internal static partial class Program
         TestCanvasResize();
         TestFillSession();
         TestFillToolbarAndKeyboard();
+        TestStripCut();
+        TestTextWatermark();
         TestScreenRuler();
         TestMsiRemoval();
         Console.WriteLine("Offscreen MSI Print Screen recovery proofs passed.");
