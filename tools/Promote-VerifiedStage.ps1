@@ -39,13 +39,16 @@ else {
     & gh api "repos/$repo/actions/artifacts/$($files[0].id)/zip" > $zipPath
 }
 Require ((Get-Item -LiteralPath $zipPath).Length -eq $files[0].size_in_bytes -and (Sha $zipPath) -ceq $ArchiveSha) 'Downloaded archive differs.'
-$setupName = "Snipit-v$Version-x64-Setup.exe"
 $pafName = "SnipitPortable_$Version.paf.exe"
-$stagePaths = @("dist-installer/$setupName", "dist-installer/$pafName", 'dist-installer/SHA256SUMS.txt', 'release-notes.md')
-$allow = @($stagePaths + 'stage-receipt.json')
 $zip = [IO.Compression.ZipFile]::OpenRead($zipPath)
 try {
     $entries = @($zip.Entries | Where-Object { $_.FullName -cne 'dist-installer/' -or $_.Length -ne 0 })
+    $standardNames = @("dist-installer/Snipit-v$Version-x64-Setup.exe", "dist-installer/Snipit-v$Version-x64-Setup.msi")
+    $standard = @($entries | Where-Object { $standardNames -ccontains $_.FullName })
+    Require ($standard.Count -eq 1) 'The stage must contain exactly one supported standard installer.'
+    $setupName = [IO.Path]::GetFileName($standard[0].FullName)
+    $stagePaths = @($standard[0].FullName, "dist-installer/$pafName", 'dist-installer/SHA256SUMS.txt', 'release-notes.md')
+    $allow = @($stagePaths + 'stage-receipt.json')
     Require ($entries.Count -eq $allow.Count) 'Unexpected files in the stage archive.'
     foreach ($name in $allow) {
         $entry = @($entries | Where-Object FullName -CEQ $name)
