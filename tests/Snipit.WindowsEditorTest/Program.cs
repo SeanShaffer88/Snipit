@@ -43,6 +43,7 @@ internal static partial class Program
         TestFillSession();
         TestFillToolbarAndKeyboard();
         TestStripCut();
+        TestTextWatermark();
         TestScreenRuler();
         TestMenuCapture();
         Console.WriteLine("Offscreen menu-capture launcher and cancellation proofs passed.");

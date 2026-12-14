@@ -9,6 +9,7 @@ static partial class Tests
     {
         TestFill();
         TestStripCut();
+        TestWatermarkBlend();
         Tests.Area("AreaMask");
         {
             var a1 = new RectPx(10, 10, 4, 4); var a2 = new RectPx(30, 20, 5, 5);

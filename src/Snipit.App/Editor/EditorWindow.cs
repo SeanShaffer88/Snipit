@@ -306,6 +306,7 @@ internal sealed partial class EditorWindow : Window
         Tool("Pen", EditTool.Pen, "Pen: drag to draw a freehand stroke.");
         Tool("Highlight", EditTool.Highlight, "Highlight: drag a translucent box over part of the image.");
         Tool("Text", EditTool.Text, "Text: click, type, press Enter. Emojis work too.");
+        bar.Children.Add(BuildWatermarkButton());
         Tool("Callout", EditTool.Callout, "Callout: drag from the point of interest to the label, type, and press Enter.");
         Tool("Step 1", EditTool.Step, "Numbered step: click to place the next number.");
         Tool("Crop", EditTool.Crop, "Keep only the area you select. Existing annotations become part of the image. Undo restores the full image.");
