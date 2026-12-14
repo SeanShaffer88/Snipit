@@ -29,7 +29,8 @@ internal sealed class RecorderWindow : Window
     private readonly Button _pickBtn = new() { Content = "Pick region…", Padding = new Thickness(14, 5, 14, 5) };
     private readonly TextBlock _regionInfo = new() { TextWrapping = TextWrapping.Wrap, Foreground = TesselTheme.Muted, Margin = new Thickness(0, 4, 0, 0) };
     private readonly TextBox _maxMin = new(), _maxMb = new(), _at = new(), _dur = new();
-    private readonly Button _scheduleBtn = new() { Content = "Schedule", Padding = new Thickness(14, 5, 14, 5) };
+    private readonly Button _scheduleBtn = new() { Padding = new Thickness(14, 5, 14, 5) };
+    private RecorderScheduleButton _shownSchedule;
     private readonly ComboBox _monitor = new(), _fps = new(), _quality = new(), _format = new(), _size = new();
     private readonly CheckBox _region = new() { Content = "Record a region instead of the whole monitor" };
     private readonly CheckBox _sysAudio = new() { Content = "System sound" };
@@ -210,21 +211,31 @@ internal sealed class RecorderWindow : Window
         _status.Text = "Recording region set.";
     }
 
+    private void RefreshScheduleButton()
+    {
+        _shownSchedule = new(_isScheduled());
+        _scheduleBtn.Content = _shownSchedule.Label;
+    }
+
     private void OnSchedule()
     {
         _error.Text = "";
-        if (_isScheduled())
+        switch (_shownSchedule.ResolveClick(_isScheduled()))
         {
-            _cancelSchedule();
-            _scheduleBtn.Content = "Schedule";
-            _status.Text = "Schedule cancelled.";
-            return;
+            case RecorderScheduleClick.RefreshOnly:
+                Refresh();
+                return;
+            case RecorderScheduleClick.Cancel:
+                _cancelSchedule();
+                RefreshScheduleButton();
+                _status.Text = "Schedule cancelled.";
+                return;
         }
         var req = BuildRequest(out var error);
         if (req is null) { _error.Text = error; return; }
         string? err = _schedule(req, _at.Text.Trim(), _dur.Text.Trim());
+        RefreshScheduleButton();
         if (err is not null) { _error.Text = err; return; }
-        _scheduleBtn.Content = "Cancel schedule";
         _status.Text = $"Scheduled: starts at {_at.Text.Trim()}, runs {_dur.Text.Trim()} min.";
     }
 
@@ -259,7 +270,7 @@ internal sealed class RecorderWindow : Window
         _toggle.Content = recording ? "Stop recording" : "Start recording";
         _pauseBtn.Content = paused ? "Resume" : "Pause";
         _pauseBtn.IsEnabled = recording;
-        if (recording && !_isScheduled()) _scheduleBtn.Content = "Schedule";
+        RefreshScheduleButton();
         bool gif = _format.SelectedItem as string == "GIF";
         _monitor.IsEnabled = !recording; _fps.IsEnabled = !recording; _quality.IsEnabled = !recording && !gif; _format.IsEnabled = !recording;
         _sysAudio.IsEnabled = !recording && !gif; _mic.IsEnabled = !recording && !gif;
