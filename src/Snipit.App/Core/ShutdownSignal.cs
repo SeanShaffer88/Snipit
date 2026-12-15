@@ -30,15 +30,16 @@ internal sealed class ShutdownSignal : IDisposable
 
     private readonly HwndSource _source;
     private readonly Action _shutdown;
-    private bool _fired;
+    private bool _fired, _queryPending;
+    private readonly Action<bool>? _sessionQuery;
 
     /// <summary>
     /// Creates the window. Never throws: if the window cannot be made (or the caller has no window
     /// system yet), the caller keeps working and a close request falls back to being killed.
     /// </summary>
-    public static ShutdownSignal? TryCreate(Action shutdown)
+    public static ShutdownSignal? TryCreate(Action shutdown, Action<bool>? sessionQuery = null)
     {
-        try { return new ShutdownSignal(shutdown); }
+        try { return new ShutdownSignal(shutdown, sessionQuery); }
         catch (Exception ex)
         {
             Log.Error("Could not create the close-request window; an installer upgrade will have to terminate this process", ex);
@@ -46,9 +47,10 @@ internal sealed class ShutdownSignal : IDisposable
         }
     }
 
-    private ShutdownSignal(Action shutdown)
+    private ShutdownSignal(Action shutdown, Action<bool>? sessionQuery)
     {
         _shutdown = shutdown;
+        _sessionQuery = sessionQuery;
         var parameters = new HwndSourceParameters("SnipitCloseWindow")
         {
             // A real top-level window (no parent), but never visible and never a taskbar entry.
@@ -67,14 +69,22 @@ internal sealed class ShutdownSignal : IDisposable
     {
         if (msg == NativeMethods.WM_QUERYENDSESSION)
         {
-            // Windows asks before it ends the session. The answer is always
-            // yes; the real work runs on WM_ENDSESSION.
+            if (!_fired && !_queryPending)
+            {
+                _queryPending = true;
+                _sessionQuery?.Invoke(true);
+            }
             handled = true;
             return new IntPtr(1);
         }
         if (msg == NativeMethods.WM_ENDSESSION)
         {
-            if (wParam == IntPtr.Zero) return IntPtr.Zero;   // the end was called off
+            if (wParam == IntPtr.Zero)
+            {
+                if (_queryPending && !_fired) _sessionQuery?.Invoke(false);
+                _queryPending = false;
+                return IntPtr.Zero;
+            }
             handled = true;
             if (_fired) return IntPtr.Zero;   // one shutdown is enough; the host may already be going
             _fired = true;

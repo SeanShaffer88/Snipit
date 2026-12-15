@@ -127,11 +127,20 @@ internal sealed partial class AppHost : IDisposable
         _hotkeys.RegisterPrintScreen();
         // Let an installer upgrade over us: it closes a running copy with WM_CLOSE and then waits
         // five seconds, and a tray app with no window would hear nothing and be killed.
-        _closeSignal = ShutdownSignal.TryCreate(() => Application.Current?.Dispatcher.BeginInvoke(() =>
+        _closeSignal = ShutdownSignal.TryCreate(() =>
         {
-            if (_disposed) return;
-            Application.Current?.Shutdown();
-        }));
+            if (_videoBridge is { } bridge)
+            {
+                // Windows may end the process as soon as WM_ENDSESSION returns.
+                bridge.SealExternalShutdown();
+                RestorePrintScreenOnExit();
+            }
+            Application.Current?.Dispatcher.BeginInvoke(() =>
+            {
+                if (!_disposed) Application.Current?.Shutdown();
+            });
+        }, _videoBridge is null ? null : HandleSessionQuery);
+        if (_videoBridge is not null) Application.Current.Dispatcher.ShutdownStarted += OnVideoDispatcherShutdown;
         if (warn is not null) Notify("Snipit", warn, null);
         MonitorEnumerator.Refresh();
         Log.Info("Snipit started");
@@ -140,10 +149,48 @@ internal sealed partial class AppHost : IDisposable
 
     private bool _disposed;
 
+    private bool _resumePrintScreen;
+    private int? _releasedPrintScreen;
+
+    private void HandleSessionQuery(bool ending)
+    {
+        _videoBridge!.SetSessionEnding(ending);
+        try
+        {
+            if (ending)
+            {
+                _resumePrintScreen = _prefs.PrintScreenPriorRecorded && PrintScreenKey.Read() == 0;
+                _releasedPrintScreen = PrintScreenKey.Prior(_prefs.PrintScreenSnippingPrior);
+                RestorePrintScreenOnExit();
+            }
+            else if (_resumePrintScreen)
+            {
+                _resumePrintScreen = false;
+                if (PrintScreenKey.Read() != _releasedPrintScreen) return;
+                _prefs.PrintScreenSnippingPrior = _releasedPrintScreen ?? -1;
+                _prefs.PrintScreenPriorRecorded = true;
+                SavePrefs();
+                PrintScreenKey.Write(0);
+            }
+        }
+        catch (Exception ex) { Log.Error("Could not update Print Screen during session change", ex); }
+    }
+
+    private void RestorePrintScreenOnExit()
+    {
+        try { if (PrintScreenKey.Restore(_prefs)) SavePrefs(); }
+        catch (Exception ex) { Log.Error("Could not restore the Print Screen switch on exit", ex); }
+    }
+
     public void Dispose()
     {
         if (_disposed) return;
         _disposed = true;
+        if (_videoBridge is { } bridge)
+        {
+            bridge.SealExternalShutdown(); // State only. Never join a dispatcher continuation here.
+            if (Application.Current is { } app) app.Dispatcher.ShutdownStarted -= OnVideoDispatcherShutdown;
+        }
         _captureLauncher?.Close();
         _trayOverlay?.Close();
         _exportWindow?.Close();
@@ -166,8 +213,7 @@ internal sealed partial class AppHost : IDisposable
         // switch to the state recorded before the override, and clear the record so
         // the next start records fresh. A crash skips this — the record survives, so
         // the next clean exit still restores the true original state.
-        try { if (PrintScreenKey.Restore(_prefs)) SavePrefs(); }
-        catch (Exception ex) { Log.Error("Could not restore the Print Screen switch on exit", ex); }
+        RestorePrintScreenOnExit();
         _uia.Dispose();
         // Release the WinRT OCR engine: the tray process may outlive its last read by hours.
         OcrService.ReleaseEngine();

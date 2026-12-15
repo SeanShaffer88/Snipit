@@ -32,11 +32,23 @@ internal sealed class GifRecorder : IRecording
     private byte[]? _canvas;
     private readonly RecordingOutput _output;
     private LimitWatcher? _watcher;
+    private WindowGifBudget? _budget;
+    private long _windowBytes;
+    private System.Threading.Timer? _windowTimer;
+    private string? _limitReason;
+
+    private void EndClip(string reason)
+    {
+        if (Interlocked.CompareExchange(ref _limitReason, reason, null) is null) LimitReached?.Invoke();
+    }
     private readonly PauseClock _clock = new();
     private TimeSpan? _base;
     private TimeSpan _lastTs;
     private int _composed, _frames;
     private bool _stopping;
+
+    public string? WindowStopReason => Volatile.Read(ref _limitReason) ?? _stream.StopReason;
+    private void OnWindowEnded() => LimitReached?.Invoke();
 
     public string OutputPath { get; }
     public TimeSpan Elapsed => _lastTs;
@@ -62,9 +74,9 @@ internal sealed class GifRecorder : IRecording
     }
 
     public static async Task<GifRecorder?> StartAsync(MonitorInfo monitor, string outputPath, int fps, RectPx? crop = null,
-        WebcamOptions? webcam = null, int maxSeconds = 0, long maxBytes = 0, string? sizeName = null)
+        WebcamOptions? webcam = null, int maxSeconds = 0, long maxBytes = 0, string? sizeName = null, Action<RecordingOutput>? trackPendingOutput = null, WindowRecorderIdentity? target = null)
     {
-        var stream = WgcStream.CreateMonitor(monitor);
+        var stream = target is { } chosen ? WgcStream.CreateWindow(chosen) : WgcStream.CreateMonitor(monitor);
         if (stream is null) return null;
         WebcamCapture? cam = null;
         RecordingOutput? output = null;
@@ -73,7 +85,8 @@ internal sealed class GifRecorder : IRecording
         try
         {
             RecordingBgraLayout.Create(stream.Size.Width, stream.Size.Height).ResolveCrop(crop);
-            output = new RecordingOutput(outputPath, gif: true);
+            output = new RecordingOutput(outputPath, gif: true, allowPendingDelete: trackPendingOutput is not null);
+            trackPendingOutput?.Invoke(output);
             if (webcam is { Enabled: true })
             {
                 cam = await WebcamCapture.StartAsync();
@@ -81,9 +94,17 @@ internal sealed class GifRecorder : IRecording
             }
             rec = new GifRecorder(stream, output, Math.Min(RecordingPlan.ClampFps(fps), RecordingPlan.MaxGifFps),
                 crop, cam, webcam, RecordingSize.Sanitize(sizeName));
+            if (target.HasValue)
+            {
+                rec._budget = new WindowGifBudget();
+                rec._windowBytes = maxBytes > 0 ? Math.Min(WindowGifBudget.MaxBytes, maxBytes) : WindowGifBudget.MaxBytes;
+                rec._windowTimer = new System.Threading.Timer(_ => rec.EndClip("The window GIF reached its time limit."),
+                    null, TimeSpan.FromSeconds(WindowGifBudget.MaxSeconds), Timeout.InfiniteTimeSpan);
+            }
+            stream.WindowEnded += rec.OnWindowEnded;
             stream.FrameReady += rec.OnFrame;
             stream.StartCapture(serializeCpuCallbacks: true);
-            if (maxSeconds > 0 || maxBytes > 0)
+            if (!target.HasValue && (maxSeconds > 0 || maxBytes > 0))
             {
                 rec._watcher = new LimitWatcher(maxSeconds, maxBytes, () => new FileInfo(output.ScratchPath).Length);
                 rec._watcher.Reached += () => rec.LimitReached?.Invoke();
@@ -107,10 +128,14 @@ internal sealed class GifRecorder : IRecording
         {
             lock (_gate)
             {
-                if (_stopping || _clock.IsPaused) return;
+                if (_stopping || WindowStopReason is not null || _clock.IsPaused) return;
                 _base ??= frame.SystemRelativeTime;
                 var ts = _clock.MediaTime(frame.SystemRelativeTime - _base.Value);
-                if (_writer is not null && ts - _lastTs < _interval * 0.9) return;
+                if (_budget is not null)
+                {
+                    if (!_budget.CanAccept(ts)) return;
+                }
+                else if (_writer is not null && ts - _lastTs < _interval * 0.9) return;
                 var canvas = _pixels.Compose(_stream, frame, _crop, _webcam, _webcamOpts, out int w, out int h, _canvas);
                 if (canvas is null) return;
                 _composed++;
@@ -145,12 +170,22 @@ internal sealed class GifRecorder : IRecording
         var indexed = new FormatConvertedBitmap(bmp, PixelFormats.Indexed8, BitmapPalettes.Halftone256, 0);
         var indices = new byte[w * h];
         indexed.CopyPixels(indices, w, 0);
-        _writer!.AddFrame(indices, delayCs);
+        if (_budget is null) _writer!.AddFrame(indices, delayCs);
+        else
+        {
+            if (!_writer!.TryAddFrame(indices, _budget.Admit(_lastTs), _windowBytes))
+            {
+                EndClip("The window GIF reached its file size limit.");
+                return;
+            }
+            if (_budget.Full) EndClip("The window GIF reached its playback duration limit.");
+        }
         _frames++;
     }
 
     public async Task StopAsync()
     {
+        _windowTimer?.Dispose();
         _stream.FrameReady -= OnFrame;
         _pixels.RequestStop();
         await Task.Run(_stream.DrainCpuCallbacks).ConfigureAwait(false);
@@ -168,6 +203,7 @@ internal sealed class GifRecorder : IRecording
 
     public void Dispose()
     {
+        _windowTimer?.Dispose();
         _stream.FrameReady -= OnFrame;
         _watcher?.Dispose();
         _pixels.RequestStop();

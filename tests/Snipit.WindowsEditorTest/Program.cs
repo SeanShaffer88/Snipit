@@ -15,8 +15,14 @@ using Snipit.Native;
 internal static partial class Program
 {
     [STAThread]
-    private static void Main()
+    private static void Main(string[] args)
     {
+        if (args is ["--recorder-window"])
+        {
+            TestWindowGifLimits();
+            TestRecorderWindow();
+            return;
+        }
         var session = CreateSession();
         var before = session.Flatten();
         var beforeUndoDepth = session.HistoryDepth;
@@ -50,6 +56,104 @@ internal static partial class Program
         TestMenuCapture();
         Console.WriteLine("Offscreen menu-capture launcher and cancellation proofs passed.");
         Console.WriteLine("Offscreen editor privacy, editable project, drawing, Fill, and measurement proofs passed.");
+    }
+
+    private static void TestWindowGifLimits()
+    {
+        var palette = new byte[768];
+        var budget = new WindowGifBudget();
+        Require(!budget.CanAccept(TimeSpan.FromSeconds(10)), "The ten-second timestamp is excluded.");
+        using var timed = new MemoryStream();
+        int accepted = 0;
+        using (var writer = new GifWriter(timed, 16, 16, palette))
+        {
+            for (int ms = 0; ms <= 11000; ms++)
+            {
+                var time = TimeSpan.FromMilliseconds(ms);
+                if (!budget.CanAccept(time)) continue;
+                Require(ms >= (accepted * 125), "Capture exceeded eight frames per second.");
+                writer.AddFrame(new byte[256], budget.Admit(time));
+                accepted++;
+            }
+        }
+        timed.Position = 0;
+        var frames = new GifBitmapDecoder(timed, BitmapCreateOptions.None, BitmapCacheOption.OnLoad).Frames;
+        var delays = frames.Select(f => Convert.ToInt32(((BitmapMetadata)f.Metadata).GetQuery("/grctlext/Delay"))).ToList();
+        Require(frames.Count == accepted && frames.Count > 70 && delays.All(d => d >= 13) && delays.Sum() <= 1000,
+            "Decoded GIF delays must respect the rate and duration caps.");
+
+        using var sized = new MemoryStream();
+        var noise = new byte[960 * 540];
+        var random = new Random(2351);
+        int written = 0;
+        using (var writer = new GifWriter(sized, 960, 540, palette))
+        {
+            while (written < 80)
+            {
+                random.NextBytes(noise);
+                long before = sized.Length;
+                if (!writer.TryAddFrame(noise, 13, WindowGifBudget.MaxBytes))
+                {
+                    Require(sized.Length == before, "A rejected frame must leave the stream intact.");
+                    break;
+                }
+                written++;
+            }
+        }
+        Require(written is > 0 and < 80 && sized.Length <= WindowGifBudget.MaxBytes &&
+            sized.Length > 15 * 1024 * 1024, "High-entropy GIF must stop at the byte budget.");
+        sized.Position = 0;
+        Require(new GifBitmapDecoder(sized, BitmapCreateOptions.None, BitmapCacheOption.OnLoad).Frames.Count == written,
+            "Size-limited GIF must reopen with all complete frames.");
+        Console.WriteLine($"Decoded bounded GIFs: {accepted} frames, {delays.Sum()} hundredths; {written} noise frames, {sized.Length} bytes.");
+    }
+
+    private static void TestRecorderWindow()
+    {
+        var monitor = new MonitorInfo(0, new RectPx(0, 0, 640, 480), 96, true, "Fixture");
+        foreach (bool pilot in new[] { false, true })
+        {
+            int calls = 0;
+            bool scheduled = true;
+            var window = new RecorderWindow(new[] { monitor }, new Preferences(),
+                _ => { calls++; return Task.FromResult<string?>(null); }, () => Task.CompletedTask,
+                _ => { }, () => (false, null, TimeSpan.Zero, false), (_, _, _) => null,
+                () => scheduled = false, () => scheduled, () => Task.FromResult<RectPx?>(null), _ => { }, _ => { }, pilot);
+            try
+            {
+                var scroll = (ScrollViewer)window.Content;
+                var controls = ((Grid)scroll.Content).Children;
+                scroll.Measure(new Size(500, 360));
+                scroll.Arrange(new Rect(0, 0, 500, 360));
+                scroll.UpdateLayout();
+                Require(scroll.ScrollableHeight > 0, "Recorder settings must scroll on a short display.");
+                scroll.ScrollToBottom();
+                scroll.UpdateLayout();
+                Require(scroll.VerticalOffset > 0, "The bottom of the Recorder form must be reachable.");
+
+                var format = controls.OfType<ComboBox>().Single(c => c.Items.Contains("MP4"));
+                Require(format.Items.Contains("Window GIF") == pilot, "Window GIF must require the explicit pilot.");
+                Require(AutomationProperties.GetLabeledBy(format) is TextBlock { Text: "Format" },
+                    "The Recorder format must have an accessible label.");
+                if (!pilot) continue;
+                format.SelectedItem = "Window GIF";
+                var schedule = controls.OfType<Button>().Single(b => Equals(b.Content, "Cancel schedule"));
+                Require(schedule.IsEnabled, "An existing schedule must remain cancellable in Window GIF mode.");
+                schedule.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Require(!scheduled && !schedule.IsEnabled, "Cancel must disarm the pending schedule and update the control.");
+                format.SelectedItem = "MP4";
+                Require(schedule.IsEnabled, "Switching back to MP4 must restore scheduling.");
+                format.SelectedItem = "Window GIF";
+                Require(!schedule.IsEnabled,
+                    "Manual-only Window GIF should not offer to arm a schedule.");
+                var start = controls.OfType<Button>().Single(b => Equals(b.Content, "Start recording"));
+                start.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Require(calls == 0 && controls.OfType<TextBlock>().Any(t => t.Text == "Choose the window to record."),
+                    "An empty window selection must never start monitor recording.");
+            }
+            finally { window.Close(); }
+        }
+        Console.WriteLine("Recorder window verified default options and rejected empty window selection.");
     }
 
     private static void TestAnnotationColors()

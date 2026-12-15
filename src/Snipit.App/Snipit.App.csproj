@@ -32,5 +32,9 @@
          framework ignores SelectionTextBrush, and the opaque Carmine highlight then paints
          over the selected text and hides it. False = non-adorner rendering. -->
     <RuntimeHostConfigurationOption Include="Switch.System.Windows.Controls.Text.UseAdornerForTextboxSelectionRendering" Value="false" />
+    <RuntimeHostConfigurationOption Include="Snipit.ExperimentalWindowGif" Value="true"
+                                    Condition="'$(SnipitWindowGifPilot)' == 'true' and '$(SnipitRecorderAdmissionPilot)' == 'true'" />
+    <RuntimeHostConfigurationOption Include="Snipit.ExperimentalRecorderAdmission" Value="true"
+                                    Condition="'$(SnipitRecorderAdmissionPilot)' == 'true'" />
   </ItemGroup>
 </Project>

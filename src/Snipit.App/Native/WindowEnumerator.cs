@@ -30,6 +30,15 @@ internal static class WindowEnumerator
         return list;
     }
 
+    internal static WindowRecorderObservation? Observe(WindowRecorderIdentity target)
+    {
+        var entry = Snapshot().FirstOrDefault(w => w.Hwnd == target.Handle);
+        if (entry is null) return null;
+        uint thread = NativeMethods.GetWindowThreadProcessId(entry.Hwnd, out uint pid);
+        if (pid != entry.ProcessId || new WindowRecorderIdentity(entry.Hwnd, pid, thread) != target) return null;
+        return new(target, true, false, false, false, entry.Frame.Width, entry.Frame.Height);
+    }
+
     public static RectPx FrameOf(IntPtr h)
     {
         NativeMethods.RECT r;

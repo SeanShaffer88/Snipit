@@ -35,7 +35,7 @@ internal static class PrintScreenKey
     public static bool Restore(Preferences prefs)
     {
         if (!prefs.PrintScreenPriorRecorded) return false;
-        Write(Prior(prefs.PrintScreenSnippingPrior));
+        if (Read() == 0) Write(Prior(prefs.PrintScreenSnippingPrior));
         prefs.PrintScreenPriorRecorded = false;
         prefs.PrintScreenSnippingPrior = -1;
         return true;

@@ -17,7 +17,7 @@ namespace Snipit;
 internal sealed record AudioOptions(bool System, bool Mic);
 
 /// <summary>Everything the Recorder window asks the host to start — one object so the surface and the host stay in step.</summary>
-internal sealed record RecordRequest(MonitorInfo Monitor, bool UseRegion, int Fps, bool SystemAudio, bool Mic, string Quality, bool Webcam, string WebcamCorner, bool WebcamMirror, bool WebcamRound, int MaxMinutes, int MaxMb, bool Gif, string SizeName, RectPx? RegionRect = null);
+internal sealed record RecordRequest(MonitorInfo Monitor, bool UseRegion, int Fps, bool SystemAudio, bool Mic, string Quality, bool Webcam, string WebcamCorner, bool WebcamMirror, bool WebcamRound, int MaxMinutes, int MaxMb, bool Gif, string SizeName, RectPx? RegionRect = null, WindowRecorderIdentity? Window = null);
 
 /// <summary>Webcam picture-in-picture: the overlay forces the pixel path so frames can be composited.</summary>
 internal sealed record WebcamOptions(bool Enabled, string Corner, bool Mirrored = false, bool Round = false);
@@ -94,8 +94,9 @@ internal sealed class ScreenRecorder : IRecording
     }
 
     /// <summary>crop, when given, is a monitor-relative rectangle recorded through the pixel path.</summary>
-    public static async Task<ScreenRecorder?> StartAsync(MonitorInfo monitor, string outputPath, int fps, RectPx? crop = null, AudioOptions? audio = null, string? qualityName = null, WebcamOptions? webcam = null, int maxSeconds = 0, long maxBytes = 0, string? sizeName = null, TimeSpan requestedDuration = default)
+    public static async Task<ScreenRecorder?> StartAsync(MonitorInfo monitor, string outputPath, int fps, RectPx? crop = null, AudioOptions? audio = null, string? qualityName = null, WebcamOptions? webcam = null, int maxSeconds = 0, long maxBytes = 0, string? sizeName = null, TimeSpan requestedDuration = default, CancellationToken startupToken = default, Action<RecordingOutput>? trackPendingOutput = null)
     {
+        startupToken.ThrowIfCancellationRequested();
         var stream = WgcStream.CreateMonitor(monitor);
         if (stream is null) return null;
 
@@ -114,6 +115,7 @@ internal sealed class ScreenRecorder : IRecording
                 else crop ??= new RectPx(0, 0, stream.Size.Width, stream.Size.Height); // compositing needs the pixel path
             }
 
+            startupToken.ThrowIfCancellationRequested();
             if (crop is { } c)
             {
                 var area = RecordingBgraLayout.Create(stream.Size.Width, stream.Size.Height).ResolveCrop(c);
@@ -121,7 +123,8 @@ internal sealed class ScreenRecorder : IRecording
                 if (ew < 16 || eh < 16) throw new InvalidDataException("The recording area is too small.");
                 crop = new RectPx(area.X, area.Y, ew, eh);
             }
-            video = new RecordingOutput(outputPath, gif: false);
+            video = new RecordingOutput(outputPath, gif: false, allowPendingDelete: trackPendingOutput is not null);
+            trackPendingOutput?.Invoke(video);
             // Audio tracks have their own scratch folder. The video always
             // stays beside its final destination until encoding is complete.
             bool sysOpened = false, micOpened = false;
@@ -169,7 +172,9 @@ internal sealed class ScreenRecorder : IRecording
             profile.Audio = null;
             recorder._profile = profile;
             var transcoder = new MediaTranscoder { HardwareAccelerationEnabled = true };
-            var prep = await transcoder.PrepareMediaStreamSourceTranscodeAsync(source, video.Stream.AsRandomAccessStream(), profile);
+            var preparing = transcoder.PrepareMediaStreamSourceTranscodeAsync(source, video.Stream.AsRandomAccessStream(), profile);
+            var prep = await preparing.AsTask(startupToken).ConfigureAwait(!startupToken.CanBeCanceled);
+            startupToken.ThrowIfCancellationRequested();
             if (!prep.CanTranscode) throw new InvalidOperationException("The recording encoder could not start: " + prep.FailureReason);
             recorder._transcode = prep.TranscodeAsync().AsTask(recorder._transcodeCancel.Token);
             if (maxSeconds > 0 || maxBytes > 0)

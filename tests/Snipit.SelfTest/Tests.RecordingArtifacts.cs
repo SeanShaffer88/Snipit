@@ -23,6 +23,20 @@ internal static partial class Tests
             Check(!File.Exists(scratch) && !File.Exists(final) && File.ReadAllText(foreign) == "not ours",
                 "recording: cleanup removes only our scratch");
 
+            if (OperatingSystem.IsWindows())
+            {
+                string moved = Path.Combine(root.FullName, "renamed-pending.mp4");
+                using (var pendingOutput = new RecordingOutput(final, gif: false, allowPendingDelete: true))
+                {
+                    scratch = pendingOutput.ScratchPath;
+                    File.Move(scratch, moved);
+                    File.WriteAllText(scratch, "replacement");
+                    pendingOutput.DiscardPending();
+                }
+                Check(!File.Exists(moved) && File.ReadAllText(scratch) == "replacement",
+                    "recording: session-end cleanup follows the owned handle and preserves replacement bytes");
+            }
+
             File.WriteAllText(final, "before");
             Check(Throws<IOException>(() => { using var prior = new RecordingOutput(final, gif: false); }),
                 "recording: an existing destination cannot be opened for replacement");
