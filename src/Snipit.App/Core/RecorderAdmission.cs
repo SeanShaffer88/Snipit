@@ -25,6 +25,11 @@ internal sealed class RecorderAdmission<TSession> where TSession : class
 {
     internal sealed class Lease(RecorderLane lane, WindowRecorderIdentity? target, Task<RecorderResult> completion)
     {
+        private readonly CancellationTokenSource _startup = new();
+        internal CancellationToken StartupToken => _startup.Token;
+        // CancelAsync marks the token immediately and runs native registrations
+        // outside the admission lock. Forced shutdown must never wait for them.
+        internal Task CancelStartupAsync() => _startup.CancelAsync();
         internal RecorderLane Lane { get; } = lane;
         internal WindowRecorderIdentity? Target { get; } = target;
         internal Task<RecorderResult> Completion { get; } = completion;
@@ -156,7 +161,11 @@ internal sealed class RecorderAdmission<TSession> where TSession : class
                 CompleteLocked(new(RecorderOutcome.Cancelled));
                 return new(RecorderStopAction.CancelArm, owner, null);
             case RecorderPhase.Starting:
-                if (_startInvoked) _phase = RecorderPhase.CancelStarting;
+                if (_startInvoked)
+                {
+                    _phase = RecorderPhase.CancelStarting;
+                    _ = owner.CancelStartupAsync();
+                }
                 else CompleteLocked(new(RecorderOutcome.Cancelled));
                 return new(RecorderStopAction.CancelStart, owner, null);
             case RecorderPhase.Active:

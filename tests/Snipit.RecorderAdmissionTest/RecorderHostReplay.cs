@@ -155,6 +155,25 @@ internal static class RecorderHostReplay
             && forced.ReserveManual(false) is null && forcedOwner.Completion.IsCompleted,
             "Discard and terminal completion do not need to post to a dead dispatcher after backend creation.");
 
+        var preparing = new RecorderHostBridge<Session>();
+        var preparingOwner = preparing.ReserveManual(false)!;
+        var cleanup = Gate<bool>();
+        var cancelled = Gate<bool>();
+        async Task<Session?> PrepareEncoder()
+        {
+            try { await Task.Delay(Timeout.Infinite, preparingOwner.StartupToken); }
+            finally { cancelled.SetResult(true); await cleanup.Task; }
+            throw new InvalidOperationException("A cancelled preparation cannot produce a session.");
+        }
+        var pending = preparing.StartAsync(preparingOwner, PrepareEncoder, Host, (_, _) => { }, Discard);
+        var shutdown = preparing.ShutdownAsync(UnexpectedFinalizer);
+        await cancelled.Task.WaitAsync(Budget);
+        Need(!shutdown.IsCompleted, "Exit must wait for cancelled encoder preparation to release its resources.");
+        cleanup.SetResult(true);
+        Need((await pending.WaitAsync(Budget)).Cancelled &&
+            (await shutdown.WaitAsync(Budget))?.Result.Outcome == RecorderOutcome.Cancelled,
+            "Pending preparation observes shutdown without returning a native session.");
+
         var blocked = new RecorderHostBridge<Session>();
         var blockedOwner = blocked.ReserveManual(true)!;
         var blockedBackend = Gate<Session?>();

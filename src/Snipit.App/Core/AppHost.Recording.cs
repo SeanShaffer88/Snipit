@@ -51,14 +51,14 @@ internal sealed partial class AppHost
         }
         DateTime time = DateTime.Now;
         string path = Exporter.AutomaticPath(_prefs, req.Gif ? RecordingPlan.GifFileName(time) : RecordingPlan.FileName(time), time);
-        async Task<IRecording?> CreateAsync()
+        async Task<IRecording?> CreateAsync(CancellationToken startupToken = default)
         {
             if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041)) return null;
             return req.Gif
                 ? await GifRecorder.StartAsync(target, path, req.Fps, crop,
-                    new WebcamOptions(req.Webcam, req.WebcamCorner, req.WebcamMirror, req.WebcamRound), req.MaxMinutes * 60, req.MaxMb * 1_000_000L, req.SizeName)
+                    new WebcamOptions(req.Webcam, req.WebcamCorner, req.WebcamMirror, req.WebcamRound), req.MaxMinutes * 60, req.MaxMb * 1_000_000L, req.SizeName).ConfigureAwait(false)
                 : await ScreenRecorder.StartAsync(target, path, req.Fps, crop, new AudioOptions(req.SystemAudio, req.Mic), req.Quality,
-                    new WebcamOptions(req.Webcam, req.WebcamCorner, req.WebcamMirror, req.WebcamRound), req.MaxMinutes * 60, req.MaxMb * 1_000_000L, req.SizeName);
+                    new WebcamOptions(req.Webcam, req.WebcamCorner, req.WebcamMirror, req.WebcamRound), req.MaxMinutes * 60, req.MaxMb * 1_000_000L, req.SizeName, startupToken: startupToken).ConfigureAwait(false);
         }
         try
         {
@@ -72,7 +72,7 @@ internal sealed partial class AppHost
                 }
                 else if (!bridge.BeginSchedule(owner)) return "The scheduled recording was cancelled.";
 
-                var started = await bridge.StartAsync(owner, CreateAsync, DispatchVideoAttachAsync,
+                var started = await bridge.StartAsync(owner, () => CreateAsync(owner.StartupToken), DispatchVideoAttachAsync,
                     BindOwnedRecording, session => Task.Run(session.Dispose));
                 if (!started.Attached) return started.Cancelled ? "Recording start cancelled."
                     : "Recording could not start (capture or encoder unavailable).";

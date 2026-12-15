@@ -94,8 +94,9 @@ internal sealed class ScreenRecorder : IRecording
     }
 
     /// <summary>crop, when given, is a monitor-relative rectangle recorded through the pixel path.</summary>
-    public static async Task<ScreenRecorder?> StartAsync(MonitorInfo monitor, string outputPath, int fps, RectPx? crop = null, AudioOptions? audio = null, string? qualityName = null, WebcamOptions? webcam = null, int maxSeconds = 0, long maxBytes = 0, string? sizeName = null, TimeSpan requestedDuration = default)
+    public static async Task<ScreenRecorder?> StartAsync(MonitorInfo monitor, string outputPath, int fps, RectPx? crop = null, AudioOptions? audio = null, string? qualityName = null, WebcamOptions? webcam = null, int maxSeconds = 0, long maxBytes = 0, string? sizeName = null, TimeSpan requestedDuration = default, CancellationToken startupToken = default)
     {
+        startupToken.ThrowIfCancellationRequested();
         var stream = WgcStream.CreateMonitor(monitor);
         if (stream is null) return null;
 
@@ -114,6 +115,7 @@ internal sealed class ScreenRecorder : IRecording
                 else crop ??= new RectPx(0, 0, stream.Size.Width, stream.Size.Height); // compositing needs the pixel path
             }
 
+            startupToken.ThrowIfCancellationRequested();
             if (crop is { } c)
             {
                 var area = RecordingBgraLayout.Create(stream.Size.Width, stream.Size.Height).ResolveCrop(c);
@@ -169,7 +171,9 @@ internal sealed class ScreenRecorder : IRecording
             profile.Audio = null;
             recorder._profile = profile;
             var transcoder = new MediaTranscoder { HardwareAccelerationEnabled = true };
-            var prep = await transcoder.PrepareMediaStreamSourceTranscodeAsync(source, video.Stream.AsRandomAccessStream(), profile);
+            var preparing = transcoder.PrepareMediaStreamSourceTranscodeAsync(source, video.Stream.AsRandomAccessStream(), profile);
+            var prep = await preparing.AsTask(startupToken).ConfigureAwait(!startupToken.CanBeCanceled);
+            startupToken.ThrowIfCancellationRequested();
             if (!prep.CanTranscode) throw new InvalidOperationException("The recording encoder could not start: " + prep.FailureReason);
             recorder._transcode = prep.TranscodeAsync().AsTask(recorder._transcodeCancel.Token);
             if (maxSeconds > 0 || maxBytes > 0)
