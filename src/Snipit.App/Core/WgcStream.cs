@@ -24,6 +24,18 @@ internal sealed class WgcStream : IDisposable
     private long _frameCallbacks, _framesReceived;
     private Exception? _frameFailure;
 
+    private GraphicsCaptureItem? _window;
+    private string? _stopReason;
+    internal string? StopReason => Volatile.Read(ref _stopReason);
+    internal event Action? WindowEnded;
+
+    private void EndWindow(string reason)
+    {
+        if (!_disposed && Interlocked.CompareExchange(ref _stopReason, reason, null) is null) WindowEnded?.Invoke();
+    }
+
+    private void OnWindowClosed(GraphicsCaptureItem sender, object args) => EndWindow("The selected window closed.");
+
     public SizeInt32 Size { get; }
     public long FrameCallbacks => Interlocked.Read(ref _frameCallbacks);
     public long FramesReceived => Interlocked.Read(ref _framesReceived);
@@ -36,13 +48,27 @@ internal sealed class WgcStream : IDisposable
         _pool = pool; _session = session; _device = device; _d3d = d3d; _context = context; Size = size;
     }
 
-    public static WgcStream? CreateMonitor(MonitorInfo monitor)
+    public static WgcStream? CreateMonitor(MonitorInfo monitor) => Create(monitor, null);
+    public static WgcStream? CreateWindow(WindowRecorderIdentity target) => Create(null, target);
+
+    private static WgcStream? Create(MonitorInfo? monitor, WindowRecorderIdentity? target)
     {
         try
         {
-            var hmon = WgcCapture.MonitorFromRect(monitor.Bounds);
-            if (hmon == IntPtr.Zero) return null;
-            var item = WgcCapture.CreateItemForMonitor(hmon);
+            GraphicsCaptureItem? item;
+            if (target is { } chosen)
+            {
+                if (Native.WindowEnumerator.Observe(chosen) is not { CanStart: true }) return null;
+                item = WgcCapture.CreateItemForWindow(chosen.Handle);
+                if (item is null || item.Size.Width is < 16 or > 960 || item.Size.Height is < 16 or > 540 ||
+                    Native.WindowEnumerator.Observe(chosen) is not { CanStart: true }) return null;
+            }
+            else
+            {
+                var hmon = WgcCapture.MonitorFromRect(monitor!.Bounds);
+                if (hmon == IntPtr.Zero) return null;
+                item = WgcCapture.CreateItemForMonitor(hmon);
+            }
             if (item is null) return null;
             var created = WgcCapture.CreateDevice();
             if (created is null) return null;
@@ -50,8 +76,13 @@ internal sealed class WgcStream : IDisposable
             var pool = Direct3D11CaptureFramePool.CreateFreeThreaded(device, DirectXPixelFormat.B8G8R8A8UIntNormalized, 2, item.Size);
             var session = pool.CreateCaptureSession(item);
             if (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041))
-                session.IsCursorCaptureEnabled = true;
+                session.IsCursorCaptureEnabled = target is null;
             var stream = new WgcStream(pool, session, device, d3d, context, item.Size);
+            if (target.HasValue)
+            {
+                stream._window = item;
+                item.Closed += stream.OnWindowClosed;
+            }
             pool.FrameArrived += stream.OnFrameArrived;
             return stream;
         }
@@ -100,11 +131,18 @@ internal sealed class WgcStream : IDisposable
             var frame = pool.TryGetNextFrame();
             if (frame is null) return;
             Interlocked.Increment(ref _framesReceived);
+            if (_window is not null && (StopReason is not null || frame.ContentSize.Width != Size.Width || frame.ContentSize.Height != Size.Height))
+            {
+                frame.Dispose();
+                EndWindow("The selected window changed size.");
+                return;
+            }
             handler(frame);
         }
         catch (Exception ex)
         {
             if (_disposed) return;
+            if (_window is not null) EndWindow("Windows stopped delivering the selected window.");
             if (Interlocked.CompareExchange(ref _frameFailure, ex, null) is null)
                 Log.Error("Recording frame processing failed", ex);
         }
@@ -114,6 +152,7 @@ internal sealed class WgcStream : IDisposable
     {
         if (_disposed) return;
         _disposed = true;
+        if (_window is not null) _window.Closed -= OnWindowClosed;
         try { _session.Dispose(); } catch (Exception ex) { Log.Debug("Ignored during cleanup: " + ex.Message); }
         try { _pool.Dispose(); } catch (Exception ex) { Log.Debug("Ignored during cleanup: " + ex.Message); }
         try { _device.Dispose(); } catch (Exception ex) { Log.Debug("Ignored during cleanup: " + ex.Message); }

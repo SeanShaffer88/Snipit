@@ -13,6 +13,9 @@ internal sealed class RecorderHostBridge<TSession> where TSession : class
     internal RecorderAdmission<TSession>.Lease? ReserveManual(bool isGif) =>
         _admission.ReserveExisting(isGif ? RecorderLane.MonitorGif : RecorderLane.MonitorMp4).Owner;
 
+    internal RecorderAdmission<TSession>.Lease? ReserveWindow(WindowRecorderIdentity chosen, WindowRecorderObservation? observed) =>
+        _admission.ReserveWindow(chosen, observed).Owner;
+
     internal RecorderAdmission<TSession>.Lease? ArmSchedule() =>
         _admission.ReserveExisting(RecorderLane.Scheduled).Owner;
 

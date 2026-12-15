@@ -38,6 +38,9 @@ internal sealed class GifRecorder : IRecording
     private int _composed, _frames;
     private bool _stopping;
 
+    public string? WindowStopReason => _stream.StopReason;
+    private void OnWindowEnded() => LimitReached?.Invoke();
+
     public string OutputPath { get; }
     public TimeSpan Elapsed => _lastTs;
     public event Action? LimitReached;
@@ -62,9 +65,9 @@ internal sealed class GifRecorder : IRecording
     }
 
     public static async Task<GifRecorder?> StartAsync(MonitorInfo monitor, string outputPath, int fps, RectPx? crop = null,
-        WebcamOptions? webcam = null, int maxSeconds = 0, long maxBytes = 0, string? sizeName = null, Action<RecordingOutput>? trackPendingOutput = null)
+        WebcamOptions? webcam = null, int maxSeconds = 0, long maxBytes = 0, string? sizeName = null, Action<RecordingOutput>? trackPendingOutput = null, WindowRecorderIdentity? target = null)
     {
-        var stream = WgcStream.CreateMonitor(monitor);
+        var stream = target is { } chosen ? WgcStream.CreateWindow(chosen) : WgcStream.CreateMonitor(monitor);
         if (stream is null) return null;
         WebcamCapture? cam = null;
         RecordingOutput? output = null;
@@ -82,6 +85,7 @@ internal sealed class GifRecorder : IRecording
             }
             rec = new GifRecorder(stream, output, Math.Min(RecordingPlan.ClampFps(fps), RecordingPlan.MaxGifFps),
                 crop, cam, webcam, RecordingSize.Sanitize(sizeName));
+            stream.WindowEnded += rec.OnWindowEnded;
             stream.FrameReady += rec.OnFrame;
             stream.StartCapture(serializeCpuCallbacks: true);
             if (maxSeconds > 0 || maxBytes > 0)

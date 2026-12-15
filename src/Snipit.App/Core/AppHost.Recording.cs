@@ -26,7 +26,7 @@ internal sealed partial class AppHost
             ScheduleRecording, CancelSchedule, () => _schedReq is not null,
             () => _router.PickRegionAsync(),
             r => { _prefs.RecordingRegion = new[] { r.X, r.Y, r.Width, r.Height }; SavePrefs(); },
-            path => ShowExport(path));
+            path => ShowExport(path), _videoBridge is not null && AppContext.TryGetSwitch("Snipit.ExperimentalWindowGif", out bool windowGif) && windowGif);
         _recorderWindow.Closed += (_, _) => _recorderWindow = null;
         _recorderWindow.Show();
     }
@@ -39,6 +39,7 @@ internal sealed partial class AppHost
         if (_recorder is not null || _stopping is not null) return "A recording is already running or finishing.";
         if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041))
             return "Recording needs Windows 10 version 2004 (build 19041) or later.";
+        if (req.Window.HasValue && (_videoBridge is null || !req.Gif || req.UseRegion || scheduled is not null)) return "Choose a window for a manual GIF recording.";
         DismissCaptureLauncher();
         MonitorInfo target = req.Monitor;
         RectPx? crop = null;
@@ -56,7 +57,7 @@ internal sealed partial class AppHost
             if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041)) return null;
             return req.Gif
                 ? await GifRecorder.StartAsync(target, path, req.Fps, crop,
-                    new WebcamOptions(req.Webcam, req.WebcamCorner, req.WebcamMirror, req.WebcamRound), req.MaxMinutes * 60, req.MaxMb * 1_000_000L, req.SizeName, trackPendingOutput).ConfigureAwait(false)
+                    new WebcamOptions(req.Webcam, req.WebcamCorner, req.WebcamMirror, req.WebcamRound), req.MaxMinutes * 60, req.MaxMb * 1_000_000L, req.SizeName, trackPendingOutput, req.Window).ConfigureAwait(false)
                 : await ScreenRecorder.StartAsync(target, path, req.Fps, crop, new AudioOptions(req.SystemAudio, req.Mic), req.Quality,
                     new WebcamOptions(req.Webcam, req.WebcamCorner, req.WebcamMirror, req.WebcamRound), req.MaxMinutes * 60, req.MaxMb * 1_000_000L, req.SizeName, startupToken: startupToken, trackPendingOutput: trackPendingOutput).ConfigureAwait(false);
         }
@@ -67,7 +68,13 @@ internal sealed partial class AppHost
                 VideoLease? owner = scheduled;
                 if (owner is null)
                 {
-                    owner = bridge.ReserveManual(req.Gif);
+                    if (req.Window is { } chosen)
+                    {
+                        var observed = Native.WindowEnumerator.Observe(chosen);
+                        if (observed is not { CanStart: true }) return "Choose a visible window between 16 × 16 and 960 × 540 pixels.";
+                        owner = bridge.ReserveWindow(chosen, observed);
+                    }
+                    else owner = bridge.ReserveManual(req.Gif);
                     if (owner is null) return "A recording is already scheduled, starting, running or finishing.";
                 }
                 else if (!bridge.BeginSchedule(owner)) return "The scheduled recording was cancelled.";
@@ -100,7 +107,8 @@ internal sealed partial class AppHost
         _prefs.RecordSystemAudio = req.SystemAudio; _prefs.RecordMic = req.Mic;
         _prefs.RecordingQualityName = RecordingQuality.Sanitize(req.Quality);
         _prefs.RecordingSizeName = RecordingSize.Sanitize(req.SizeName);
-        _prefs.RecordWebcam = req.Webcam; _prefs.WebcamCorner = PipLayout.ParseCorner(req.WebcamCorner).ToString();
+        if (req.Window is null) _prefs.RecordWebcam = req.Webcam;
+        _prefs.WebcamCorner = PipLayout.ParseCorner(req.WebcamCorner).ToString();
         _prefs.WebcamMirrored = req.WebcamMirror; _prefs.WebcamRound = req.WebcamRound;
         _prefs.RecordMaxMinutes = Math.Clamp(req.MaxMinutes, 0, 1440); _prefs.RecordMaxMb = Math.Clamp(req.MaxMb, 0, 102400); SavePrefs();
         Log.Info($"Recording started: {path}");
@@ -119,15 +127,16 @@ internal sealed partial class AppHost
     private void BindOwnedRecording(IRecording rec, VideoLease owner)
     {
         string path = rec.OutputPath;
-        Action handler = () => OnRecordingLimit(owner);
+        Action handler = () => OnRecordingLimit(owner, rec.WindowStopReason);
         rec.LimitReached += handler;
         _boundVideoLimit = handler;
         _recorder = rec; _recordPath = path;
+        if (rec.WindowStopReason is not null) handler();
     }
 
     private void OnRecordingLimit() => OnRecordingLimit(null);
 
-    private void OnRecordingLimit(VideoLease? owner)
+    private void OnRecordingLimit(VideoLease? owner, string? reason = null)
     {
         async Task StopAsync()
         {
@@ -138,7 +147,7 @@ internal sealed partial class AppHost
                 {
                     var stop = await bridge.StopAsync(owner, rec => StopRecordingCoreAsync(rec));
                     if (stop is { Action: RecorderStopAction.Finalize, Result: { Outcome: RecorderOutcome.Saved } })
-                        Notify("Recording stopped", "A recording limit was reached.", stop.Value.Result.SavedPath);
+                        Notify("Recording stopped", reason ?? "A recording limit was reached.", stop.Value.Result.SavedPath);
                     return;
                 }
                 await StopRecordingAsync();
@@ -160,6 +169,7 @@ internal sealed partial class AppHost
     /// <summary>Arms a one-shot scheduled recording; returns an error line for the window, or null on success.</summary>
     private string? ScheduleRecording(RecordRequest req, string atText, string durText)
     {
+        if (req.Window.HasValue) return "Window GIF supports manual recording only.";
         if (_recorder is not null) return "A recording is already running.";
         if (_schedReq is not null) return "A scheduled recording is already armed — cancel it first.";
         if (!TimeSpan.TryParse(atText, out var at) || at < TimeSpan.Zero || at >= TimeSpan.FromDays(1))

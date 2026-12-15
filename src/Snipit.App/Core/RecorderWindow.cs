@@ -30,6 +30,8 @@ internal sealed class RecorderWindow : Window
     private readonly TextBlock _regionInfo = new() { TextWrapping = TextWrapping.Wrap, Foreground = TesselTheme.Muted, Margin = new Thickness(0, 4, 0, 0) };
     private readonly TextBox _maxMin = new(), _maxMb = new(), _at = new(), _dur = new();
     private readonly Button _scheduleBtn = new() { Content = "Schedule", Padding = new Thickness(14, 5, 14, 5) };
+    private readonly ComboBox _window = new();
+    private sealed record Choice(WindowRecorderIdentity Identity, string Title);
     private readonly ComboBox _monitor = new(), _fps = new(), _quality = new(), _format = new(), _size = new();
     private readonly CheckBox _region = new() { Content = "Record a region instead of the whole monitor" };
     private readonly CheckBox _sysAudio = new() { Content = "System sound" };
@@ -53,7 +55,7 @@ internal sealed class RecorderWindow : Window
         Func<RecordRequest, Task<string?>> start, Func<Task> stop, Action<bool> setPaused,
         Func<(bool Recording, string? Path, TimeSpan Elapsed, bool Paused)> state,
         Func<RecordRequest, string, string, string?> schedule, Action cancelSchedule, Func<bool> isScheduled,
-        Func<Task<RectPx?>> pickRegion, Action<RectPx> saveRegion, Action<string> export)
+        Func<Task<RectPx?>> pickRegion, Action<RectPx> saveRegion, Action<string> export, bool windowGif = false)
     {
         _monitors = monitors; _start = start; _stop = stop; _setPaused = setPaused; _state = state;
         _schedule = schedule; _cancelSchedule = cancelSchedule; _isScheduled = isScheduled;
@@ -77,7 +79,23 @@ internal sealed class RecorderWindow : Window
         _size.ItemsSource = RecordingSize.All;
         _size.SelectedItem = RecordingSize.Sanitize(prefs.RecordingSizeName);
         _size.ToolTip = "Output size cap. Smaller sizes make smaller files; the recording is never upscaled.";
-        _format.ItemsSource = new[] { "MP4", "GIF" };
+        _format.ItemsSource = windowGif ? new[] { "MP4", "GIF", "Window GIF" } : new[] { "MP4", "GIF" };
+        if (windowGif)
+        {
+            _window.DisplayMemberPath = nameof(Choice.Title);
+            System.Windows.Automation.AutomationProperties.SetName(_window, "Window to record");
+            _window.DropDownOpened += (_, _) =>
+            {
+                var choices = new List<Choice>();
+                foreach (var entry in Native.WindowEnumerator.Snapshot())
+                {
+                    uint thread = Native.NativeMethods.GetWindowThreadProcessId(entry.Hwnd, out uint pid);
+                    if (pid == entry.ProcessId && thread != 0 && entry.Title.Length > 0)
+                        choices.Add(new(new(entry.Hwnd, pid, thread), entry.Title));
+                }
+                _window.ItemsSource = choices;
+            };
+        }
         _format.SelectedItem = "MP4";
         _format.ToolTip = "GIF is silent, limited to 20 frames per second, and much larger per second — for short clips and sharing in chat.";
         _format.SelectionChanged += (_, _) => Refresh();
@@ -142,6 +160,7 @@ internal sealed class RecorderWindow : Window
         regionStack.Children.Add(_regionInfo);
         Add("", regionStack);
         Add("Format", _format);
+        if (windowGif) Add("Window to record", _window);
         Add("Frame rate", _fps);
         Add("Quality", _quality);
         Add("Output size", _size);
@@ -178,14 +197,17 @@ internal sealed class RecorderWindow : Window
         if (!int.TryParse(_maxMb.Text, out int maxMb) || maxMb is < 0 or > 102400) { error = "Max size must be 0 to 102400 MB."; return null; }
         int idx = Math.Clamp(_monitor.SelectedIndex, 0, _monitors.Count - 1);
         int fps = _fps.SelectedItem is int f ? f : RecordingPlan.DefaultFps;
-        return new RecordRequest(_monitors[idx], _region.IsChecked == true, fps,
+        bool window = Equals(_format.SelectedItem, "Window GIF");
+        var chosen = _window.SelectedItem as Choice;
+        if (window && chosen is null) { error = "Choose the window to record."; return null; }
+        return new RecordRequest(_monitors[idx], !window && _region.IsChecked == true, fps,
             _sysAudio.IsChecked == true, _mic.IsChecked == true,
             _quality.SelectedItem as string ?? RecordingQuality.Default,
-            _webcam.IsChecked == true, _corner.SelectedItem as string ?? "BottomRight",
+            !window && _webcam.IsChecked == true, _corner.SelectedItem as string ?? "BottomRight",
             _mirror.IsChecked == true, _round.IsChecked == true,
-            maxMin, maxMb, _format.SelectedItem as string == "GIF",
+            maxMin, maxMb, window || _format.SelectedItem as string == "GIF",
             _size.SelectedItem as string ?? RecordingSize.Default,
-            _region.IsChecked == true ? _regionRect : null);
+            !window && _region.IsChecked == true ? _regionRect : null, window ? chosen!.Identity : null);
     }
 
     private void RefreshRegionInfo()
@@ -260,12 +282,15 @@ internal sealed class RecorderWindow : Window
         _pauseBtn.Content = paused ? "Resume" : "Pause";
         _pauseBtn.IsEnabled = recording;
         if (recording && !_isScheduled()) _scheduleBtn.Content = "Schedule";
-        bool gif = _format.SelectedItem as string == "GIF";
-        _monitor.IsEnabled = !recording; _fps.IsEnabled = !recording; _quality.IsEnabled = !recording && !gif; _format.IsEnabled = !recording;
+        bool window = Equals(_format.SelectedItem, "Window GIF");
+        _window.IsEnabled = window && !recording;
+        bool gif = window || _format.SelectedItem as string == "GIF";
+        _monitor.IsEnabled = !recording && !window; _fps.IsEnabled = !recording; _quality.IsEnabled = !recording && !gif; _format.IsEnabled = !recording;
         _sysAudio.IsEnabled = !recording && !gif; _mic.IsEnabled = !recording && !gif;
-        _webcam.IsEnabled = !recording; _corner.IsEnabled = !recording && _webcam.IsChecked == true;
+        _webcam.IsEnabled = !recording && !window; _corner.IsEnabled = !recording && _webcam.IsChecked == true;
         _mirror.IsEnabled = !recording && _webcam.IsChecked == true; _round.IsEnabled = !recording && _webcam.IsChecked == true;
-        _region.IsEnabled = !recording && _regionAvailable;
+        _region.IsEnabled = !recording && !window && _regionAvailable;
+        _pickBtn.IsEnabled = !recording && !window;
         _status.Text = recording
             ? paused ? $"Paused — {elapsed:mm\\:ss} → {path}" : $"Recording… {elapsed:mm\\:ss} → {path}"
             : path is not null ? $"Saved: {path}" : "Ready.";

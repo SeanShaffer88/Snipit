@@ -15,8 +15,13 @@ using Snipit.Native;
 internal static partial class Program
 {
     [STAThread]
-    private static void Main()
+    private static void Main(string[] args)
     {
+        if (args is ["--recorder-window"])
+        {
+            TestRecorderWindow();
+            return;
+        }
         var session = CreateSession();
         var before = session.Flatten();
         var beforeUndoDepth = session.HistoryDepth;
@@ -50,6 +55,33 @@ internal static partial class Program
         TestMenuCapture();
         Console.WriteLine("Offscreen menu-capture launcher and cancellation proofs passed.");
         Console.WriteLine("Offscreen editor privacy, editable project, drawing, Fill, and measurement proofs passed.");
+    }
+
+    private static void TestRecorderWindow()
+    {
+        var monitor = new MonitorInfo(0, new RectPx(0, 0, 640, 480), 96, true, "Fixture");
+        foreach (bool pilot in new[] { false, true })
+        {
+            int calls = 0;
+            var window = new RecorderWindow(new[] { monitor }, new Preferences(),
+                _ => { calls++; return Task.FromResult<string?>(null); }, () => Task.CompletedTask,
+                _ => { }, () => (false, null, TimeSpan.Zero, false), (_, _, _) => null,
+                () => { }, () => false, () => Task.FromResult<RectPx?>(null), _ => { }, _ => { }, pilot);
+            try
+            {
+                var controls = ((Grid)window.Content).Children;
+                var format = controls.OfType<ComboBox>().Single(c => c.Items.Contains("MP4"));
+                Require(format.Items.Contains("Window GIF") == pilot, "Window GIF must require the explicit pilot.");
+                if (!pilot) continue;
+                format.SelectedItem = "Window GIF";
+                var start = controls.OfType<Button>().Single(b => Equals(b.Content, "Start recording"));
+                start.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Require(calls == 0 && controls.OfType<TextBlock>().Any(t => t.Text == "Choose the window to record."),
+                    "An empty window selection must never start monitor recording.");
+            }
+            finally { window.Close(); }
+        }
+        Console.WriteLine("Recorder window verified default options and rejected empty window selection.");
     }
 
     private static void TestAnnotationColors()

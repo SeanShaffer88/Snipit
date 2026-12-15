@@ -252,7 +252,13 @@ internal static class WgcCapture
         return MonitorFromRectNative(ref rc, MONITOR_DEFAULTTONULL);
     }
 
-    internal static GraphicsCaptureItem? CreateItemForMonitor(IntPtr hmon)
+    internal static GraphicsCaptureItem? CreateItemForMonitor(IntPtr hmon) => CreateItem(hmon, window: false);
+
+    // A selected HWND has its own capture item. Do not substitute an HMONITOR if it fails.
+    internal static GraphicsCaptureItem? CreateItemForWindow(IntPtr hwnd) =>
+        hwnd != IntPtr.Zero ? CreateItem(hwnd, window: true) : null;
+
+    private static GraphicsCaptureItem? CreateItem(IntPtr handle, bool window)
     {
         string className = "Windows.Graphics.Capture.GraphicsCaptureItem";
         if (WindowsCreateString(className, (uint)className.Length, out IntPtr classId) < 0) return null;
@@ -263,8 +269,12 @@ internal static class WgcCapture
             if (RoGetActivationFactory(classId, ref interopIid, out factoryPtr) < 0 || factoryPtr == IntPtr.Zero) return null;
             var interop = (IGraphicsCaptureItemInterop)Marshal.GetTypedObjectForIUnknown(factoryPtr, typeof(IGraphicsCaptureItemInterop));
             var itemIid = new Guid("79C3F95B-31F7-4EC2-A464-632EF5D30760"); // IGraphicsCaptureItem
-            if (interop.CreateForMonitor(hmon, ref itemIid, out IntPtr itemPtr) < 0 || itemPtr == IntPtr.Zero) return null;
-            return MarshalInspectable<GraphicsCaptureItem>.FromAbi(itemPtr);
+            var hr = window
+                ? interop.CreateForWindow(handle, ref itemIid, out IntPtr itemPtr)
+                : interop.CreateForMonitor(handle, ref itemIid, out itemPtr);
+            if (hr < 0 || itemPtr == IntPtr.Zero) return null;
+            try { return MarshalInspectable<GraphicsCaptureItem>.FromAbi(itemPtr); }
+            finally { MarshalInspectable<GraphicsCaptureItem>.DisposeAbi(itemPtr); }
         }
         catch { return null; }
         finally

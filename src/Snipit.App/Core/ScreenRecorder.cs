@@ -17,7 +17,7 @@ namespace Snipit;
 internal sealed record AudioOptions(bool System, bool Mic);
 
 /// <summary>Everything the Recorder window asks the host to start — one object so the surface and the host stay in step.</summary>
-internal sealed record RecordRequest(MonitorInfo Monitor, bool UseRegion, int Fps, bool SystemAudio, bool Mic, string Quality, bool Webcam, string WebcamCorner, bool WebcamMirror, bool WebcamRound, int MaxMinutes, int MaxMb, bool Gif, string SizeName, RectPx? RegionRect = null);
+internal sealed record RecordRequest(MonitorInfo Monitor, bool UseRegion, int Fps, bool SystemAudio, bool Mic, string Quality, bool Webcam, string WebcamCorner, bool WebcamMirror, bool WebcamRound, int MaxMinutes, int MaxMb, bool Gif, string SizeName, RectPx? RegionRect = null, WindowRecorderIdentity? Window = null);
 
 /// <summary>Webcam picture-in-picture: the overlay forces the pixel path so frames can be composited.</summary>
 internal sealed record WebcamOptions(bool Enabled, string Corner, bool Mirrored = false, bool Round = false);

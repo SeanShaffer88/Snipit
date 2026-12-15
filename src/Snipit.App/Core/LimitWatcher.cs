@@ -9,6 +9,7 @@ internal interface IRecording : IDisposable
     string OutputPath { get; }
     /// <summary>Set when stop finished but something went wrong (e.g. audio could not be added); null when clean.</summary>
     string? Warning => null;
+    string? WindowStopReason => null;
     TimeSpan Elapsed { get; }
     bool IsPaused { get; }
     void SetPaused(bool paused);
