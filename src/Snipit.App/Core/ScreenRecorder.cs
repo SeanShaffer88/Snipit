@@ -94,7 +94,7 @@ internal sealed class ScreenRecorder : IRecording
     }
 
     /// <summary>crop, when given, is a monitor-relative rectangle recorded through the pixel path.</summary>
-    public static async Task<ScreenRecorder?> StartAsync(MonitorInfo monitor, string outputPath, int fps, RectPx? crop = null, AudioOptions? audio = null, string? qualityName = null, WebcamOptions? webcam = null, int maxSeconds = 0, long maxBytes = 0, string? sizeName = null, TimeSpan requestedDuration = default, CancellationToken startupToken = default, Action<string>? trackPendingOutput = null)
+    public static async Task<ScreenRecorder?> StartAsync(MonitorInfo monitor, string outputPath, int fps, RectPx? crop = null, AudioOptions? audio = null, string? qualityName = null, WebcamOptions? webcam = null, int maxSeconds = 0, long maxBytes = 0, string? sizeName = null, TimeSpan requestedDuration = default, CancellationToken startupToken = default, Action<RecordingOutput>? trackPendingOutput = null)
     {
         startupToken.ThrowIfCancellationRequested();
         var stream = WgcStream.CreateMonitor(monitor);
@@ -124,7 +124,7 @@ internal sealed class ScreenRecorder : IRecording
                 crop = new RectPx(area.X, area.Y, ew, eh);
             }
             video = new RecordingOutput(outputPath, gif: false, allowPendingDelete: trackPendingOutput is not null);
-            trackPendingOutput?.Invoke(video.ScratchPath);
+            trackPendingOutput?.Invoke(video);
             // Audio tracks have their own scratch folder. The video always
             // stays beside its final destination until encoding is complete.
             bool sysOpened = false, micOpened = false;

@@ -139,7 +139,7 @@ internal sealed partial class AppHost : IDisposable
             {
                 if (!_disposed) Application.Current?.Shutdown();
             });
-        });
+        }, _videoBridge is null ? null : HandleSessionQuery);
         if (_videoBridge is not null) Application.Current.Dispatcher.ShutdownStarted += OnVideoDispatcherShutdown;
         if (warn is not null) Notify("Snipit", warn, null);
         MonitorEnumerator.Refresh();
@@ -148,6 +148,33 @@ internal sealed partial class AppHost : IDisposable
     }
 
     private bool _disposed;
+
+    private bool _resumePrintScreen;
+    private int? _releasedPrintScreen;
+
+    private void HandleSessionQuery(bool ending)
+    {
+        _videoBridge!.SetSessionEnding(ending);
+        try
+        {
+            if (ending)
+            {
+                _resumePrintScreen = _prefs.PrintScreenPriorRecorded && PrintScreenKey.Read() == 0;
+                _releasedPrintScreen = PrintScreenKey.Prior(_prefs.PrintScreenSnippingPrior);
+                RestorePrintScreenOnExit();
+            }
+            else if (_resumePrintScreen)
+            {
+                _resumePrintScreen = false;
+                if (PrintScreenKey.Read() != _releasedPrintScreen) return;
+                _prefs.PrintScreenSnippingPrior = _releasedPrintScreen ?? -1;
+                _prefs.PrintScreenPriorRecorded = true;
+                SavePrefs();
+                PrintScreenKey.Write(0);
+            }
+        }
+        catch (Exception ex) { Log.Error("Could not update Print Screen during session change", ex); }
+    }
 
     private void RestorePrintScreenOnExit()
     {

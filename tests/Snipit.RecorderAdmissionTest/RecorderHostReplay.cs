@@ -165,6 +165,20 @@ internal static class RecorderHostReplay
         pendingFiles.TrackPendingOutput(pendingOwner, () => abandoned++);
         Need(abandoned == 2, "A late allocation after shutdown must immediately discard its own output.");
 
+        foreach (bool completed in new[] { false, true })
+        {
+            var query = new RecorderHostBridge<Session>();
+            var provisional = query.ReserveManual(false)!;
+            int discarded = 0;
+            query.TrackPendingOutput(provisional, () => discarded++);
+            query.SetSessionEnding(true);
+            query.SetSessionEnding(true);
+            Need(discarded == 1 && query.ReserveManual(true) is null, "Query releases pending output and pauses admission.");
+            if (completed) query.SealExternalShutdown();
+            query.SetSessionEnding(false);
+            Need((query.ReserveManual(false) is null) == completed, "Only canceled logoff resumes admission.");
+        }
+
         var attachedFiles = new RecorderHostBridge<Session>();
         var attachedOwner = attachedFiles.ReserveManual(false)!;
         var attached = await attachedFiles.StartAsync(attachedOwner, () =>
@@ -172,6 +186,8 @@ internal static class RecorderHostReplay
             attachedFiles.TrackPendingOutput(attachedOwner, () => abandoned++);
             return Task.FromResult<Session?>(new Session());
         }, Host, (_, _) => { }, Discard);
+        attachedFiles.SetSessionEnding(true);
+        attachedFiles.SetSessionEnding(false);
         attachedFiles.SealExternalShutdown();
         Need(attached.Attached && abandoned == 2, "Forced shutdown preserves the active finalizer's output.");
 

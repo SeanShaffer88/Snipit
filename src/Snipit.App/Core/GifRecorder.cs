@@ -62,7 +62,7 @@ internal sealed class GifRecorder : IRecording
     }
 
     public static async Task<GifRecorder?> StartAsync(MonitorInfo monitor, string outputPath, int fps, RectPx? crop = null,
-        WebcamOptions? webcam = null, int maxSeconds = 0, long maxBytes = 0, string? sizeName = null, Action<string>? trackPendingOutput = null)
+        WebcamOptions? webcam = null, int maxSeconds = 0, long maxBytes = 0, string? sizeName = null, Action<RecordingOutput>? trackPendingOutput = null)
     {
         var stream = WgcStream.CreateMonitor(monitor);
         if (stream is null) return null;
@@ -74,7 +74,7 @@ internal sealed class GifRecorder : IRecording
         {
             RecordingBgraLayout.Create(stream.Size.Width, stream.Size.Height).ResolveCrop(crop);
             output = new RecordingOutput(outputPath, gif: true, allowPendingDelete: trackPendingOutput is not null);
-            trackPendingOutput?.Invoke(output.ScratchPath);
+            trackPendingOutput?.Invoke(output);
             if (webcam is { Enabled: true })
             {
                 cam = await WebcamCapture.StartAsync();

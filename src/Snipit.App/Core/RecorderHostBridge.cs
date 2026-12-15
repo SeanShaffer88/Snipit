@@ -20,6 +20,7 @@ internal sealed class RecorderHostBridge<TSession> where TSession : class
     internal void CancelSchedule(RecorderAdmission<TSession>.Lease owner) => _admission.CancelPending(owner);
     internal void TrackPendingOutput(RecorderAdmission<TSession>.Lease owner, Action discard) =>
         _admission.TrackPendingOutput(owner, discard);
+    internal void SetSessionEnding(bool ending) => _admission.SetSessionEnding(ending);
     internal void SealExternalShutdown() => _admission.SealExternalShutdown();
 
     internal async Task<StartResult> StartAsync(RecorderAdmission<TSession>.Lease owner, Func<Task<TSession?>> create,

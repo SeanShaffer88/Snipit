@@ -51,7 +51,7 @@ internal sealed partial class AppHost
         }
         DateTime time = DateTime.Now;
         string path = Exporter.AutomaticPath(_prefs, req.Gif ? RecordingPlan.GifFileName(time) : RecordingPlan.FileName(time), time);
-        async Task<IRecording?> CreateAsync(CancellationToken startupToken = default, Action<string>? trackPendingOutput = null)
+        async Task<IRecording?> CreateAsync(CancellationToken startupToken = default, Action<RecordingOutput>? trackPendingOutput = null)
         {
             if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041)) return null;
             return req.Gif
@@ -72,9 +72,9 @@ internal sealed partial class AppHost
                 }
                 else if (!bridge.BeginSchedule(owner)) return "The scheduled recording was cancelled.";
 
-                void TrackPendingOutput(string scratch) => bridge.TrackPendingOutput(owner, () =>
+                void TrackPendingOutput(RecordingOutput output) => bridge.TrackPendingOutput(owner, () =>
                 {
-                    try { File.Delete(scratch); }
+                    try { output.DiscardPending(); }
                     catch (IOException ex) { Log.Error("Could not discard pending recording output", ex); }
                     catch (UnauthorizedAccessException ex) { Log.Error("Could not discard pending recording output", ex); }
                 });

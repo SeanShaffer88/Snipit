@@ -44,7 +44,7 @@ internal sealed class RecorderAdmission<TSession> where TSession : class
     private RecorderPhase _phase;
     private TSession? _session;
     private Action? _discardPendingOutput;
-    private bool _closed, _startInvoked;
+    private bool _closed, _sessionEnding, _startInvoked;
 
     internal Lease? RunningOrStarting
     {
@@ -90,12 +90,21 @@ internal sealed class RecorderAdmission<TSession> where TSession : class
 
     // Teardown can end the process before the native cancellation callback runs.
     // Mark any unattached output for deletion while the file handle still exists.
-    internal void SealExternalShutdown()
+    internal void SetSessionEnding(bool ending)
+    {
+        if (ending) InterruptPending(permanent: false);
+        else lock (_gate) _sessionEnding = false;
+    }
+
+    internal void SealExternalShutdown() => InterruptPending(permanent: true);
+
+    private void InterruptPending(bool permanent)
     {
         Action? discard;
         lock (_gate)
         {
-            _closed = true;
+            if (permanent) _closed = true;
+            else _sessionEnding = true;
             discard = _discardPendingOutput;
             _discardPendingOutput = null;
             if (_current is { } owner && _phase is RecorderPhase.Armed or RecorderPhase.Starting)
@@ -121,7 +130,7 @@ internal sealed class RecorderAdmission<TSession> where TSession : class
 
     private Reservation Reserve(RecorderLane lane, WindowRecorderIdentity? target)
     {
-        if (_closed) return new(null, RecorderRejection.ShuttingDown);
+        if (_closed || _sessionEnding) return new(null, RecorderRejection.ShuttingDown);
         if (_current is not null) return new(null, RecorderRejection.Busy);
         _phase = lane == RecorderLane.Scheduled ? RecorderPhase.Armed : RecorderPhase.Starting;
         _startInvoked = false;
