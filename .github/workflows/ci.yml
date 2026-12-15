@@ -97,6 +97,8 @@ jobs:
         run: pwsh -File tests/Test-EditorA11y.ps1
       - name: Recorder admission proof (no capture)
         run: dotnet run --configuration Release --project tests/Snipit.RecorderAdmissionTest
+      - name: Recorder picker and decoded Window GIF limits (offscreen)
+        run: dotnet run --configuration Release --project tests/Snipit.WindowsEditorTest -- --recorder-window
       - name: Editor document and privacy proof (offscreen)
         run: dotnet run --configuration Release --project tests/Snipit.WindowsEditorTest
       # The still-image encoders: a real capture written as PNG, JPEG,
