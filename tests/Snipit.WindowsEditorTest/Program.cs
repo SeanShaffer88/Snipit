@@ -63,17 +63,38 @@ internal static partial class Program
         foreach (bool pilot in new[] { false, true })
         {
             int calls = 0;
+            bool scheduled = true;
             var window = new RecorderWindow(new[] { monitor }, new Preferences(),
                 _ => { calls++; return Task.FromResult<string?>(null); }, () => Task.CompletedTask,
                 _ => { }, () => (false, null, TimeSpan.Zero, false), (_, _, _) => null,
-                () => { }, () => false, () => Task.FromResult<RectPx?>(null), _ => { }, _ => { }, pilot);
+                () => scheduled = false, () => scheduled, () => Task.FromResult<RectPx?>(null), _ => { }, _ => { }, pilot);
             try
             {
-                var controls = ((Grid)window.Content).Children;
+                var scroll = (ScrollViewer)window.Content;
+                var controls = ((Grid)scroll.Content).Children;
+                scroll.Measure(new Size(500, 360));
+                scroll.Arrange(new Rect(0, 0, 500, 360));
+                scroll.UpdateLayout();
+                Require(scroll.ScrollableHeight > 0, "Recorder settings must scroll on a short display.");
+                scroll.ScrollToBottom();
+                scroll.UpdateLayout();
+                Require(scroll.VerticalOffset > 0, "The bottom of the Recorder form must be reachable.");
+
                 var format = controls.OfType<ComboBox>().Single(c => c.Items.Contains("MP4"));
                 Require(format.Items.Contains("Window GIF") == pilot, "Window GIF must require the explicit pilot.");
+                Require(AutomationProperties.GetLabeledBy(format) is TextBlock { Text: "Format" },
+                    "The Recorder format must have an accessible label.");
                 if (!pilot) continue;
                 format.SelectedItem = "Window GIF";
+                var schedule = controls.OfType<Button>().Single(b => Equals(b.Content, "Cancel schedule"));
+                Require(schedule.IsEnabled, "An existing schedule must remain cancellable in Window GIF mode.");
+                schedule.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Require(!scheduled && !schedule.IsEnabled, "Cancel must disarm the pending schedule and update the control.");
+                format.SelectedItem = "MP4";
+                Require(schedule.IsEnabled, "Switching back to MP4 must restore scheduling.");
+                format.SelectedItem = "Window GIF";
+                Require(!schedule.IsEnabled,
+                    "Manual-only Window GIF should not offer to arm a schedule.");
                 var start = controls.OfType<Button>().Single(b => Equals(b.Content, "Start recording"));
                 start.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 Require(calls == 0 && controls.OfType<TextBlock>().Any(t => t.Text == "Choose the window to record."),

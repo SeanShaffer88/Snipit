@@ -66,6 +66,7 @@ internal sealed class RecorderWindow : Window
         Title = "Snipit — Record screen";
         SizeToContent = SizeToContent.WidthAndHeight; ResizeMode = ResizeMode.NoResize;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        MaxHeight = SystemParameters.WorkArea.Height;
         ShowInTaskbar = true;
 
         _monitor.ItemsSource = monitors.Select(m => m.Label).ToList();
@@ -137,7 +138,7 @@ internal sealed class RecorderWindow : Window
         _dur.ToolTip = "How many minutes the scheduled recording runs. 0 = until you stop it.";
         _scheduleBtn.ToolTip = "Arms a one-shot scheduled recording with the settings above.";
         _scheduleBtn.Click += (_, _) => OnSchedule();
-        _toggle.ToolTip = "Starts or stops the recording. Recordings save as MP4 in the output folder.";
+        _toggle.ToolTip = "Starts or stops the recording. The completed file is saved in the output folder.";
         _pauseBtn.ToolTip = "Pauses the recording — the paused time is cut from the video and the audio. Resume continues seamlessly.";
         _exportBtn.ToolTip = "Convert the recording you just made to WebM, AV1, MKV, a palette GIF or audio-only with the bundled FFmpeg.";
         _exportBtn.IsEnabled = false;
@@ -153,6 +154,8 @@ internal sealed class RecorderWindow : Window
         {
             grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             var l = new TextBlock { Text = label, Margin = new Thickness(0, 6, 12, 6), VerticalAlignment = VerticalAlignment.Center };
+            if (label.Length > 0 && c is Control)
+                System.Windows.Automation.AutomationProperties.SetLabeledBy(c, l);
             Grid.SetRow(l, row); Grid.SetRow(c, row); Grid.SetColumn(c, 1);
             grid.Children.Add(l); grid.Children.Add(c); row++;
         }
@@ -183,7 +186,13 @@ internal sealed class RecorderWindow : Window
         Add("", _scheduleBtn);
         Add("", _status);
         Add("", _error);
-        Content = grid;
+        Content = new ScrollViewer
+        {
+            Content = grid,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            Focusable = false,
+        };
         TesselTheme.Apply(this);
 
         _toggle.Click += async (_, _) => await ToggleAsync();
@@ -241,7 +250,7 @@ internal sealed class RecorderWindow : Window
         if (_isScheduled())
         {
             _cancelSchedule();
-            _scheduleBtn.Content = "Schedule";
+            Refresh();
             _status.Text = "Schedule cancelled.";
             return;
         }
@@ -249,7 +258,7 @@ internal sealed class RecorderWindow : Window
         if (req is null) { _error.Text = error; return; }
         string? err = _schedule(req, _at.Text.Trim(), _dur.Text.Trim());
         if (err is not null) { _error.Text = err; return; }
-        _scheduleBtn.Content = "Cancel schedule";
+        Refresh();
         _status.Text = $"Scheduled: starts at {_at.Text.Trim()}, runs {_dur.Text.Trim()} min.";
     }
 
@@ -284,14 +293,17 @@ internal sealed class RecorderWindow : Window
         _toggle.Content = recording ? "Stop recording" : "Start recording";
         _pauseBtn.Content = paused ? "Resume" : "Pause";
         _pauseBtn.IsEnabled = recording;
-        if (recording && !_isScheduled()) _scheduleBtn.Content = "Schedule";
+        bool scheduled = _isScheduled();
+        _scheduleBtn.Content = scheduled ? "Cancel schedule" : "Schedule";
         bool window = Equals(_format.SelectedItem, "Window GIF");
         _window.IsEnabled = window && !recording;
+        _at.IsEnabled = _dur.IsEnabled = !window && !recording && !scheduled;
+        _scheduleBtn.IsEnabled = scheduled || (!window && !recording);
         bool gif = window || _format.SelectedItem as string == "GIF";
         _monitor.IsEnabled = !recording && !window; _fps.IsEnabled = !recording; _quality.IsEnabled = !recording && !gif; _format.IsEnabled = !recording;
         _sysAudio.IsEnabled = !recording && !gif; _mic.IsEnabled = !recording && !gif;
-        _webcam.IsEnabled = !recording && !window; _corner.IsEnabled = !recording && _webcam.IsChecked == true;
-        _mirror.IsEnabled = !recording && _webcam.IsChecked == true; _round.IsEnabled = !recording && _webcam.IsChecked == true;
+        _webcam.IsEnabled = !recording && !window; _corner.IsEnabled = _webcam.IsEnabled && _webcam.IsChecked == true;
+        _mirror.IsEnabled = _round.IsEnabled = _corner.IsEnabled;
         _region.IsEnabled = !recording && !window && _regionAvailable;
         _pickBtn.IsEnabled = !recording && !window;
         _status.Text = recording
