@@ -86,3 +86,22 @@ Before any Window GIF control is enabled:
 2. Add a keyboard window list with no preselected item and explicit Start and Cancel. Keep the native recording indicator. Record a short silent GIF only, not MP4, audio, webcam, pause or a global hotkey.
 3. Bind the existing capture proof and the separate atomic GIF writer to the same checked target. Report Saved only after verified output is committed. Do not run a window clip through the ordinary post-capture workflows.
 4. Start no higher than the draft's small bounds of 960 × 540, eight frames per second, ten seconds, and a bounded one-frame queue. Validate those bounds, byte limits, normal product behavior and privacy in the native UI before enabling anything. The prior synthetic fixture alone does not establish these performance limits.
+
+### Windows 11 exit check for 6bf6563
+
+The admission pilot and the standalone replay ran from verified optical media
+in an offline Windows 11 x64 guest. The replay reserves a manual start, holds
+back the factory, and asks the host bridge to shut down. The same test timed
+out before the fix. With the fix, shutdown completed, the stale factory
+never ran, and the lease completed as cancelled.
+
+In a separate live run, Tray > Record screen opened the normal Recorder.
+With audio off, Start recording began a monitor MP4. The Recorder already
+showed Stop recording and an output path when the tester selected tray Exit.
+The watched app process exited with code 0. Pictures contained one new file,
+an 890,478-byte MP4 with a Windows-reported duration of 6.557 seconds.
+The test did not decode its frames or interrupt an initializing encoder.
+
+The guest run verifies active-recording Exit. Native cancellation during
+encoder or camera initialization, forced installer/OS shutdown, and Window
+GIF selection and capture still need separate checks. Keep the pilot opt-in.
