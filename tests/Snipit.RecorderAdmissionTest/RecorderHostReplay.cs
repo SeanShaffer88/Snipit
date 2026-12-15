@@ -155,6 +155,26 @@ internal static class RecorderHostReplay
             && forced.ReserveManual(false) is null && forcedOwner.Completion.IsCompleted,
             "Discard and terminal completion do not need to post to a dead dispatcher after backend creation.");
 
+        var pendingFiles = new RecorderHostBridge<Session>();
+        var pendingOwner = pendingFiles.ReserveManual(false)!;
+        int abandoned = 0;
+        pendingFiles.TrackPendingOutput(pendingOwner, () => abandoned++);
+        pendingFiles.SealExternalShutdown();
+        pendingFiles.SealExternalShutdown();
+        Need(abandoned == 1, "Forced shutdown discards a pending output once, before it returns.");
+        pendingFiles.TrackPendingOutput(pendingOwner, () => abandoned++);
+        Need(abandoned == 2, "A late allocation after shutdown must immediately discard its own output.");
+
+        var attachedFiles = new RecorderHostBridge<Session>();
+        var attachedOwner = attachedFiles.ReserveManual(false)!;
+        var attached = await attachedFiles.StartAsync(attachedOwner, () =>
+        {
+            attachedFiles.TrackPendingOutput(attachedOwner, () => abandoned++);
+            return Task.FromResult<Session?>(new Session());
+        }, Host, (_, _) => { }, Discard);
+        attachedFiles.SealExternalShutdown();
+        Need(attached.Attached && abandoned == 2, "Forced shutdown preserves the active finalizer's output.");
+
         var preparing = new RecorderHostBridge<Session>();
         var preparingOwner = preparing.ReserveManual(false)!;
         var cleanup = Gate<bool>();

@@ -127,11 +127,19 @@ internal sealed partial class AppHost : IDisposable
         _hotkeys.RegisterPrintScreen();
         // Let an installer upgrade over us: it closes a running copy with WM_CLOSE and then waits
         // five seconds, and a tray app with no window would hear nothing and be killed.
-        _closeSignal = ShutdownSignal.TryCreate(() => Application.Current?.Dispatcher.BeginInvoke(() =>
+        _closeSignal = ShutdownSignal.TryCreate(() =>
         {
-            if (_disposed) return;
-            Application.Current?.Shutdown();
-        }));
+            if (_videoBridge is { } bridge)
+            {
+                // Windows may end the process as soon as WM_ENDSESSION returns.
+                bridge.SealExternalShutdown();
+                RestorePrintScreenOnExit();
+            }
+            Application.Current?.Dispatcher.BeginInvoke(() =>
+            {
+                if (!_disposed) Application.Current?.Shutdown();
+            });
+        });
         if (_videoBridge is not null) Application.Current.Dispatcher.ShutdownStarted += OnVideoDispatcherShutdown;
         if (warn is not null) Notify("Snipit", warn, null);
         MonitorEnumerator.Refresh();
@@ -140,6 +148,12 @@ internal sealed partial class AppHost : IDisposable
     }
 
     private bool _disposed;
+
+    private void RestorePrintScreenOnExit()
+    {
+        try { if (PrintScreenKey.Restore(_prefs)) SavePrefs(); }
+        catch (Exception ex) { Log.Error("Could not restore the Print Screen switch on exit", ex); }
+    }
 
     public void Dispose()
     {
@@ -172,8 +186,7 @@ internal sealed partial class AppHost : IDisposable
         // switch to the state recorded before the override, and clear the record so
         // the next start records fresh. A crash skips this — the record survives, so
         // the next clean exit still restores the true original state.
-        try { if (PrintScreenKey.Restore(_prefs)) SavePrefs(); }
-        catch (Exception ex) { Log.Error("Could not restore the Print Screen switch on exit", ex); }
+        RestorePrintScreenOnExit();
         _uia.Dispose();
         // Release the WinRT OCR engine: the tray process may outlive its last read by hours.
         OcrService.ReleaseEngine();

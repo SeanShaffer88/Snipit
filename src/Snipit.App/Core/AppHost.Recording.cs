@@ -51,14 +51,14 @@ internal sealed partial class AppHost
         }
         DateTime time = DateTime.Now;
         string path = Exporter.AutomaticPath(_prefs, req.Gif ? RecordingPlan.GifFileName(time) : RecordingPlan.FileName(time), time);
-        async Task<IRecording?> CreateAsync(CancellationToken startupToken = default)
+        async Task<IRecording?> CreateAsync(CancellationToken startupToken = default, Action<string>? trackPendingOutput = null)
         {
             if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041)) return null;
             return req.Gif
                 ? await GifRecorder.StartAsync(target, path, req.Fps, crop,
-                    new WebcamOptions(req.Webcam, req.WebcamCorner, req.WebcamMirror, req.WebcamRound), req.MaxMinutes * 60, req.MaxMb * 1_000_000L, req.SizeName).ConfigureAwait(false)
+                    new WebcamOptions(req.Webcam, req.WebcamCorner, req.WebcamMirror, req.WebcamRound), req.MaxMinutes * 60, req.MaxMb * 1_000_000L, req.SizeName, trackPendingOutput).ConfigureAwait(false)
                 : await ScreenRecorder.StartAsync(target, path, req.Fps, crop, new AudioOptions(req.SystemAudio, req.Mic), req.Quality,
-                    new WebcamOptions(req.Webcam, req.WebcamCorner, req.WebcamMirror, req.WebcamRound), req.MaxMinutes * 60, req.MaxMb * 1_000_000L, req.SizeName, startupToken: startupToken).ConfigureAwait(false);
+                    new WebcamOptions(req.Webcam, req.WebcamCorner, req.WebcamMirror, req.WebcamRound), req.MaxMinutes * 60, req.MaxMb * 1_000_000L, req.SizeName, startupToken: startupToken, trackPendingOutput: trackPendingOutput).ConfigureAwait(false);
         }
         try
         {
@@ -72,7 +72,13 @@ internal sealed partial class AppHost
                 }
                 else if (!bridge.BeginSchedule(owner)) return "The scheduled recording was cancelled.";
 
-                var started = await bridge.StartAsync(owner, () => CreateAsync(owner.StartupToken), DispatchVideoAttachAsync,
+                void TrackPendingOutput(string scratch) => bridge.TrackPendingOutput(owner, () =>
+                {
+                    try { File.Delete(scratch); }
+                    catch (IOException ex) { Log.Error("Could not discard pending recording output", ex); }
+                    catch (UnauthorizedAccessException ex) { Log.Error("Could not discard pending recording output", ex); }
+                });
+                var started = await bridge.StartAsync(owner, () => CreateAsync(owner.StartupToken, TrackPendingOutput), DispatchVideoAttachAsync,
                     BindOwnedRecording, session => Task.Run(session.Dispose));
                 if (!started.Attached) return started.Cancelled ? "Recording start cancelled."
                     : "Recording could not start (capture or encoder unavailable).";

@@ -43,6 +43,7 @@ internal sealed class RecorderAdmission<TSession> where TSession : class
     private TaskCompletionSource<RecorderResult>? _completion;
     private RecorderPhase _phase;
     private TSession? _session;
+    private Action? _discardPendingOutput;
     private bool _closed, _startInvoked;
 
     internal Lease? RunningOrStarting
@@ -74,16 +75,33 @@ internal sealed class RecorderAdmission<TSession> where TSession : class
                 StopLocked(owner);
     }
 
-    // Forced installer/OS shutdown retains its existing teardown path. Seal
-    // entry and invalidate a pending start, without ever waiting on the UI.
-    internal void SealExternalShutdown()
+    internal void TrackPendingOutput(Lease owner, Action discard)
     {
         lock (_gate)
         {
+            if (!_closed && ReferenceEquals(_current, owner) && _phase == RecorderPhase.Starting)
+            {
+                _discardPendingOutput = discard;
+                return;
+            }
+        }
+        discard(); // The reservation closed while the backend allocated its scratch file.
+    }
+
+    // Teardown can end the process before the native cancellation callback runs.
+    // Mark any unattached output for deletion while the file handle still exists.
+    internal void SealExternalShutdown()
+    {
+        Action? discard;
+        lock (_gate)
+        {
             _closed = true;
+            discard = _discardPendingOutput;
+            _discardPendingOutput = null;
             if (_current is { } owner && _phase is RecorderPhase.Armed or RecorderPhase.Starting)
                 StopLocked(owner);
         }
+        discard?.Invoke();
     }
 
     internal Reservation ReserveExisting(RecorderLane lane)
@@ -131,6 +149,7 @@ internal sealed class RecorderAdmission<TSession> where TSession : class
         lock (_gate)
         {
             if (_closed || !_startInvoked || !ReferenceEquals(_current, owner) || _phase != RecorderPhase.Starting) return false;
+            _discardPendingOutput = null; // Attached output is owned by the normal stop/finalize path.
             _phase = RecorderPhase.Active;
             _session = session;
             return true;
@@ -200,6 +219,7 @@ internal sealed class RecorderAdmission<TSession> where TSession : class
     private void CompleteLocked(RecorderResult result)
     {
         var completion = _completion!;
+        _discardPendingOutput = null;
         _session = null;
         _current = null;
         _completion = null;
