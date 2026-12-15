@@ -71,10 +71,18 @@ public sealed class GifWriter : IDisposable
     }
 
     /// <summary>Append one frame of palette indices (row-major, exactly width×height bytes).</summary>
-    public void AddFrame(ReadOnlySpan<byte> indices, ushort delayHundredths)
+    public void AddFrame(ReadOnlySpan<byte> indices, ushort delayHundredths) => TryAddFrame(indices, delayHundredths, null);
+
+    public bool TryAddFrame(ReadOnlySpan<byte> indices, ushort delayHundredths, long? maxBytes)
     {
         if (_finished) throw new InvalidOperationException("The GIF is already finished.");
         if (indices.Length != _pixels) throw new ArgumentException($"Frame must be exactly {_pixels} palette indices.", nameof(indices));
+
+        byte[] compressed = LzwCompress(indices);
+        // GCE (8), image descriptor (10), code size (1), block lengths,
+        // block terminator (1), and the final GIF trailer (1).
+        long bytesNeeded = 21L + compressed.Length + (compressed.Length + 254L) / 255;
+        if (maxBytes.HasValue && bytesNeeded > maxBytes.Value - _stream.Position) return false;
 
         // Graphics Control Extension: no transparency, no disposal, this frame's delay.
         _stream.WriteByte(0x21);
@@ -94,7 +102,6 @@ public sealed class GifWriter : IDisposable
         _stream.WriteByte(0);
 
         _stream.WriteByte(MinCodeSize);
-        byte[] compressed = LzwCompress(indices);
         for (int pos = 0; pos < compressed.Length; pos += 255)
         {
             int n = Math.Min(255, compressed.Length - pos);
@@ -102,6 +109,7 @@ public sealed class GifWriter : IDisposable
             _stream.Write(compressed.AsSpan(pos, n));
         }
         _stream.WriteByte(0); // block terminator
+        return true;
     }
 
     /// <summary>GIF LZW: variable-length codes, LSB-first, dictionary cleared when full.</summary>

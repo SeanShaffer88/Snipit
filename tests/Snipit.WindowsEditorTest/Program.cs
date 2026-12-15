@@ -19,6 +19,7 @@ internal static partial class Program
     {
         if (args is ["--recorder-window"])
         {
+            TestWindowGifLimits();
             TestRecorderWindow();
             return;
         }
@@ -55,6 +56,56 @@ internal static partial class Program
         TestMenuCapture();
         Console.WriteLine("Offscreen menu-capture launcher and cancellation proofs passed.");
         Console.WriteLine("Offscreen editor privacy, editable project, drawing, Fill, and measurement proofs passed.");
+    }
+
+    private static void TestWindowGifLimits()
+    {
+        var palette = new byte[768];
+        var budget = new WindowGifBudget();
+        Require(!budget.CanAccept(TimeSpan.FromSeconds(10)), "The ten-second timestamp is excluded.");
+        using var timed = new MemoryStream();
+        int accepted = 0;
+        using (var writer = new GifWriter(timed, 16, 16, palette))
+        {
+            for (int ms = 0; ms <= 11000; ms++)
+            {
+                var time = TimeSpan.FromMilliseconds(ms);
+                if (!budget.CanAccept(time)) continue;
+                Require(ms >= (accepted * 125), "Capture exceeded eight frames per second.");
+                writer.AddFrame(new byte[256], budget.Admit(time));
+                accepted++;
+            }
+        }
+        timed.Position = 0;
+        var frames = new GifBitmapDecoder(timed, BitmapCreateOptions.None, BitmapCacheOption.OnLoad).Frames;
+        var delays = frames.Select(f => Convert.ToInt32(((BitmapMetadata)f.Metadata).GetQuery("/grctlext/Delay"))).ToList();
+        Require(frames.Count == accepted && frames.Count > 70 && delays.All(d => d >= 13) && delays.Sum() <= 1000,
+            "Decoded GIF delays must respect the rate and duration caps.");
+
+        using var sized = new MemoryStream();
+        var noise = new byte[960 * 540];
+        var random = new Random(2351);
+        int written = 0;
+        using (var writer = new GifWriter(sized, 960, 540, palette))
+        {
+            while (written < 80)
+            {
+                random.NextBytes(noise);
+                long before = sized.Length;
+                if (!writer.TryAddFrame(noise, 13, WindowGifBudget.MaxBytes))
+                {
+                    Require(sized.Length == before, "A rejected frame must leave the stream intact.");
+                    break;
+                }
+                written++;
+            }
+        }
+        Require(written is > 0 and < 80 && sized.Length <= WindowGifBudget.MaxBytes &&
+            sized.Length > 15 * 1024 * 1024, "High-entropy GIF must stop at the byte budget.");
+        sized.Position = 0;
+        Require(new GifBitmapDecoder(sized, BitmapCreateOptions.None, BitmapCacheOption.OnLoad).Frames.Count == written,
+            "Size-limited GIF must reopen with all complete frames.");
+        Console.WriteLine($"Decoded bounded GIFs: {accepted} frames, {delays.Sum()} hundredths; {written} noise frames, {sized.Length} bytes.");
     }
 
     private static void TestRecorderWindow()

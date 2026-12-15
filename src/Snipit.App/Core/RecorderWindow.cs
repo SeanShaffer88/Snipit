@@ -30,6 +30,11 @@ internal sealed class RecorderWindow : Window
     private readonly TextBlock _regionInfo = new() { TextWrapping = TextWrapping.Wrap, Foreground = TesselTheme.Muted, Margin = new Thickness(0, 4, 0, 0) };
     private readonly TextBox _maxMin = new(), _maxMb = new(), _at = new(), _dur = new();
     private readonly Button _scheduleBtn = new() { Content = "Schedule", Padding = new Thickness(14, 5, 14, 5) };
+    private readonly TextBlock _windowLimits = new()
+    {
+        Text = $"Up to {WindowGifBudget.MaxFps} fps, {WindowGifBudget.MaxSeconds} seconds and {WindowGifBudget.MaxBytes / (1024 * 1024)} MiB.",
+        VerticalAlignment = VerticalAlignment.Center,
+    };
     private readonly ComboBox _window = new();
     private sealed record Choice(WindowRecorderIdentity Identity, string Title)
     {
@@ -167,7 +172,11 @@ internal sealed class RecorderWindow : Window
         Add("", regionStack);
         Add("Format", _format);
         if (windowGif) Add("Window to record", _window);
-        Add("Frame rate", _fps);
+        var rate = new Grid();
+        rate.Children.Add(_fps);
+        rate.Children.Add(_windowLimits);
+        System.Windows.Automation.AutomationProperties.SetName(_fps, "Frame rate");
+        Add("Frame rate", rate);
         Add("Quality", _quality);
         Add("Output size", _size);
         Add("Audio", _sysAudio);
@@ -296,6 +305,9 @@ internal sealed class RecorderWindow : Window
         bool scheduled = _isScheduled();
         _scheduleBtn.Content = scheduled ? "Cancel schedule" : "Schedule";
         bool window = Equals(_format.SelectedItem, "Window GIF");
+        _fps.Visibility = window ? Visibility.Collapsed : Visibility.Visible;
+        _windowLimits.Visibility = window ? Visibility.Visible : Visibility.Collapsed;
+        _maxMin.IsEnabled = !window && !recording;
         _window.IsEnabled = window && !recording;
         _at.IsEnabled = _dur.IsEnabled = !window && !recording && !scheduled;
         _scheduleBtn.IsEnabled = scheduled || (!window && !recording);
