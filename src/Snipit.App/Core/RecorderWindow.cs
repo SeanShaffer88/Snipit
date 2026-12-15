@@ -31,7 +31,10 @@ internal sealed class RecorderWindow : Window
     private readonly TextBox _maxMin = new(), _maxMb = new(), _at = new(), _dur = new();
     private readonly Button _scheduleBtn = new() { Content = "Schedule", Padding = new Thickness(14, 5, 14, 5) };
     private readonly ComboBox _window = new();
-    private sealed record Choice(WindowRecorderIdentity Identity, string Title);
+    private sealed record Choice(WindowRecorderIdentity Identity, string Title)
+    {
+        public override string ToString() => Title;
+    }
     private readonly ComboBox _monitor = new(), _fps = new(), _quality = new(), _format = new(), _size = new();
     private readonly CheckBox _region = new() { Content = "Record a region instead of the whole monitor" };
     private readonly CheckBox _sysAudio = new() { Content = "System sound" };
