@@ -22,6 +22,7 @@ foreach (var lane in new[] { RecorderLane.MonitorMp4, RecorderLane.MonitorGif, R
 {
     var start = Existing(lane);
     Need(owner.ReserveWindow(target, live).Rejection == RecorderRejection.Busy, "Pending existing start must exclude Window GIF.");
+    Need(owner.ClaimStart(start), "The backend must claim the lease before opening resources.");
     using var lateResource = new MemoryStream(); // Start completed but has not replaced the provisional owner yet.
     Need(owner.Stop(start)?.Action == RecorderStopAction.CancelStart, "Cancel before attaching a newly created session.");
     Need(!owner.TryAttach(start, lateResource) && owner.ReserveExisting(RecorderLane.Scheduled).Rejection == RecorderRejection.Busy,
@@ -45,7 +46,7 @@ Need(owner.TryBeginScheduled(successor) && !owner.TryBeginScheduled(successor) &
     owner.ReserveWindow(target, live).Rejection == RecorderRejection.Busy,
     "A timer transfers the same reservation only once.");
 var scheduledSession = new object();
-Need(owner.TryAttach(successor, scheduledSession), "The scheduled lease did not attach.");
+Need(owner.ClaimStart(successor) && owner.TryAttach(successor, scheduledSession), "The scheduled lease did not attach.");
 Need(owner.Stop(successor) is { Action: RecorderStopAction.Finalize, Session: var s } && ReferenceEquals(s, scheduledSession),
     "Stop must carry the exact session from its lease.");
 Need(owner.Finish(successor, new(RecorderOutcome.NoFrames)), "A clean stop with no frames must release without a file.");
@@ -55,7 +56,7 @@ Need(window.Target == target && window.Lane == RecorderLane.WindowGif &&
     owner.ReserveExisting(RecorderLane.MonitorMp4).Rejection == RecorderRejection.Busy,
     "One explicit window stays selected to the end.");
 var actual = new object();
-Need(owner.TryAttach(window, actual) && !owner.Finish(window, new(RecorderOutcome.Saved, "early.gif")),
+Need(owner.ClaimStart(window) && owner.TryAttach(window, actual) && !owner.Finish(window, new(RecorderOutcome.Saved, "early.gif")),
     "An active recorder cannot complete while it is still capturing.");
 var stops = await Task.WhenAll(Enumerable.Range(0, 24).Select(_ => Task.Run(() => owner.Stop(window))));
 var finalizer = stops.Single(plan => plan?.Action == RecorderStopAction.Finalize);
@@ -71,7 +72,7 @@ Need(!owner.Finish(window, new(RecorderOutcome.Failed)), "A previous outcome can
 var duringExit = Window(); // A fresh Start can immediately follow a completed Stop.
 Need(owner.Stop(window) is null && owner.Stop(successor) is null && !duringExit.Completion.IsCompleted,
     "Late manual and scheduled stops must not affect the new owner.");
-Need(owner.BeginShutdown()?.Action == RecorderStopAction.CancelStart && owner.BeginShutdown()?.Action == RecorderStopAction.Join,
+Need(owner.ClaimStart(duringExit) && owner.BeginShutdown()?.Action == RecorderStopAction.CancelStart && owner.BeginShutdown()?.Action == RecorderStopAction.Join,
     "Shutdown cancels a pending start at most once.");
 Need(!owner.TryAttach(duringExit, new()) && owner.ReserveExisting(RecorderLane.MonitorGif).Rejection == RecorderRejection.ShuttingDown,
     "Shutdown must refuse new work while waiting for cleanup.");
@@ -83,7 +84,7 @@ Need(owner.Finish(duringExit, new(RecorderOutcome.Cancelled)) && owner.BeginShut
 // This is not a claim that native encoder teardown or the current AppHost is dispatcher-independent.
 var shutdown = new RecorderAdmission<object>();
 var active = shutdown.ReserveExisting(RecorderLane.MonitorMp4).Owner!;
-Need(shutdown.TryAttach(active, new()), "Shutdown test needs an active session.");
+Need(shutdown.ClaimStart(active) && shutdown.TryAttach(active, new()), "Shutdown test needs an active session.");
 var context = SynchronizationContext.Current;
 SynchronizationContext.SetSynchronizationContext(new NoDispatcher());
 try

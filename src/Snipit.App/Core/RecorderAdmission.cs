@@ -50,11 +50,6 @@ internal sealed class RecorderAdmission<TSession> where TSession : class
         lock (_gate)
         {
             if (!ReferenceEquals(_current, owner) || _startInvoked) return false;
-            if (_phase == RecorderPhase.CancelStarting)
-            {
-                CompleteLocked(new(RecorderOutcome.Cancelled)); // no backend was invoked
-                return false;
-            }
             if (_closed || _phase != RecorderPhase.Starting) return false;
             _startInvoked = true;
             return true;
@@ -130,7 +125,7 @@ internal sealed class RecorderAdmission<TSession> where TSession : class
         ArgumentNullException.ThrowIfNull(session);
         lock (_gate)
         {
-            if (_closed || !ReferenceEquals(_current, owner) || _phase != RecorderPhase.Starting) return false;
+            if (_closed || !_startInvoked || !ReferenceEquals(_current, owner) || _phase != RecorderPhase.Starting) return false;
             _phase = RecorderPhase.Active;
             _session = session;
             return true;
@@ -161,7 +156,8 @@ internal sealed class RecorderAdmission<TSession> where TSession : class
                 CompleteLocked(new(RecorderOutcome.Cancelled));
                 return new(RecorderStopAction.CancelArm, owner, null);
             case RecorderPhase.Starting:
-                _phase = RecorderPhase.CancelStarting;
+                if (_startInvoked) _phase = RecorderPhase.CancelStarting;
+                else CompleteLocked(new(RecorderOutcome.Cancelled));
                 return new(RecorderStopAction.CancelStart, owner, null);
             case RecorderPhase.Active:
                 _phase = RecorderPhase.Finishing;

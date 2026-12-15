@@ -22,6 +22,16 @@ internal static class RecorderHostReplay
         Need((await armed.Completion.WaitAsync(Budget)).Outcome == RecorderOutcome.Cancelled,
             "Cancel disarms only its reservation.");
 
+        var exiting = new RecorderHostBridge<Session>();
+        var unclaimed = exiting.ReserveManual(true)!;
+        var exit = await exiting.ShutdownAsync(_ => throw new InvalidOperationException("Nothing to finalize."))
+            .WaitAsync(Budget);
+        Need(exit?.Result.Outcome == RecorderOutcome.Cancelled && unclaimed.Completion.IsCompletedSuccessfully,
+            "Exit must finish even if the dispatcher never invokes an unclaimed factory.");
+        var staleStart = await exiting.StartAsync(unclaimed, () => throw new InvalidOperationException("Stale start."),
+            Host, (_, _) => { }, Discard);
+        Need(staleStart.Cancelled, "A delayed start cannot reopen a closed host.");
+
         var cancelledBeforeFactory = bridge.ArmSchedule()!;
         Need(bridge.BeginSchedule(cancelledBeforeFactory), "Synthetic schedule must promote before being cancelled.");
         bridge.CancelSchedule(cancelledBeforeFactory);
