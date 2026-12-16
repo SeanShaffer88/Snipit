@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace Snipit;
 
@@ -13,7 +14,7 @@ internal sealed record LibraryEntry(string Path, DateTimeOffset SavedAt, Library
 }
 
 /// <summary>Keeps recent capture paths and user-entered tags locally. The index never stores image text.</summary>
-internal sealed class CaptureLibrary(string catalogPath)
+internal sealed class CaptureLibrary(string catalogPath, string? portableRoot = null)
 {
     private const int MaxEntries = 2000;
     private const int MaxIndexBytes = 8_000_000;
@@ -21,7 +22,11 @@ internal sealed class CaptureLibrary(string catalogPath)
     private static readonly HashSet<string> LegacyExtensions = new(StringComparer.OrdinalIgnoreCase)
         { ".png", ".jpg", ".jpeg", ".bmp", ".gif", ".tif", ".tiff", ".mp4", ".pdf", ".apng", ".tga" };
 
-    public static CaptureLibrary Local() => new(Path.Combine(AppPaths.DataDir, "capture-library.json"));
+    private sealed record StoredEntry(string Path, DateTimeOffset SavedAt, LibraryKind Kind, string[] Tags,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? PortablePath);
+
+    public static CaptureLibrary Local() => new(Path.Combine(AppPaths.DataDir, "capture-library.json"),
+        AppPaths.Portable ? AppPaths.DataDir : null);
 
     public static bool TrackSaved(string path, LibraryKind kind, CaptureLibrary? catalog = null)
     {
@@ -100,12 +105,38 @@ internal sealed class CaptureLibrary(string catalogPath)
         if (!File.Exists(catalogPath)) return [];
         using var file = new FileStream(catalogPath, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
         if (file.Length > MaxIndexBytes) throw new InvalidDataException("This capture library is too large to read.");
-        var items = JsonSerializer.Deserialize<LibraryEntry[]>(file) ?? [];
+        var items = JsonSerializer.Deserialize<StoredEntry[]>(file) ?? [];
         if (items.Length > MaxEntries || items.Any(e => e is null || string.IsNullOrWhiteSpace(e.Path)
             || !Path.IsPathFullyQualified(e.Path) || e.Tags is null || e.Tags.Length > 12
-            || e.Tags.Any(t => t is null || t.Length > 40 || t.Any(char.IsControl)) || !Enum.IsDefined(e.Kind)))
+            || e.Tags.Any(t => t is null || t.Length > 40 || t.Any(char.IsControl)) || !Enum.IsDefined(e.Kind)
+            || (e.PortablePath is not null && !IsSafeRelativePath(e.PortablePath))))
             throw new InvalidDataException("The capture library is not valid. It has not changed.");
-        return items;
+        return items.Select(e => new LibraryEntry(
+            portableRoot is not null && e.PortablePath is not null
+                ? Path.GetFullPath(e.PortablePath, Path.GetFullPath(portableRoot))
+                : e.Path,
+            e.SavedAt, e.Kind, e.Tags)).ToArray();
+    }
+
+    private static bool IsSafeRelativePath(string value)
+    {
+        if (string.IsNullOrEmpty(value) || Path.IsPathRooted(value)) return false;
+        return value.Split('/', '\\').All(part =>
+            part.Length > 0 && part is not "." and not ".." && !part.EndsWith('.') && !part.EndsWith(' ')
+            && part.IndexOfAny(Path.GetInvalidFileNameChars()) < 0);
+    }
+
+    private StoredEntry ToStored(LibraryEntry entry)
+    {
+        // Only paths below this portable Data folder follow the app.
+        // Keep an absolute path for older readers and for external captures.
+        string? relative = null;
+        if (portableRoot is not null)
+        {
+            var candidate = Path.GetRelativePath(portableRoot, entry.Path);
+            if (IsSafeRelativePath(candidate)) relative = candidate;
+        }
+        return new StoredEntry(entry.Path, entry.SavedAt, entry.Kind, entry.Tags, relative);
     }
 
     private void Update(Func<LibraryEntry[], LibraryEntry> change)
@@ -122,7 +153,7 @@ internal sealed class CaptureLibrary(string catalogPath)
             var changed = change(entries);
             var final = entries.Where(e => !Paths.Equals(e.Path, changed.Path)).Append(changed)
                 .OrderByDescending(e => e.SavedAt).Take(MaxEntries).ToArray();
-            byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(final);
+            byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(final.Select(ToStored).ToArray());
             if (bytes.Length > MaxIndexBytes) throw new IOException("The capture library is full.");
             Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(catalogPath))!);
             string temporary = catalogPath + "." + Guid.NewGuid().ToString("N") + ".tmp";

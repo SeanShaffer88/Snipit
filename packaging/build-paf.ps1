@@ -455,6 +455,7 @@ try {
             throw "The packaged root launcher did not reach Snipit and write into its own Data folder: $($check.Err)"
         }
         Write-Host 'Verified the generated root launcher reaches the packaged app and the app keeps its test key in Data.'
+        & (Join-Path $PSScriptRoot '..\tests\Test-LibraryRelocation.ps1') -PackagedRoot $checkTree
     }
 
     $outFile = Join-Path $OutputDir $pafName
