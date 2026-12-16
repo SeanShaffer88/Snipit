@@ -13,6 +13,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [S
 - Select **Capture a menu** in the launcher. Drag around the area, then open the menu during the countdown. Press **Esc** to cancel without saving or copying an image.
 - Select **Adjust > Resize image** to change the width or height of the open image. You can still edit the annotations. Press **Ctrl+Z** to restore the previous image and annotation positions.
 
+### Fixed
+
+- Keep captures and editable projects in Capture Library when you move the portable app with its Data folder. Captures outside Data keep their original locations. If you update from an older version, save a project or change a tag before you move the folder.
+
 ## [0.42.0]
 
 ### Added

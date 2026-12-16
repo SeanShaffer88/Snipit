@@ -34,6 +34,7 @@ internal static partial class Program
             "Redo must remove the sensitive pixels and the old editable annotation again.");
         TestProjects(session);
         TestProjectLibraryRoundTrip();
+        TestPortableLibraryRelocation();
         TestDrawing();
         TestAnnotationColors();
         TestRememberedAnnotationColor();
@@ -51,6 +52,69 @@ internal static partial class Program
         Console.WriteLine("Offscreen menu-capture launcher and cancellation proofs passed.");
         Console.WriteLine("Offscreen editor privacy, editable project, drawing, Fill, and measurement proofs passed.");
     }
+
+    private static void TestPortableLibraryRelocation()
+    {
+        var scratch = Directory.CreateTempSubdirectory("snipit-portable-library-");
+        try
+        {
+            string oldData = Directory.CreateDirectory(Path.Combine(scratch.FullName, "Old", "Data")).FullName;
+            string newData = Directory.CreateDirectory(Path.Combine(scratch.FullName, "New", "Data")).FullName;
+            string captures = Directory.CreateDirectory(Path.Combine(oldData, "Captures")).FullName;
+            string movedCaptures = Directory.CreateDirectory(Path.Combine(newData, "Captures")).FullName;
+            string oldIndex = Path.Combine(oldData, "capture-library.json");
+            string newIndex = Path.Combine(newData, "capture-library.json");
+            string image = Path.Combine(captures, "Tagged snapshot.png");
+            string project = Path.Combine(captures, "Editable board.snipit");
+            string external = Path.Combine(Directory.CreateDirectory(oldData + "-outside").FullName, "External.png");
+            Exporter.Save(CreateSession().Flatten(), new Preferences(), image);
+            File.Copy(image, external);
+            // Seed an absolute-only index as written by the old release.
+            var old = new CaptureLibrary(oldIndex);
+            Require(CaptureLibrary.TrackSaved(image, LibraryKind.Image, old), "Could not seed the legacy capture.");
+            old.SetTags(old.List(captures).Single(), "before update");
+
+            var portable = new CaptureLibrary(oldIndex, oldData);
+            var session = CreateSession();
+            Require(EditorDocument.SaveTracked(project, session.BaseBitmap, session.Shapes, session.NextStep, portable),
+                "Save and track a portable project.");
+            Require(CaptureLibrary.TrackSaved(external, LibraryKind.Image, portable), "Track an external capture.");
+            portable.SetTags(portable.List(captures).Single(e => e.Path == project), "board");
+
+            File.Copy(oldIndex, newIndex);
+            string movedImage = Path.Combine(movedCaptures, Path.GetFileName(image));
+            string movedProject = Path.Combine(movedCaptures, Path.GetFileName(project));
+            File.Copy(image, movedImage);
+            File.Copy(project, movedProject);
+            var originalIndex = File.ReadAllBytes(newIndex);
+            var newLibrary = new CaptureLibrary(newIndex, newData);
+            var entries = newLibrary.List(movedCaptures);
+            Require(entries.Count == 3 && entries.Any(e => e.Path == external)
+                && entries.All(e => e.Path != image && e.Path != project),
+                "Portable entries must use the new Data folder even if the old files exist. External paths must not move.");
+            Require(entries.Single(e => e.Path == movedImage).Tags.SequenceEqual(new[] { "before update" }),
+                "A legacy capture must keep its tag when a write upgrades the entry.");
+            var projectEntry = entries.Single(e => e.Path == movedProject);
+            var reopened = EditorDocument.Open(projectEntry.Path);
+            Require(projectEntry.Tags.SequenceEqual(new[] { "board" }) && reopened.Shapes.SequenceEqual(session.Shapes),
+                "The relocated index must find the complete, editable project.");
+            Require(File.ReadAllBytes(newIndex).SequenceEqual(originalIndex), "Listing must not rewrite the relocated index.");
+
+            File.Delete(movedImage);
+            Require(newLibrary.List(movedCaptures).All(e => e.Path != movedImage && e.Path != image),
+                "A missing portable capture must not silently fall back to the old package.");
+            string invalid = System.Text.Json.JsonSerializer.Serialize(new[] {
+                new { Path = external, SavedAt = DateTimeOffset.UtcNow, Kind = LibraryKind.Image,
+                    Tags = Array.Empty<string>(), PortablePath = @"..\Data-outside\External.png" } });
+            File.WriteAllText(newIndex, invalid);
+            bool rejected = false;
+            try { _ = newLibrary.List(movedCaptures); }
+            catch (InvalidDataException) { rejected = true; }
+            Require(rejected && File.ReadAllText(newIndex) == invalid, "A path that escapes Data must be refused without a rewrite.");
+        }
+        finally { scratch.Delete(recursive: true); }
+    }
+
 
     private static void TestAnnotationColors()
     {
