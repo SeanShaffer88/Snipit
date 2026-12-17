@@ -4,6 +4,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [S
 
 ## [Unreleased]
 
+## [0.43.0]
+
 ### Added
 
 - Select **Watermark** to add text to the image. Other annotations stay editable. Press **Ctrl+Z** to remove the watermark.
