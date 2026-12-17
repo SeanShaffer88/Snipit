@@ -23,9 +23,19 @@ function Invoke-RestMethod {
             })
         }
     }
+    if ($Uri -like '*/compare/*') {
+        if ($Uri -cnotlike "*/compare/$($pin.commit)...$($global:SnipitGateFixture.headSha)") {
+            throw 'Comparison must use the exact commits.'
+        }
+        return [pscustomobject]@{
+            status = 'ahead'; ahead_by = 1; behind_by = 0; total_commits = 1
+            files = @($global:SnipitGateFixture.files)
+        }
+    }
     if ($Uri -notlike '*/actions/workflows/ci.yml/runs?*') { throw "Unexpected URL: $Uri" }
+    if (-not $Uri.Contains("head_sha=$($pin.commit)&")) { throw 'CI must target the compiler release source.' }
     [pscustomobject]@{ workflow_runs = @([pscustomobject]@{
-        id = 123; head_sha = $global:SnipitGateFixture.headSha; head_branch = 'main'; event = 'push'; status = 'completed'; conclusion = $global:SnipitGateFixture.ciResult
+        id = 123; head_sha = $global:SnipitGateFixture.ciSha; head_branch = 'main'; event = 'push'; status = 'completed'; conclusion = $global:SnipitGateFixture.ciResult
     }) }
 }
 
@@ -37,7 +47,7 @@ function Expect-Refusal([string]$Message) {
 
 $global:SnipitGateFixture = @{
     headSha = $pin.commit; tagSha = $pin.commit; peeledSha = $null
-    ciResult = 'success'; digest = $pin.sha256; offline = $false
+    ciSha = $pin.commit; ciResult = 'success'; digest = $pin.sha256; offline = $false
 }
 try {
     & $check -PinFile $pinPath   # lightweight tag
@@ -58,7 +68,23 @@ try {
     $global:SnipitGateFixture.ciResult = 'success'
     $global:SnipitGateFixture.offline = $true
     Expect-Refusal 'GitHub unreachable'
-    Write-Host 'Seven compiler pin checks passed.'
+    $global:SnipitGateFixture.offline = $false
+    $global:SnipitGateFixture.headSha = '3d00d84a271e028d4e725a2dc6eac9b3ef3d79b9'
+    $global:SnipitGateFixture.files = @([pscustomobject]@{filename = 'AGENTS.md'; status = 'modified'})
+    & $check -PinFile $pinPath
+    $global:SnipitGateFixture.files += [pscustomobject]@{filename = 'src/main.rs'; status = 'modified'}
+    Expect-Refusal 'Cannot confirm'
+    $global:SnipitGateFixture.files = @([pscustomobject]@{filename = 'agents.md'; status = 'modified'})
+    Expect-Refusal 'Cannot confirm'
+    $global:SnipitGateFixture.files = @([pscustomobject]@{filename = 'AGENTS.md'; status = 'renamed'; previous_filename = 'docs.md'})
+    Expect-Refusal 'Cannot confirm'
+    $global:SnipitGateFixture.files = @([pscustomobject]@{filename = 'AGENTS.md'; status = 'modified'})
+    $global:SnipitGateFixture.ciSha = $global:SnipitGateFixture.headSha
+    Expect-Refusal 'No successful CrimsonInstall CI'
+    $global:SnipitGateFixture.ciSha = $pin.commit
+    $global:SnipitGateFixture.digest = 'e' * 64
+    Expect-Refusal 'does not match'
+    Write-Host 'Thirteen compiler pin checks passed.'
 } finally {
     Remove-Variable SnipitGateFixture -Scope Global
 }
