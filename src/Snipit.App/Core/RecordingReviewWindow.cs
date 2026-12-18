@@ -5,6 +5,7 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Microsoft.Win32;
 using Snipit.Core;
@@ -17,6 +18,7 @@ internal sealed class RecordingReviewWindow : Window
     private readonly string _path;
     private readonly string? _ffmpeg;
     private readonly Action<string> _onExport;
+    private readonly Func<BitmapSource, CancellationToken, Task<string>> _openFrameEditor;
     private readonly ClipPlaybackHost _player = new() { Focusable = false, Visibility = Visibility.Hidden };
     private readonly Image _still = new() { Stretch = Stretch.Uniform, Focusable = false };
     private readonly Slider _position = new()
@@ -32,18 +34,22 @@ internal sealed class RecordingReviewWindow : Window
     private readonly Button _reset = Button("Reset trim");
     private readonly Button _save = Button("Export trimmed MP4…");
     private readonly Button _cancel = Button("Cancel export");
+    private readonly Button _editFrame = Button("Edit this frame");
     private readonly DispatcherTimer _clock = new() { Interval = TimeSpan.FromMilliseconds(40) };
     private readonly DispatcherTimer _stillDelay = new() { Interval = TimeSpan.FromMilliseconds(90) };
     private CancellationTokenSource? _pendingFrame;
     private double _duration, _first, _last;
     private bool _playing, _syncing, _closed;
     private CancellationTokenSource? _export;
+    private CancellationTokenSource? _editingFrame;
 
-    public RecordingReviewWindow(string recordingPath, string? ffmpeg, Action<string> openFormats, Action<string> onExport)
+    public RecordingReviewWindow(string recordingPath, string? ffmpeg, Action<string> openFormats, Action<string> onExport,
+        Func<BitmapSource, CancellationToken, Task<string>> openFrameEditor)
     {
         _path = Path.GetFullPath(recordingPath);
         _ffmpeg = ffmpeg;
         _onExport = onExport;
+        _openFrameEditor = openFrameEditor;
         Title = "Snipit - Review recording";
         Width = Math.Min(780, SystemParameters.WorkArea.Width);
         Height = Math.Min(580, SystemParameters.WorkArea.Height);
@@ -55,6 +61,9 @@ internal sealed class RecordingReviewWindow : Window
         AutomationProperties.SetAutomationId(_start, "ReviewSetStart");
         AutomationProperties.SetAutomationId(_end, "ReviewSetEnd");
         AutomationProperties.SetAutomationId(_save, "ReviewExport");
+        AutomationProperties.SetAutomationId(_editFrame, "ReviewEditFrame");
+        AutomationProperties.SetAutomationId(_status, "ReviewStatus");
+        _editFrame.ToolTip = "Pause on a frame to edit a still image. This does not change the recording.";
         AutomationProperties.SetLiveSetting(_status, AutomationLiveSetting.Polite);
         _start.ToolTip = "Start the exported clip at the playhead.";
         _end.ToolTip = "End the exported clip at the playhead.";
@@ -90,7 +99,7 @@ internal sealed class RecordingReviewWindow : Window
         formats.Click += (_, _) => openFormats(_path);
         var close = Button("Close");
         close.Click += (_, _) => Close();
-        foreach (var item in new[] { _save, _cancel, original, formats, close }) actions.Children.Add(item);
+        foreach (var item in new[] { _save, _editFrame, _cancel, original, formats, close }) actions.Children.Add(item);
         controls.Children.Add(actions);
         var picture = new Grid();
         picture.Children.Add(_still);
@@ -110,6 +119,7 @@ internal sealed class RecordingReviewWindow : Window
         _end.Click += (_, _) => SetSelection(first: false);
         _reset.Click += (_, _) => { Pause(); _first = 0; _last = _duration; Seek(0); UpdateControls(); };
         _save.Click += async (_, _) => await ChooseExportAsync();
+        _editFrame.Click += async (_, _) => await EditFrameAsync();
         _cancel.Click += (_, _) => _export?.Cancel();
         _position.ValueChanged += (_, _) =>
         {
@@ -159,7 +169,10 @@ internal sealed class RecordingReviewWindow : Window
             {
                 var image = await _player.StillAsync(TimeSpan.FromSeconds(_position.Value), current.Token);
                 if (_pendingFrame == current && !current.IsCancellationRequested)
+                {
                     _still.Source = image;
+                    UpdateControls();
+                }
             }
             catch (OperationCanceledException) { }
             catch (Exception ex) { Log.Warn("Could not render a paused frame: " + ex.Message); }
@@ -192,6 +205,7 @@ internal sealed class RecordingReviewWindow : Window
         {
             _closed = true;
             _export?.Cancel();
+            _editingFrame?.Cancel();
             _clock.Stop();
             _stillDelay.Stop();
             _pendingFrame?.Cancel();
@@ -209,7 +223,8 @@ internal sealed class RecordingReviewWindow : Window
 
     private void UpdateControls()
     {
-        bool preview = _duration > 0 && _export is null;
+        bool preview = _duration > 0 && _export is null && _editingFrame is null;
+        _editFrame.IsEnabled = preview && !_playing && _still.Source is not null;
         _position.IsEnabled = preview;
         _play.IsEnabled = preview;
         _start.IsEnabled = preview && _last - _position.Value >= MinClip;
@@ -276,6 +291,7 @@ internal sealed class RecordingReviewWindow : Window
         if (_playing || _closed || _duration <= 0) return;
         _pendingFrame?.Cancel();
         _still.Source = null;
+        _editFrame.IsEnabled = false;
         _stillDelay.Stop();
         _stillDelay.Start();
     }
@@ -287,6 +303,36 @@ internal sealed class RecordingReviewWindow : Window
         catch (Exception ex) when (ex is Win32Exception or InvalidOperationException)
         {
             _status.Text = "Could not open the original: " + ex.Message;
+        }
+    }
+
+    private async Task EditFrameAsync()
+    {
+        if (!_editFrame.IsEnabled) return;
+        var position = TimeSpan.FromSeconds(_position.Value);
+        using var request = new CancellationTokenSource();
+        _editingFrame = request;
+        _status.Text = "Preparing the frame for the screenshot editor.";
+        UpdateControls();
+        try
+        {
+            var frame = await _player.StillAsync(position, request.Token, fullResolution: true);
+            request.Token.ThrowIfCancellationRequested();
+            _status.Text = frame is null
+                ? "Could not read this frame. The recording is unchanged."
+                : await _openFrameEditor(frame, request.Token);
+        }
+        catch (OperationCanceledException) when (request.IsCancellationRequested) { }
+        catch (NotSupportedException ex) { _status.Text = ex.Message; }
+        catch (Exception ex)
+        {
+            Log.Error("Could not edit a recording frame", ex);
+            _status.Text = "Could not open this frame in the screenshot editor. The recording is unchanged.";
+        }
+        finally
+        {
+            _editingFrame = null;
+            if (!_closed) UpdateControls();
         }
     }
 

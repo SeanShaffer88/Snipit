@@ -13,7 +13,7 @@ if (Test-Path -LiteralPath $EvidenceDirectory) { throw 'Choose a new evidence di
 $proof = (New-Item -ItemType Directory -Path $EvidenceDirectory).FullName
 $from = Join-Path $proof 'source.mp4'
 $silent = Join-Path $proof 'source-silent.mp4'
-$colors = 'color=red:s=160x120:r=30:d=1[r];color=green:s=160x120:r=30:d=1[g];color=blue:s=160x120:r=30:d=1[b];[r][g][b]concat=n=3:v=1:a=0'
+$colors = 'color=red:s=960x540:r=30:d=1[r];color=green:s=960x540:r=30:d=1[g];color=blue:s=960x540:r=30:d=1[b];[r][g][b]concat=n=3:v=1:a=0'
 function AssertExit([int]$ExitCode, [string]$Message) { if ($ExitCode -ne 0) { throw "$Message (exit $ExitCode)" } }
 & $ff -n -nostdin -v error -f lavfi -i $colors -f lavfi -i 'sine=frequency=440:sample_rate=48000:duration=3' -c:v libopenh264 -pix_fmt yuv420p -c:a aac $from
 AssertExit $LASTEXITCODE 'Could not make the synthetic source'
@@ -31,7 +31,7 @@ AssertExit $LASTEXITCODE 'Native review test failed'
 foreach ($name in @('trimmed.mp4', 'silent-trimmed.mp4')) {
     $exported = Join-Path $exports $name
     $pixels = Join-Path $proof "$name.rgb"
-    & $ff -n -nostdin -v error -i $exported -vf 'crop=2:2:80:60,format=rgb24' -f rawvideo $pixels
+    & $ff -n -nostdin -v error -i $exported -vf 'crop=2:2:480:270,format=rgb24' -f rawvideo $pixels
     AssertExit $LASTEXITCODE 'Could not decode the export'
     $data = [IO.File]::ReadAllBytes($pixels)
     if ($data.Length -ne 360) { throw "$name must contain 30 frames." }
@@ -46,7 +46,7 @@ foreach ($name in @('trimmed.mp4', 'silent-trimmed.mp4')) {
     $meta = ($metaText -join [Environment]::NewLine) | ConvertFrom-Json
     $v = @($meta.streams | Where-Object codec_type -eq 'video')
     $a = @($meta.streams | Where-Object codec_type -eq 'audio')
-    if ($v.Count -ne 1 -or $v[0].codec_name -ne 'h264' -or $v[0].width -ne 160 -or $v[0].height -ne 120) {
+    if ($v.Count -ne 1 -or $v[0].codec_name -ne 'h264' -or $v[0].width -ne 960 -or $v[0].height -ne 540) {
         throw "$name did not keep the source picture size in an H.264 video stream."
     }
     if (($name -eq 'trimmed.mp4' -and ($a.Count -ne 1 -or $a[0].codec_name -ne 'aac')) -or

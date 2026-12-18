@@ -63,12 +63,15 @@ internal sealed class ClipPlaybackHost : HwndHost
         _stills.Clips.Add(clip);
     }
 
-    public async Task<BitmapSource?> StillAsync(TimeSpan position, CancellationToken cancellationToken)
+    public async Task<BitmapSource?> StillAsync(TimeSpan position, CancellationToken cancellationToken, bool fullResolution = false)
     {
         if (_stills is null || _player is null) return null;
         var session = _player.PlaybackSession;
         if (session.NaturalVideoWidth == 0 || session.NaturalVideoHeight == 0) return null;
-        double scale = Math.Min(1, 640.0 / Math.Max(session.NaturalVideoWidth, session.NaturalVideoHeight));
+        // Bound memory before decoding a still from an unusually large video.
+        if (fullResolution && (ulong)session.NaturalVideoWidth * session.NaturalVideoHeight > 40_000_000)
+            throw new NotSupportedException("This frame is too large for the screenshot editor.");
+        double scale = fullResolution ? 1 : Math.Min(1, 640.0 / Math.Max(session.NaturalVideoWidth, session.NaturalVideoHeight));
         int width = Math.Max(1, (int)Math.Round(session.NaturalVideoWidth * scale));
         int height = Math.Max(1, (int)Math.Round(session.NaturalVideoHeight * scale));
         TimeSpan max = _stills.Duration > TimeSpan.FromMilliseconds(1)
@@ -83,6 +86,8 @@ internal sealed class ClipPlaybackHost : HwndHost
         bitmap.StreamSource = stream;
         bitmap.EndInit();
         bitmap.Freeze();
+        if (fullResolution && (bitmap.PixelWidth != width || bitmap.PixelHeight != height))
+            throw new InvalidOperationException("Windows did not return the frame at its original size.");
         return bitmap;
     }
 

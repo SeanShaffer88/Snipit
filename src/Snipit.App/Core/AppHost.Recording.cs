@@ -40,7 +40,7 @@ internal sealed partial class AppHost
             {
                 CaptureLibrary.TrackSaved(copy, LibraryKind.Recording);
                 Notify("Trimmed recording saved", Path.GetFileName(copy), copy);
-            });
+            }, (frame, cancellation) => EditorWindow.OpenRecordingFrameAsync(frame, () => _prefs, SavePrefs, Notify, cancellation));
             _recordingReviews.Add(path, review);
             review.Closed += (_, _) => _recordingReviews.Remove(path);
             review.Show();
