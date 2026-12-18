@@ -44,6 +44,11 @@ internal static class FfmpegExport
         catch (OperationCanceledException)
         {
             try { proc.Kill(entireProcessTree: true); } catch (Exception ex) { Log.Debug("Ignored during cleanup: " + ex.Message); }
+            // Give the terminated writer time to close the output before
+            // the caller removes its privately owned partial file.
+            try { await proc.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(3)); }
+            catch (Exception ex) when (ex is TimeoutException or InvalidOperationException)
+            { Log.Debug("Encoder exit not confirmed after cancellation: " + ex.Message); }
             throw;
         }
         string tail;
