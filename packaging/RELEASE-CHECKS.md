@@ -1,9 +1,9 @@
 # Windows release checks
 
-## Snipit 0.42.0
+## Snipit 0.43.0 candidate
 
 - The manual **Release** workflow stages the MSI, PortableApps package,
-  SHA-256 checksums, and the 0.42.0 notes from the changelog. This workflow
+  SHA-256 checksums, and the 0.43.0 notes from the changelog. This workflow
   cannot publish.
 - Test the exact staged MSI and PortableApps package on Windows 11 x64.
   Keep the results separate. For the MSI, check a clean install, Windows
@@ -16,8 +16,9 @@
   and confirm that a new MSI installation succeeds after old removal.
 - PortableApps still uses the pinned CrimsonInstall tool to stage the
   tree and the official PortableApps.com tool to compile the package.
-  Check the compiled launcher and portable data separately. Do not use
-  the old EXE migration steps on a portable copy.
+  Check the compiled launcher and portable data separately. Move the package with its Data folder, then reopen an indexed capture and an editable project.
+  Save a new capture after the move. Verify output in Data and in a separate test folder.
+  Do not use the old EXE migration steps on a portable copy.
 - Use **Promote a verified Snipit stage** only for the exact staged files.
   Give the stage run, source commit, archive hash, and both tested package
   hashes. Leave **publish** off for a rehearsal. Do not publish without
