@@ -19,6 +19,11 @@
   Check the compiled launcher and portable data separately. Move the package with its Data folder, then reopen an indexed capture and an editable project.
   Save a new capture after the move. Verify output in Data and in a separate test folder.
   Do not use the old EXE migration steps on a portable copy.
+- CrimsonInstall normally needs a release from current main. For v0.17.0,
+  the check accepts only the reviewed commit pair in the script. GitHub
+  must confirm that the one later commit modified only AGENTS.md. The
+  pinned release still needs successful CI, an exact tag and asset match,
+  and a matching package digest. No other commit can use this exception.
 - Use **Promote a verified Snipit stage** only for the exact staged files.
   Give the stage run, source commit, archive hash, and both tested package
   hashes. Leave **publish** off for a rehearsal. Do not publish without
