@@ -633,6 +633,15 @@ internal static partial class Program
         }
         finally { radial.Close(); palette.Close(); }
 
+        var editor = new RadialLayoutEditor(RadialLayout.DefaultIds());
+        var host = new Window { Content = editor };
+        try
+        {
+            TesselTheme.Apply(host);
+            Render(editor, "radial-settings.png", 480, 510);
+        }
+        finally { host.Close(); }
+
         void Render(FrameworkElement visual, string name, int width, int height)
         {
             visual.Measure(new Size(width, height));
@@ -686,6 +695,8 @@ internal static partial class Program
             Require(commands.SequenceEqual(expected.Select(a => a.Id)), "Every radial button invokes only its registered command.");
         }
         finally { launcher.Close(); }
+
+        TestRadialThemedLabels();
 
         // The Settings editor uses real WPF controls and a private layout copy. Exercise
         // a center/sector swap, replace a slot, invoke the customized launcher, then reset.
@@ -777,6 +788,95 @@ internal static partial class Program
         }
     }
 
+    private static void TestRadialThemedLabels()
+    {
+        var editor = new RadialLayoutEditor(RadialLayout.DefaultIds());
+        var host = new Window { Content = editor };
+        try
+        {
+            // Use the actual Settings theme rather than WPF's stock ComboBox.
+            // The previous test checked SelectedValue and accessibility only,
+            // while the themed collapsed presenter rendered LauncherAction.ToString().
+            TesselTheme.Apply(host);
+            var choices = WalkLogical(editor).OfType<ComboBox>().ToArray();
+            Require(choices.Length == RadialLayout.SlotCount, "The themed page contains six selectors.");
+            Layout();
+            for (int i = 0; i < choices.Length; i++)
+            {
+                AssertSelected(choices[i], RadialLayout.Actions(editor.ToolIds)[i]);
+                var items = choices[i].Items.Cast<ComboBoxItem>().ToArray();
+                Require(items.Select(x => x.Content as string).SequenceEqual(RadialLayout.Tools.Select(x => x.Label)),
+                    "Every dropdown item must contain only its display label.");
+                Require(items.Select(x => x.Tag as string).SequenceEqual(RadialLayout.Tools.Select(x => x.Id)),
+                    "Every dropdown item retains its stable command identity.");
+                foreach (var item in items)
+                {
+                    if (!SystemParameters.HighContrast) item.Style = choices[i].ItemContainerStyle;
+                    item.Measure(new Size(240, 28));
+                    item.Arrange(new Rect(0, 0, 240, 28));
+                    item.ApplyTemplate();
+                    item.UpdateLayout();
+                    Require(WalkVisual(item).OfType<TextBlock>().Any(t => t.Text == item.Content as string),
+                        "The actual dropdown item template renders its readable label.");
+                }
+            }
+
+            // Every allowed tool can become the center. Recheck the actual
+            // collapsed text visual after each assignment, including swaps.
+            foreach (var tool in RadialLayout.Tools)
+            {
+                choices[0].SelectedValue = tool.Id;
+                Layout();
+                for (int i = 0; i < choices.Length; i++)
+                    AssertSelected(choices[i], RadialLayout.Actions(editor.ToolIds)[i]);
+                Require(editor.ToolIds[0] == tool.Id, "The displayed label must retain the assigned ID.");
+            }
+
+            void AssertSelected(ComboBox combo, LauncherAction action)
+            {
+                Require(combo.SelectionBoxItem is string text && text == action.Label,
+                    "Selected display content must be the plain action label, not record ToString().");
+                if (SystemParameters.HighContrast) return; // stock high-contrast template, no ContentSite contract
+                var presenter = combo.Template.FindName("ContentSite", combo) as ContentPresenter;
+                Require(presenter is not null, "The real Tessel selected-value presenter is present.");
+                presenter!.ApplyTemplate();
+                presenter.UpdateLayout();
+                var labels = WalkVisual(presenter).OfType<TextBlock>().Select(t => t.Text).ToArray();
+                Require(labels.Contains(action.Label) && labels.All(t => !t.Contains("LauncherAction", StringComparison.Ordinal)),
+                    "Actual themed collapsed text visual must render only the selected action label.");
+            }
+
+            void Layout()
+            {
+                editor.Measure(new Size(480, 600));
+                editor.Arrange(new Rect(0, 0, 480, 600));
+                editor.UpdateLayout();
+                foreach (var combo in choices) combo.ApplyTemplate();
+                Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+                editor.UpdateLayout();
+            }
+        }
+        finally { host.Close(); }
+
+        static IEnumerable<DependencyObject> WalkLogical(DependencyObject parent)
+        {
+            foreach (var child in LogicalTreeHelper.GetChildren(parent).OfType<DependencyObject>())
+            {
+                yield return child;
+                foreach (var descendant in WalkLogical(child)) yield return descendant;
+            }
+        }
+
+        static IEnumerable<DependencyObject> WalkVisual(DependencyObject parent)
+        {
+            for (int i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
+            {
+                var child = VisualTreeHelper.GetChild(parent, i);
+                yield return child;
+                foreach (var descendant in WalkVisual(child)) yield return descendant;
+            }
+        }
+    }
     private static IEnumerable<Button> LauncherButtons(DependencyObject parent)
     {
         if (parent is Button button) { yield return button; yield break; }

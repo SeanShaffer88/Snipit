@@ -64,8 +64,14 @@ internal sealed class RadialLayoutEditor : StackPanel
             form.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             var label = new TextBlock { Text = RadialLayout.Positions[i], TextWrapping = TextWrapping.Wrap,
                 Margin = new Thickness(0, 3, 8, 3), VerticalAlignment = VerticalAlignment.Center };
-            var combo = new ComboBox { ItemsSource = RadialLayout.Tools, DisplayMemberPath = nameof(LauncherAction.Label),
-                SelectedValuePath = nameof(LauncherAction.Id), IsEditable = false, MinHeight = 26, Margin = new Thickness(0, 3, 0, 3) };
+            // Keep the visible label as actual ComboBoxItem content. The Tessel
+            // selection presenter binds SelectionBoxItem, not DisplayMemberPath's
+            // template selector; handing it a LauncherAction renders record.ToString().
+            // Tag remains the stable command identity, independent of display text.
+            var combo = new ComboBox { SelectedValuePath = nameof(FrameworkElement.Tag),
+                IsEditable = false, MinHeight = 26, Margin = new Thickness(0, 3, 0, 3) };
+            foreach (var tool in RadialLayout.Tools)
+                combo.Items.Add(new ComboBoxItem { Content = tool.Label, Tag = tool.Id });
             AutomationProperties.SetName(combo, RadialLayout.Positions[i] + " radial tool");
             AutomationProperties.SetLabeledBy(combo, label);
             AutomationProperties.SetHelpText(combo, "Choose a tool for this position. A duplicate selection swaps positions.");
