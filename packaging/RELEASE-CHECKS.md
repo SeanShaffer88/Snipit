@@ -1,13 +1,13 @@
 # Windows release checks
 
-## Snipit 0.46.0 candidate
+## Snipit 0.46.1 candidate
 
 - The manual **Release** workflow stages the MSI, PortableApps package,
-  SHA-256 checksums, and the 0.46.0 notes from the changelog. This workflow
+  SHA-256 checksums, and the 0.46.1 notes from the changelog. This workflow
   cannot publish.
 - Test the exact staged MSI and PortableApps package on Windows 11 x64.
   Keep the results separate. For the MSI, check a clean install, Windows
-  Settings uninstall, upgrade from 0.45.0, recording, and the old EXE refusal.
+  Settings uninstall, upgrade from 0.46.0, recording, and the old EXE refusal.
   Record a synthetic card with the actual Recorder, stop and reopen the review,
   export a selected range, open a still, and confirm the original stays intact.
   Run the synthetic clip and frame tests separately; neither replaces this path.
@@ -16,8 +16,13 @@
   user app, a second launch request leaves it alone, and quiet/basic/UI
   opt-out, repair, uninstall and interactive failure do not start Snipit.
   The launch happens on client UI success, not in the install transaction.
+  Also qualify default full-UI upgrade of the exact running idle 0.46.0 tray;
+  verify its clean exit and the new ordinary-user startup once, with retained
+  preferences and library. Busy editor/recording and quiet running upgrades
+  must refuse safely and preserve the old process/data. Follow the [running
+  upgrade qualification](msi-poc/README.md#running-upgrade-qualification).
   Run the asymmetric [recording orientation test](../docs/RECORDING-REVIEW.md#real-recording-orientation-and-duration) on the exact installed build, for both cropped and whole-monitor captures, including a stationary desktop.
-- Verify the radial launcher and searchable tray palette with actual Windows tray input and pointer selection. Check the default and persisted classic style, actual capture without launcher pixels, and recording/audio settings without starting a recording. Follow the launcher scenarios in [the test plan](../docs/TEST-PLAN.md).
+- Verify the radial launcher and searchable tray palette with actual Windows tray input and pointer selection. Exercise actual Print Screen, both tray Capture entry points and keyboard Ctrl+1 with Radial and persisted Classic, second-press dismissal, active picker cancellation and unchanged Quick Mode. Check actual capture without launcher pixels and recording/audio settings without starting a recording. Follow the launcher scenarios in [the test plan](../docs/TEST-PLAN.md).
 - For the old EXE test, use the published v0.41.1 package. The MSI must
   refuse it without changing files or registration. The old uninstaller
   can remove other files in its program folder. Follow the
