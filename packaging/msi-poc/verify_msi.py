@@ -122,6 +122,11 @@ def verify(msi, inventory, expected_version):
         action = select(db, "CustomAction", "Action", "Type", "Source", "Target")
         seq = {name: (condition, int(no)) for name, condition, no in select(
             db, "InstallExecuteSequence", "Action", "Condition", "Sequence")}
+        ui = {name: (condition, int(no)) for name, condition, no in select(
+            db, "InstallUISequence", "Action", "Condition", "Sequence")}
+        other_sequences = {table: {row[0] for row in select(db, table, "Action")}
+                           for table in ("AdminUISequence", "AdminExecuteSequence", "AdvtExecuteSequence")
+                           if table in tables}
         launch = select(db, "LaunchCondition", "Condition", "Description")
         register = select(db, "Registry", "Root", "Key", "Name")
         remove = select(db, "RemoveFile", "FileName", "DirProperty", "InstallMode")
@@ -147,14 +152,24 @@ def verify(msi, inventory, expected_version):
     require(not ({"ServiceInstall", "ServiceControl", "RemoveRegistry", "MoveFile",
                   "DuplicateFile", "MsiEmbeddedChainer"} & tables),
             "Unexpected machine changes, file moves, or chained removal in the MSI.")
-    # Only one action executes a file. Type 18 + InScript (0x400);
-    # no NoImpersonate, Async, Continue, or script flag.
+    # Removal remains a checked impersonated Type 18 + InScript (0x400).
+    # Optional startup is exactly Type 18 + Async (0x80) + Continue (0x40),
+    # no InScript or NoImpersonate flag. It must not wait on the tray process.
     require(sorted(action) == sorted([
         ["PrepareSnipitRemoval", "1042", "SnipitExe", "--prepare-msi-removal"],
+        ["LaunchSnipitAfterInstall", "210", "SnipitExe", "--post-install"],
         ["SetSnipitExpectedRoot", "51", "SnipitExpectedRoot", "[LocalAppDataFolder]Snipit-Installed\\"],
         ["RejectSnipitTargetOverride", "19", "", "This MSI can use only the fixed Snipit-Installed folder in your Windows local app data."],
     ]),
-            f"Changed uninstall action: {action}")
+            f"Unexpected MSI custom action: {action}")
+    launch_condition = ('UILevel = 5 AND NOT Installed AND NOT REMOVE AND NOT REINSTALL '
+                        'AND NOT MsiRunningElevated AND NOT MsiSystemRebootPending '
+                        'AND NOT SnipitStructureFixture AND SNIPIT_LAUNCH_AFTER_INSTALL = "1"')
+    require(prop.get("SNIPIT_LAUNCH_AFTER_INSTALL") == "1" and
+            ui.get("LaunchSnipitAfterInstall") == (launch_condition, -1) and
+            "LaunchSnipitAfterInstall" not in seq and
+            all("LaunchSnipitAfterInstall" not in rows for rows in other_sequences.values()),
+            "Optional startup must be limited to full-UI success; no execute, failure or maintenance launch.")
     require(
         seq["CostFinalize"][1] < seq["SetSnipitExpectedRoot"][1]
         < seq["RejectSnipitTargetOverride"][1] < seq["InstallValidate"][1],
@@ -236,7 +251,8 @@ def verify(msi, inventory, expected_version):
             "windows_minimum_native_build": 22000, "fixed_target_guard": True,
             "remove_existing_products_sequence": seq["RemoveExistingProducts"][1],
             "install_finalize_sequence": seq["InstallFinalize"][1],
-            "verified_file_table_rows": len(rows), "fixture_install_blocked": inventory["structure_fixture"]}
+            "verified_file_table_rows": len(rows), "fixture_install_blocked": inventory["structure_fixture"],
+            "launch_custom_action_type": 210, "launch_ui_success_sequence": -1}
 
 
 OWNERSHIP_TABLES = {

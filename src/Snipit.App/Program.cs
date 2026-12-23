@@ -65,6 +65,15 @@ public static class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        // An optional MSI success launch must never activate an existing app, even if
+        // another installed or portable copy wins the shared instance gate.
+        bool postInstall = args is ["--post-install"];
+        if (CliArgs.Has(args, "--post-install"))
+        {
+            if (!postInstall) return Print("Use --post-install by itself.", 2);
+            if (!MsiLaunch.CanStart()) return 0;
+        }
+
         long startTick = Environment.TickCount64;
         NativeMethods.SetProcessDpiAwarenessContext(NativeMethods.DpiPerMonitorV2); // no-op when the manifest already did it
         bool Has(string flag) => CliArgs.Has(args, flag);
@@ -119,14 +128,19 @@ public static class Program
         string? editorTest = CliArgs.Value(args, "--editor-test");
         if (Has("--editor-test") && (editorTest is null || args.Length != 2))
             return Print("Usage: Snipit.exe --editor-test FILE", 2);
-        if (args.Length > 0 && editorTest is null && !(args.Length == 1 && (Has("--verbose") || Has("--crash-test") || Has("--crash-test-gui"))))
+        if (args.Length > 0 && !postInstall && editorTest is null && !(args.Length == 1 && (Has("--verbose") || Has("--crash-test") || Has("--crash-test-gui"))))
             return Print("Unknown command. Run Snipit.exe --help for usage.", 2);
 
-        using var mutex = new Mutex(true, MutexName, out bool first);
+        Mutex instance;
+        bool first;
+        try { instance = new Mutex(true, MutexName, out first); }
+        catch (Exception ex) when (postInstall && ex is UnauthorizedAccessException or IOException)
+        { return 0; }
+        using var mutex = instance;
         if (!first)
         {
             // Already running: ask it to show itself (its tray icon may be hidden) and open Settings.
-            if (EventWaitHandle.TryOpenExisting(ShowEventName, out var ev)) { ev.Set(); ev.Dispose(); }
+            if (!postInstall && EventWaitHandle.TryOpenExisting(ShowEventName, out var ev)) { ev.Set(); ev.Dispose(); }
             return 0;
         }
 

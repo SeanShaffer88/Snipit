@@ -7,6 +7,11 @@ Capture a window, area, or individual control on Windows. Edit captures, record 
 ## Start here
 
 [**Download for Windows (x64)**](https://github.com/SeanShaffer88/Snipit/releases/latest). Choose **Setup** for a clean Windows 11 x64 installation. If you used an earlier EXE installer, [back up your files before you uninstall](#move-from-an-older-exe-installation). Choose **PortableApps** for a copy you can move. After you unpack it, run `SnipitPortable.exe`.
+>
+> A successful interactive MSI installation or major upgrade opens Snipit
+> in the tray. Quiet installs, repairs and removals do not launch it.
+> An already-running copy is left alone. To skip launch on a standard
+> interactive MSI install, use `msiexec /i "path-to-setup.msi" SNIPIT_LAUNCH_AFTER_INSTALL=0`.
 
 Press **Print Screen** or choose **Capture** in the tray panel. Snipit takes over the Print Screen key while it runs. See [how to restore the key](#uninstalling-and-print-screen) if Windows does not get it back when Snipit closes.
 
