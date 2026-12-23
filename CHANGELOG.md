@@ -4,6 +4,16 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [S
 
 ## [Unreleased]
 
+## [0.47.0]
+
+### Added
+
+- Choose a tool for each of the six radial launcher positions in **Settings > Radial menu**, including the center. Preview the layout, swap tools by selecting an existing assignment, or reset to the defaults. Text Capture now replaces Audio in the default radial layout; recording audio options remain available.
+
+### Fixed
+
+- Make Start at login available from the verified MSI-installed copy. Preserve unrelated Windows startup entries and refuse portable or foreign copies. Windows startup policy still applies; turn the option off before final uninstall.
+
 ## [0.46.1]
 
 ### Fixed
