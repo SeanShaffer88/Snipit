@@ -26,13 +26,20 @@ internal sealed partial class AppHost
         _exportWindow.Activate();
     }
 
-    private void RunPrintScreenCommand() =>
-        DispatchCaptureAction(() =>
+    private void RunPrintScreenCommand()
+    {
+        // The global key is delivered on the UI thread. Resolve and dismiss synchronously,
+        // before issuing a new action, so a second press never queues another launcher.
+        var activation = LauncherActions.PrintScreen(_router.IsBusy, _captureLauncher is not null, _prefs.QuickMode);
+        DismissCaptureLauncher();
+        switch (activation)
         {
-            // Print Screen again while a session is open = undo the activation: cancel the toolbox.
-            if (_router.IsBusy) { _router.Cancel(); return; }
-            _ = _prefs.QuickMode ? _router.RunInstantFullScreenAsync(overrideDelay: 0) : _router.RunSessionAsync();
-        });
+            case PrintScreenActivation.CancelCapture: _router.Cancel(); break;
+            case PrintScreenActivation.DismissLauncher: break;
+            case PrintScreenActivation.InstantCapture: _ = _router.RunInstantFullScreenAsync(overrideDelay: 0); break;
+            case PrintScreenActivation.OpenLauncher: ShowCaptureLauncher(); break;
+        }
+    }
 
     private Task CaptureSessionAsync() => DispatchCaptureActionAsync(() => _router.RunSessionAsync());
 

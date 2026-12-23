@@ -10,6 +10,7 @@ public static class CommandIds
 {
     // Capture
     public const string ShowLauncher = "app.launcher.show";
+    public const string CaptureOpen = "capture.open";
     public const string CaptureToolbox = "capture.toolbox";
     public const string CaptureRegion = "capture.region";
     public const string CaptureWindow = "capture.window";

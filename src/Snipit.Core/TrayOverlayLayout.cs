@@ -61,7 +61,7 @@ public static class TrayOverlayLayout
     public static IReadOnlyList<TrayTile> Tiles { get; } = new TrayTile[]
     {
         // Capture
-        new(CommandIds.CaptureToolbox, "Capture", "\uE722", "Capture", Quick: true, Tooltip: "Open the capture toolbox on this screen (Print Screen does the same)."),
+        new(CommandIds.CaptureOpen, "Capture", "\uE722", "Capture", Quick: true, Tooltip: "Open the capture launcher selected in Settings."),
         new(CommandIds.CaptureFullScreen, "This screen", "\uE7F4", "Capture", Tooltip: "Capture the monitor the pointer is on, straight away."),
         new(CommandIds.CaptureAllScreens, "All screens", "\uE7F8", "Capture", Quick: true, Tooltip: "Capture every monitor as one image."),
         new(CommandIds.CaptureRepeatLast, "Repeat last", "\uE72C", "Capture", Tooltip: "Capture the same rectangle as last time."),
