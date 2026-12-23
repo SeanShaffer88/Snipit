@@ -193,46 +193,96 @@ bool ProbeWindows(DWORD pid, WindowProbe& probe) {
         probe.close && !probe.ambiguous && !IsWindowVisible(probe.close);
 }
 
-// The 0.45/0.46 shutdown handler has no busy-state handshake. Permit only a
-// freshly identified idle tray run, and refuse any post-launch activity log.
-// This intentionally rejects even completed work: legacy absence of evidence
-// is not an atomic safety contract. Never print or copy private lines.
+// Timestamp-only parser for the released logger's fixed local-time prefix.
+bool LocalTicks(const std::string& line, ULONGLONG& ticks) {
+    if (line.size() < 23) return false;
+    for (size_t i = 0; i < 23; ++i) {
+        const char separator = i == 4 || i == 7 ? '-' : i == 10 ? ' ' :
+            i == 13 || i == 16 ? ':' : i == 19 ? '.' : '\0';
+        if (separator ? line[i] != separator : line[i] < '0' || line[i] > '9') return false;
+    }
+    unsigned y=0, mo=0, d=0, h=0, mi=0, s=0, ms=0;
+    if (sscanf_s(line.c_str(), "%u-%u-%u %u:%u:%u.%u", &y, &mo, &d, &h, &mi, &s, &ms) != 7) return false;
+    SYSTEMTIME at{};
+    at.wYear=static_cast<WORD>(y); at.wMonth=static_cast<WORD>(mo); at.wDay=static_cast<WORD>(d);
+    at.wHour=static_cast<WORD>(h); at.wMinute=static_cast<WORD>(mi);
+    at.wSecond=static_cast<WORD>(s); at.wMilliseconds=static_cast<WORD>(ms);
+    FILETIME converted{};
+    if (!SystemTimeToFileTime(&at, &converted)) return false;
+    ULARGE_INTEGER value{};
+    value.LowPart=converted.dwLowDateTime; value.HighPart=converted.dwHighDateTime;
+    ticks=value.QuadPart;
+    return true;
+}
+
+// Exact released MonitorInfo.Label grammar; UTF-8 middle dot and multiplication
+// sign, no arbitrary log payloads or empty monitor enumeration.
+bool StartupMonitorLine(const std::string& message) {
+    constexpr char prefix[] = " [INFO] Monitors: ";
+    if (message.size() > 2048 || message.rfind(prefix, 0) != 0) return false;
+    size_t pos = sizeof(prefix) - 1;
+    auto take = [&](const std::string& token) {
+        if (message.compare(pos, token.size(), token) != 0) return false;
+        pos += token.size(); return true;
+    };
+    auto number = [&]() {
+        if (pos >= message.size() || message[pos] < '1' || message[pos] > '9') return false;
+        do { ++pos; } while (pos < message.size() && message[pos] >= '0' && message[pos] <= '9');
+        return true;
+    };
+    do {
+        if (!number() || !take(" \xC2\xB7 ") || !number() || !take("\xC3\x97") ||
+            !number() || !take(" \xC2\xB7 ") || !number() || !take("%")) return false;
+        (void)take(" \xC2\xB7 PRIMARY");
+        if (pos == message.size()) return true;
+        if (!take(" | ")) return false;
+    } while (pos < message.size());
+    return false;
+}
+// The 0.45/0.46 shutdown handler has no busy-state handshake. Accept only
+// the current idle tray run and its one bounded asynchronous WGC pre-warm.
+// WGC itself refreshes monitors before reporting its result. A monitor line
+// by itself, repeated, or after pre-warm cannot prove this was startup work.
 bool PristineRun(const std::string& content, const SYSTEMTIME& local) {
     const auto launch = content.rfind(" [INFO] [launch]");
     if (launch == std::string::npos || launch < 23) return false;
     const auto lineEnd = content.find('\n', launch);
     if (lineEnd == std::string::npos) return false;
-    // The only asynchronously emitted, non-user-action lines that an untouched
-    // launch can produce are the original WGC warm-up completion/skipped lines.
-    for (size_t from = lineEnd + 1; from < content.size();) {
-        const auto to = content.find('\n', from);
-        if (to == std::string::npos) return false; // incomplete write
-        const auto part = content.substr(from, to - from);
-        if (part.size() <= 23) return false;
-        const auto message = part.substr(23);
-        if (message != " [INFO] WGC pre-warm complete\r" &&
-            message != " [INFO] WGC pre-warm complete" &&
-            message.rfind(" [INFO] WGC pre-warm skipped: ", 0) != 0) return false;
-        from = to + 1;
-    }
     const auto lineStart = content.rfind('\n', launch);
     const size_t pos = lineStart == std::string::npos ? 0 : lineStart + 1;
     if (launch - pos != 23) return false;
-    unsigned y=0, mo=0, d=0, h=0, mi=0, s=0, ms=0;
-    if (sscanf_s(content.c_str() + pos, "%u-%u-%u %u:%u:%u.%u",
-        &y, &mo, &d, &h, &mi, &s, &ms) != 7) return false;
-    SYSTEMTIME at{};
-    at.wYear=static_cast<WORD>(y); at.wMonth=static_cast<WORD>(mo); at.wDay=static_cast<WORD>(d);
-    at.wHour=static_cast<WORD>(h); at.wMinute=static_cast<WORD>(mi); at.wSecond=static_cast<WORD>(s);
-    at.wMilliseconds=static_cast<WORD>(ms);
-    FILETIME launchLocal{}, startLocal{};
-    if (!SystemTimeToFileTime(&at, &launchLocal) || !SystemTimeToFileTime(&local, &startLocal)) return false;
-    ULARGE_INTEGER a{}, b{};
-    a.LowPart=launchLocal.dwLowDateTime; a.HighPart=launchLocal.dwHighDateTime;
-    b.LowPart=startLocal.dwLowDateTime; b.HighPart=startLocal.dwHighDateTime;
-    return a.QuadPart >= b.QuadPart && a.QuadPart - b.QuadPart <= 60ULL * 10000000ULL;
-}
+    ULONGLONG launchTicks = 0;
+    if (!LocalTicks(content.substr(pos, 23), launchTicks)) return false;
+    FILETIME startLocal{};
+    if (!SystemTimeToFileTime(&local, &startLocal)) return false;
+    ULARGE_INTEGER start{};
+    start.LowPart=startLocal.dwLowDateTime; start.HighPart=startLocal.dwHighDateTime;
+    if (launchTicks < start.QuadPart || launchTicks - start.QuadPart > 60ULL * 10000000ULL) return false;
 
+    bool monitors = false, warm = false;
+    ULONGLONG previous = launchTicks;
+    for (size_t from = lineEnd + 1; from < content.size();) {
+        const auto to = content.find('\n', from);
+        if (to == std::string::npos) return false;
+        const auto part = content.substr(from, to - from);
+        ULONGLONG current = 0;
+        // Startup warm-up waits for a frame for at most 2s; allow scheduling
+        // margin but no unbounded later monitor/capture activity.
+        if (part.size() <= 23 || !LocalTicks(part, current) || current < previous ||
+            current - launchTicks > 10ULL * 10000000ULL || warm) return false;
+        previous = current;
+        auto message = part.substr(23);
+        if (!message.empty() && message.back() == '\r') message.pop_back();
+        if (!monitors && StartupMonitorLine(message)) {
+            monitors = true;
+        } else if (message == " [INFO] WGC pre-warm complete" ||
+            (message.rfind(" [INFO] WGC pre-warm skipped: ", 0) == 0 && message.size() > 30)) {
+            warm = true;
+        } else return false;
+        from = to + 1;
+    }
+    return !monitors || warm;
+}
 bool IdleLegacyLog(HANDLE process) {
     FILETIME start{}, ignored{}, kernel{}, user{};
     SYSTEMTIME utc{}, local{}, now{};
@@ -361,6 +411,25 @@ int main() {
     auto check=[&](bool got,bool want,const char* name){ if(got!=want){std::printf("FAIL %s\n",name);++failures;}else std::printf("PASS %s\n",name); };
     check(PristineRun(boot,start),true,"current run");
     check(PristineRun(boot+warm,start),true,"benign startup warmup");
+    const std::string monitor="2026-12-23 11:30:01.341 [INFO] Monitors: 1 \xC2\xB7 1024\xC3\x97" "768 \xC2\xB7 100% \xC2\xB7 PRIMARY\r\n";
+    const std::string laterMonitor="2026-12-23 11:30:22.341 [INFO] Monitors: 1 \xC2\xB7 1024\xC3\x97" "768 \xC2\xB7 100% \xC2\xB7 PRIMARY\r\n";
+    const std::string laterWarm="2026-12-23 11:30:22.999 [INFO] WGC pre-warm complete\r\n";
+    check(PristineRun(boot+monitor+warm,start),true,"actual startup monitor+warm sequence");
+    check(PristineRun(boot+monitor,start),false,"orphan monitor");
+    check(PristineRun(boot+"2026-12-23 11:30:01.341 [INFO] Monitors: unrelated payload\r\n"+warm,start),false,"non-monitor payload");
+    SYSTEMTIME exactStart{}; exactStart.wYear=2026; exactStart.wMonth=12; exactStart.wDay=23;
+    exactStart.wHour=0; exactStart.wMinute=5; exactStart.wSecond=23;
+    const std::string exactGuest="2026-12-23 00:05:25.847 [INFO] [launch] startup=1891ms working-set=91.4MB\r\n"
+        "2026-12-23 00:05:26.088 [INFO] Monitors: 1 \xC2\xB7 1024\xC3\x97" "768 \xC2\xB7 100% \xC2\xB7 PRIMARY\r\n"
+        "2026-12-23 00:05:26.231 [INFO] WGC pre-warm complete\r\n";
+    check(PristineRun(exactGuest,exactStart),true,"exact observed guest startup log");
+    check(PristineRun(boot+monitor+monitor+warm,start),false,"repeated monitor");
+    check(PristineRun(boot+warm+monitor,start),false,"monitor after warmup");
+    check(PristineRun(boot+monitor+warm+warm,start),false,"repeated warmup");
+    check(PristineRun(boot+monitor+recording+warm,start),false,"recording between monitor and warmup");
+    check(PristineRun(boot+monitor+warm+unrelated,start),false,"activity after warmup");
+    check(PristineRun(boot+laterMonitor+laterWarm,start),false,"late monitor and warmup");
+    check(PristineRun(boot+monitor+"partial",start),false,"partial warmup");
     check(PristineRun(boot+recording,start),false,"recording history");
     check(PristineRun(boot+interval,start),false,"interval history");
     check(PristineRun(boot+unrelated,start),false,"uncertain completed activity");
