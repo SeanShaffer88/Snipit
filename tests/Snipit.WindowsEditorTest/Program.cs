@@ -687,6 +687,54 @@ internal static partial class Program
         }
         finally { launcher.Close(); }
 
+        // The Settings editor uses real WPF controls and a private layout copy. Exercise
+        // a center/sector swap, replace a slot, invoke the customized launcher, then reset.
+        var editor = new RadialLayoutEditor(RadialLayout.DefaultIds());
+        var choices = Descendants(editor).OfType<ComboBox>().ToArray();
+        Require(choices.Length == RadialLayout.SlotCount, "Settings exposes six real position selectors.");
+        Require(choices.Select(AutomationProperties.GetName).SequenceEqual(RadialLayout.Positions.Select(p => p + " radial tool")),
+            "Every position has an accessible name and clockwise order.");
+        choices[0].SelectedValue = CommandIds.CaptureText;
+        Require(editor.ToolIds[0] == CommandIds.CaptureText && editor.ToolIds[3] == CommandIds.CaptureToolbox
+            && (string)choices[3].SelectedValue == CommandIds.CaptureToolbox,
+            "Selecting a tool already on the menu swaps the matching real controls.");
+        choices[2].SelectedValue = CommandIds.RecordAudioOptions;
+        string[] custom = editor.ToolIds;
+        commands.Clear();
+        var customized = new RadialCaptureLauncherWindow(screen, screen.Bounds.X + screen.Bounds.Width / 2,
+            screen.Bounds.Y + screen.Bounds.Height / 2, action => action(), commands.Add, custom);
+        try
+        {
+            var customButtons = LauncherButtons((DependencyObject)customized.Content).ToArray();
+            var actions = RadialLayout.Actions(custom);
+            Require(customButtons.Take(RadialLayout.SlotCount).Select(AutomationProperties.GetName).SequenceEqual(actions.Select(a => a.Label)),
+                "Configured center and clockwise wedge labels match the stored positions.");
+            foreach (var button in customButtons)
+            {
+                var peer = new ButtonAutomationPeer(button);
+                ((IInvokeProvider)peer.GetPattern(PatternInterface.Invoke)!).Invoke();
+                Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+            }
+            Require(commands.SequenceEqual(custom.Append(CommandIds.AppSettings)), "Configured slots invoke only their exact existing commands; Settings stays fixed.");
+        }
+        finally { customized.Close(); }
+        var reset = Descendants(editor).OfType<Button>().Single(b => AutomationProperties.GetName(b) == "Reset radial menu to defaults");
+        var resetPeer = new ButtonAutomationPeer(reset);
+        ((IInvokeProvider)resetPeer.GetPattern(PatternInterface.Invoke)!).Invoke();
+        Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+        Require(editor.ToolIds.SequenceEqual(RadialLayout.DefaultIds()), "Accessible reset restores the exact default layout.");
+        Require(custom[0] == CommandIds.CaptureText && custom[2] == CommandIds.RecordAudioOptions,
+            "The editor cannot mutate an earlier settings snapshot.");
+
+        static IEnumerable<DependencyObject> Descendants(DependencyObject parent)
+        {
+            foreach (var child in LogicalTreeHelper.GetChildren(parent).OfType<DependencyObject>())
+            {
+                yield return child;
+                foreach (var descendant in Descendants(child)) yield return descendant;
+            }
+        }
+
         commands.Clear();
         var palette = new TrayOverlayWindow(screen, screen.Bounds.Right - 12, screen.Bounds.Bottom - 12,
             id => (id != CommandIds.RecordStop, id == CommandIds.CaptureQuickModeToggle, id), action => action(), commands.Add);

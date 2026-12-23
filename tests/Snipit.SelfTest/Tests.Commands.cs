@@ -129,8 +129,32 @@ static partial class Tests
             "palette: primary actions have unique window-local shortcuts");
         Check(LauncherActions.Primary[0].Id == CommandIds.CaptureOpen && LauncherActions.Center.Id == CommandIds.CaptureToolbox
             && LauncherActions.Wedges.Select(a => a.Id).SequenceEqual(new[] { CommandIds.RecordScreen, CommandIds.CaptureFullScreen,
-                CommandIds.RecordAudioOptions, CommandIds.CaptureWindow, CommandIds.CaptureRegion }),
+                CommandIds.CaptureText, CommandIds.CaptureWindow, CommandIds.CaptureRegion }),
             "radial: center toolbox and five purposeful wedges");
+        Check(RadialLayout.Tools.All(a => ids.Contains(a.Id)) && RadialLayout.Tools.Select(a => a.Id).Distinct().Count() == RadialLayout.Tools.Count
+            && RadialLayout.Tools.All(a => a.Id != CommandIds.CaptureOpen && a.Id != CommandIds.ShowLauncher && a.Id != CommandIds.AppSettings),
+            "radial: configurable choices are existing unique commands and never reopen the launcher or displace Settings");
+        Check(RadialLayout.DefaultIds().SequenceEqual(new[] { CommandIds.CaptureToolbox, CommandIds.RecordScreen,
+            CommandIds.CaptureFullScreen, CommandIds.CaptureText, CommandIds.CaptureWindow, CommandIds.CaptureRegion })
+            && RadialLayout.Actions(null)[3].Label == "Text Capture",
+            "radial: default center and clockwise positions put Text Capture in the former Audio slot");
+        var assigned = RadialLayout.Assign(RadialLayout.DefaultIds(), 0, CommandIds.CaptureText);
+        Check(assigned[0] == CommandIds.CaptureText && assigned[3] == CommandIds.CaptureToolbox
+            && assigned.Distinct().Count() == RadialLayout.SlotCount,
+            "radial: assigning an existing tool to center swaps its former sector");
+        assigned = RadialLayout.Assign(assigned, 3, CommandIds.RecordAudioOptions);
+        Check(assigned[3] == CommandIds.RecordAudioOptions && assigned[0] == CommandIds.CaptureText
+            && RadialLayout.Actions(assigned)[3].Help.Contains("Does not start recording", StringComparison.Ordinal),
+            "radial: Audio remains opt-in and opens only existing recording options");
+        var repaired = RadialLayout.Sanitize(new[] { CommandIds.CaptureText, "unknown", CommandIds.CaptureText,
+            CommandIds.RecordAudioOptions, CommandIds.AppExit, "" });
+        Check(repaired[0] == CommandIds.CaptureText && repaired[3] == CommandIds.RecordAudioOptions
+            && repaired.Length == RadialLayout.SlotCount && repaired.Distinct().Count() == RadialLayout.SlotCount
+            && repaired.All(id => RadialLayout.Tools.Any(action => action.Id == id)),
+            "radial: corrupt and duplicate assignments repair without moving valid intentional slots");
+        Check(RadialLayout.Sanitize(null).SequenceEqual(RadialLayout.DefaultIds())
+            && RadialLayout.Sanitize(Array.Empty<string>()).SequenceEqual(RadialLayout.DefaultIds()),
+            "radial: missing and empty layouts use the new default");
         Check(LauncherActions.Palette.Any(a => a.Id == CommandIds.CaptureToolbox) && LauncherActions.Center.Id != LauncherActions.Primary[0].Id,
             "palette Capture opens selected launcher, while explicit advanced toolbox and radial center never reopen it");
         Check(TrayOverlayLayout.StaysInTrayMenu(CommandIds.CaptureOpen) && !TrayOverlayLayout.StaysInTrayMenu(CommandIds.CaptureToolbox),

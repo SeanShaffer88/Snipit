@@ -26,9 +26,8 @@ public static class LauncherActions
     public static LauncherAction Center { get; } = new(CommandIds.CaptureToolbox, "Capture", "\uE722",
         "Open advanced capture modes, including Element, Freehand and delay.");
 
-    // Clockwise from top: Record, Full Screen, Audio options, Window, Region.
-    public static IReadOnlyList<LauncherAction> Wedges { get; } = Array.AsReadOnly(
-        new[] { Primary[1], Primary[3], Primary[5], Primary[4], Primary[2] });
+    // Default clockwise outer wedges. The runtime uses all six current preference slots.
+    public static IReadOnlyList<LauncherAction> Wedges => RadialLayout.Actions(null).Skip(1).ToArray();
 
     public static IReadOnlyList<LauncherAction> Palette { get; } = Array.AsReadOnly(Primary.Concat(new LauncherAction[]
     {

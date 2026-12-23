@@ -1,7 +1,6 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Security.Principal;
-using Microsoft.Win32;
 using Microsoft.Win32.SafeHandles;
 
 namespace Snipit;
@@ -32,21 +31,8 @@ internal static class MsiLaunch
                 bytes != sizeof(int) || elevated != 0)
                 return false;
 
-            string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-            if (string.IsNullOrWhiteSpace(local) || !Path.IsPathFullyQualified(local)) return false;
-            string root = Path.Combine(local, "Snipit-Installed");
-            string exe = Path.Combine(root, "Snipit.exe");
-            // A portable or arbitrary copy must never interpret the installer-only flag as a tray launch.
-            if (!IsExpectedPath(Environment.ProcessPath, exe) ||
-                !IsExpectedPath(AppContext.BaseDirectory, root) ||
-                AppPaths.Portable ||
-                (File.GetAttributes(root) & FileAttributes.ReparsePoint) != 0 ||
-                (File.GetAttributes(exe) & FileAttributes.ReparsePoint) != 0)
-                return false;
-
-            using var hive = RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, RegistryView.Registry64);
-            using var marker = hive.OpenSubKey(@"Software\Snipit\WindowsInstaller");
-            return marker?.GetValue("AppFiles") is int installed && installed == 1;
+            // Reuse the same installed-copy proof as the Start at login setting.
+            return MsiInstallIdentity.Executable() is not null;
         }
         catch (Exception)
         {
@@ -56,8 +42,4 @@ internal static class MsiLaunch
         }
     }
 
-    internal static bool IsExpectedPath(string? observed, string expected) =>
-        !string.IsNullOrWhiteSpace(observed) && Path.IsPathFullyQualified(observed) &&
-        string.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(observed)),
-            Path.TrimEndingDirectorySeparator(Path.GetFullPath(expected)), StringComparison.OrdinalIgnoreCase);
 }

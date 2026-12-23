@@ -89,6 +89,24 @@ static partial class Tests
         Check(!defs.QuickMode && !migrated.QuickMode, "Quick Mode defaults to off for new and existing profiles");
         Check(defs.CaptureLauncherStyle == LauncherActions.Radial && migrated.CaptureLauncherStyle == LauncherActions.Radial,
             "radial launcher defaults for new and existing profiles");
+        Check(defs.RadialToolIds.SequenceEqual(RadialLayout.DefaultIds()) && migrated.RadialToolIds.SequenceEqual(RadialLayout.DefaultIds()),
+            "radial: old preferences without a layout receive the new Text Capture default");
+        migrated.RadialToolIds = RadialLayout.Assign(migrated.RadialToolIds, 0, CommandIds.RecordAudioOptions);
+        var clonedLayout = migrated.Clone();
+        Check(clonedLayout.RadialToolIds.SequenceEqual(migrated.RadialToolIds) && !ReferenceEquals(clonedLayout.RadialToolIds, migrated.RadialToolIds),
+            "radial: cloned settings carry a separate layout copy");
+        PrefsStore.Save(oldFile, migrated);
+        Check(PrefsStore.Load(oldFile, out var layoutWarning).RadialToolIds.SequenceEqual(migrated.RadialToolIds) && layoutWarning is null,
+            "radial: explicit Audio and other slot selections survive save/reload");
+        File.WriteAllText(oldFile, "{ \"SchemaVersion\": 1, \"ImageFormat\": \"jpg\", \"CaptureLauncherStyle\": \"Bar\", \"RadialToolIds\": { \"unexpected\": true } }");
+        var invalidLayout = PrefsStore.Load(oldFile, out var invalidLayoutWarning);
+        Check(invalidLayoutWarning is null && invalidLayout.ImageFormat == "jpg" && invalidLayout.CaptureLauncherStyle == LauncherActions.Bar
+            && invalidLayout.RadialToolIds.SequenceEqual(RadialLayout.DefaultIds()), "radial: wrong JSON field type cannot discard unrelated settings");
+        File.WriteAllText(oldFile, "{ \"SchemaVersion\": 1, \"ImageFormat\": \"jpg\", \"RadialToolIds\": [\"" + CommandIds.CaptureText + "\", {}, \"" + CommandIds.CaptureText + "\", \"" + CommandIds.RecordAudioOptions + "\", false, null] }");
+        invalidLayout = PrefsStore.Load(oldFile, out invalidLayoutWarning);
+        Check(invalidLayoutWarning is null && invalidLayout.ImageFormat == "jpg" && invalidLayout.RadialToolIds[0] == CommandIds.CaptureText
+            && invalidLayout.RadialToolIds[3] == CommandIds.RecordAudioOptions && invalidLayout.RadialToolIds.Distinct().Count() == RadialLayout.SlotCount,
+            "radial: malformed slots preserve valid unique positions and other settings");
         Check(new Preferences { CaptureLauncherStyle = "unknown" }.Sanitize().CaptureLauncherStyle == LauncherActions.Radial,
             "invalid launcher style falls back to radial");
         migrated.CaptureLauncherStyle = LauncherActions.Bar;
