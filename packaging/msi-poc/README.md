@@ -19,6 +19,21 @@ the other.
   rollback transaction. Snipit checks its current user/session, elevation,
   installed path and own marker before opening any settings; a running
   copy is left alone rather than asked to open Settings.
+- Start at login in Settings recognizes the MSI-owned fixed current-user path
+  and `AppFiles` marker, rather than requiring an older EXE uninstall entry.
+  The exact running executable and app directory must match; portable Data,
+  foreign copies and linked root/executable are refused. Older supported
+  registrations still require their exact running path. The option is not
+  automatically enabled by installation. It writes only the ordinary quoted
+  executable command to the current user's Run key; a different command or
+  registry type under the same value name is never overwritten or deleted.
+  Windows retains control of startup-app policy, so the registered preference
+  is not a guarantee if Windows itself disables that entry. Major upgrades do
+  not remove it. Turn the option off before final removal: the MSI's existing
+  pre-removal hook does not transactionally restore a startup value if a later
+  removal fails, so automatic Run-value cleanup on uninstall is not added in
+  this change. This is a separate cleanup/rollback follow-up, not automatic
+  startup enablement.
 - A full interactive MSI major upgrade uses an embedded checked native gate
   after launch conditions and costing, before file validation. It requires
   an exact installed target, current-user registration, same session and

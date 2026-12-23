@@ -1,5 +1,6 @@
 using System.Security;
 using Microsoft.Win32;
+using Snipit.Core;
 
 namespace Snipit;
 
@@ -19,9 +20,9 @@ internal static class StartAtLogin
             if (InstalledExecutable() is not { } exe) return (null, null);
             using var key = Registry.CurrentUser.OpenSubKey(RunKey);
             object? current = key?.GetValue(RunName, null, RegistryValueOptions.DoNotExpandEnvironmentNames);
-            return (OwnsCommand(current, exe), null);
+            return (IsOwnedRunValue(key, current, exe), null);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SecurityException or ArgumentException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SecurityException or ArgumentException or NotSupportedException)
         {
             Log.Error("Could not read Windows startup settings", ex);
             return (null, "Could not read Start at login. Check whether Windows allows access to startup settings, then reopen this window.");
@@ -41,56 +42,45 @@ internal static class StartAtLogin
                 : Registry.CurrentUser.OpenSubKey(RunKey, writable: true);
             if (key is null) return null;
             object? current = key.GetValue(RunName, null, RegistryValueOptions.DoNotExpandEnvironmentNames);
-            bool owned = OwnsCommand(current, exe);
+            bool owned = IsOwnedRunValue(key, current, exe);
             if (enabled)
             {
                 if (owned) return null;
                 if (current is not null)
                     return "A different Windows startup entry uses the name Snipit. Remove that entry before enabling Start at login.";
                 key.SetValue(RunName, command, RegistryValueKind.String);
+                if (!IsOwnedRunValue(key, key.GetValue(RunName, null, RegistryValueOptions.DoNotExpandEnvironmentNames), exe))
+                    return "Windows did not retain the requested Snipit startup entry. Reopen Settings and try again.";
             }
             else if (owned)
             {
                 key.DeleteValue(RunName, throwOnMissingValue: false);
+                if (IsOwnedRunValue(key, key.GetValue(RunName, null, RegistryValueOptions.DoNotExpandEnvironmentNames), exe))
+                    return "Windows still has the Snipit startup entry. Reopen Settings and try again.";
             }
             return null;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SecurityException or ArgumentException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SecurityException or ArgumentException or NotSupportedException)
         {
             Log.Error("Could not change Windows startup settings", ex);
             return "Could not change Start at login. Check whether Windows allows changes to startup settings and try again.";
         }
     }
 
-    private static bool OwnsCommand(object? value, string exe)
-    {
-        if (value is not string { Length: > 2 } command || command[0] != '"' || command[^1] != '"')
-            return false;
-        string path = command[1..^1];
-        if (!Path.IsPathFullyQualified(path) || path.IndexOfAny(Path.GetInvalidPathChars()) >= 0
-            || path.Contains('*') || path.Contains('?'))
-            return false;
-        try
-        {
-            return string.Equals(Path.GetFullPath(path), Path.GetFullPath(exe), StringComparison.OrdinalIgnoreCase);
-        }
-        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
-        {
-            return false;
-        }
-    }
+    private static bool IsOwnedRunValue(RegistryKey? key, object? value, string exe) =>
+        key is not null && InstalledCopyPaths.OwnsRunCommand(value, exe) &&
+        key.GetValueKind(RunName) == RegistryValueKind.String;
 
     private static string? InstalledExecutable()
     {
+        if (AppPaths.Portable) return null;
+        if (MsiInstallIdentity.Executable() is { } msi) return msi;
         foreach (var keyPath in new[] { InstallKey, LegacyInstallKey })
         {
             using var key = Registry.CurrentUser.OpenSubKey(keyPath);
-            if (key?.GetValue("InstallLocation", null, RegistryValueOptions.DoNotExpandEnvironmentNames)
-                is not string directory || !Path.IsPathFullyQualified(directory))
-                continue;
-            string exe = Path.Combine(directory, "Snipit.exe");
-            if (string.Equals(Path.GetFullPath(exe), Environment.ProcessPath, StringComparison.OrdinalIgnoreCase))
-                return exe.Replace('/', '\\');
+            if (InstalledCopyPaths.LegacyExecutable(Environment.ProcessPath, AppContext.BaseDirectory,
+                key?.GetValue("InstallLocation", null, RegistryValueOptions.DoNotExpandEnvironmentNames)) is { } exe)
+                return exe;
         }
         return null;
     }
