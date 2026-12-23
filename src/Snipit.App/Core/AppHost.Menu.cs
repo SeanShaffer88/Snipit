@@ -82,9 +82,13 @@ internal sealed partial class AppHost
         const string cap = "Capture", rec = "Record", lib = "Library", app = "App";
 
         _commands.Register(new CommandDef(CommandIds.ShowLauncher, "Show capture launcher", cap,
-            "Open the capture launcher at the top of the screen."), ShowCaptureLauncher);
+            "Open the radial capture menu at the pointer or the classic capture bar, as set in Settings."), ShowCaptureLauncher);
         _commands.Register(new CommandDef(CommandIds.CaptureToolbox, "Capture…", cap,
             "Open the capture toolbox."), CaptureSessionAsync);
+        _commands.Register(new CommandDef(CommandIds.CaptureRegion, "Capture region", cap,
+            "Drag a rectangle to capture a region."), CaptureRegionAsync);
+        _commands.Register(new CommandDef(CommandIds.CaptureWindow, "Capture window", cap,
+            "Point at a window and click to capture it."), CaptureWindowAsync);
         _commands.Register(new CommandDef(CommandIds.CaptureMenu, CaptureLauncherWindow.MenuCaptureLabel, cap,
             "Select an area. Open the menu during the countdown."), CaptureMenuAsync);
         _commands.Register(new CommandDef(CommandIds.CaptureQuickModeToggle, "Quick Mode", cap,
@@ -113,7 +117,9 @@ internal sealed partial class AppHost
             "The Print Screen hotkey: cancel the open session, capture instantly in Quick Mode, or open the toolbox."), RunPrintScreenCommand);
 
         _commands.Register(new CommandDef(CommandIds.RecordScreen, "Record screen…", rec,
-            "Record a monitor (or the last capture region) to an MP4 video."), ShowRecorder);
+            "Record a monitor (or the last capture region) to an MP4 video."), () => ShowRecorder());
+        _commands.Register(new CommandDef(CommandIds.RecordAudioOptions, "Recording audio options", rec,
+            "Configure system sound or microphone. Does not start recording."), () => ShowRecorder(focusAudio: true));
         _commands.Register(new CommandDef(CommandIds.RecordIntervalToggle, "Start interval capture", rec,
             "Capture the configured monitor every N seconds into a new folder. Click again to stop."),
             ToggleIntervalCommandAsync, title: () => _interval is not null ? "Stop interval capture" : "Start interval capture");
@@ -157,46 +163,28 @@ internal sealed partial class AppHost
         SavePrefs();
     }
 
-    /// <summary>
-    /// The tray panel: a single left-click on the tray icon opens the card grid of commands.
-    /// It is independent of the capture overlay (it owns no hook, no picker and no overlay),
-    /// and it is excluded from captures, so a capture started from it never includes it.
-    /// </summary>
+    /// <summary>The single-click tray command palette. Right-click still opens the original context menu.</summary>
     private void ShowTrayOverlay()
     {
-        if (_trayOverlay is not null) { _trayOverlay.Close(); return; }   // the click toggles
-        // One row lookup per tile: enablement, check state and title are read from the same
-        // command catalog the tray menu uses, so the two surfaces can never disagree.
+        if (_trayOverlay is not null) { _trayOverlay.Close(); return; }
+        _captureLauncher?.Close();
+        var monitors = MonitorEnumerator.Refresh();
+        var (x, y) = MonitorEnumerator.CursorPos();
+        var monitor = VirtualDesktop.MonitorAt(monitors, x, y) ?? monitors.FirstOrDefault();
+        if (monitor is null) return;
         (bool Enabled, bool Checked, string Title) Row(string id)
         {
-            var def = _commands.Registry.Find(id);
-            if (def is null) return (false, false, id);
-            var row = _commands.Rows(def.Category).FirstOrDefault(r => r.Def.Id == id);
-            if (row.Def is null) return (false, false, def.Title);
-            return (row.Enabled, row.IsToggle && row.Checked, row.Title);
+            var row = _commands.Row(id);
+            return row is { } r ? (r.Enabled, r.IsToggle && r.Checked, r.Title) : (false, false, id);
         }
-        var overlay = new TrayOverlayWindow(
-            id => Row(id).Enabled,
-            id => Row(id).Checked,
-            id => Row(id).Title,
-            id => _commands.Run(id),
-            ShowTrayMenu,
-            () => _prefs.QuickMode,
-            () => _commands.Run(CommandIds.CaptureQuickModeToggle));
+        var overlay = new TrayOverlayWindow(monitor, x, y, Row, DispatchCaptureAction, _commands.Run);
         _trayOverlay = overlay;
-        overlay.Closed += (_, _) => { if (ReferenceEquals(_trayOverlay, overlay)) _trayOverlay = null; };
+        overlay.Closed += (_, _) =>
+        {
+            if (ReferenceEquals(_trayOverlay, overlay)) _trayOverlay = null;
+            _launcherNeedsFlush = true;
+        };
         overlay.Show();
         overlay.Activate();
     }
-
-    /// <summary>Shows the compact tray menu (the quick actions and Recent captures) at the pointer.</summary>
-    private void ShowTrayMenu()
-    {
-        if (_tray.ContextMenuStrip is not { } menu) return;
-        RefillMenu(menu);
-        RebuildHistory();
-        TrayMenuTheme.Apply(menu, _prefs.HighContrastHighlight || System.Windows.SystemParameters.HighContrast);
-        menu.Show(WinForms.Control.MousePosition);
-    }
-
 }

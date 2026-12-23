@@ -25,7 +25,7 @@ internal sealed partial class AppHost : IDisposable
 
     private SettingsWindow? _settings;
 
-    private CaptureLauncherWindow? _captureLauncher;
+    private Window? _captureLauncher;
 
     private TrayOverlayWindow? _trayOverlay;
 
@@ -92,7 +92,7 @@ internal sealed partial class AppHost : IDisposable
         };
         _tray.MouseClick += (_, e) =>
         {
-            // Left-click is the app's front door: the panel of tiles. The short tray menu stays
+            // Left-click opens the compact searchable command palette. The short tray menu stays
             // one right-click away and is also reachable from the panel itself.
             if (e.Button == WinForms.MouseButtons.Left) ShowTrayOverlay();
         };

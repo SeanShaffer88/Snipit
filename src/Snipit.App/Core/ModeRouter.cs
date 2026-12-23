@@ -41,7 +41,7 @@ internal sealed class ModeRouter
 
     // ---- full session (hotkey 1 / tray) --------------------------------------------------------
 
-    public async Task RunSessionAsync(bool scroll = false, bool text = false, Action<RectPx>? measured = null, bool menuCapture = false)
+    public async Task RunSessionAsync(bool scroll = false, bool text = false, Action<RectPx>? measured = null, bool menuCapture = false, PickMode initialMode = PickMode.Menu)
     {
         if (IsBusy) return;
         _sm.TryTransition(AppState.ModeMenu);
@@ -69,10 +69,10 @@ internal sealed class ModeRouter
             dog.Start();
 
             PickResult? result = null;
-            var mode = scroll ? PickMode.Element : text ? PickMode.Text : (measured is not null || menuCapture) ? PickMode.Region : PickMode.Menu;
+            var mode = scroll ? PickMode.Element : text ? PickMode.Text : (measured is not null || menuCapture) ? PickMode.Region : initialMode;
             bool viaMouse = false;   // the switch that armed the next picker came from a bar click
             if (scroll) _sm.TryTransition(AppState.ElementPicking);
-            else if (text || measured is not null || menuCapture) _sm.TryTransition(AppState.RegionPicking);
+            else if (mode != PickMode.Menu) _sm.TryTransition(AppStateMachine.ForMode(mode));
             while (result is null)
             {
                 PickerBase picker = mode switch
