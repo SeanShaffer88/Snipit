@@ -11,6 +11,11 @@
   Record a synthetic card with the actual Recorder, stop and reopen the review,
   export a selected range, open a still, and confirm the original stays intact.
   Run the synthetic clip and frame tests separately; neither replaces this path.
+  Check the automatic tray launch using `tests/Test-MsiLaunch.ps1` on
+  exact staged files: full UI install and MSI upgrade start one ordinary
+  user app, a second launch request leaves it alone, and quiet/basic/UI
+  opt-out, repair, uninstall and interactive failure do not start Snipit.
+  The launch happens on client UI success, not in the install transaction.
   Run the asymmetric [recording orientation test](../docs/RECORDING-REVIEW.md#real-recording-orientation-and-duration) on the exact installed build, for both cropped and whole-monitor captures, including a stationary desktop.
 - For the old EXE test, use the published v0.41.1 package. The MSI must
   refuse it without changing files or registration. The old uninstaller

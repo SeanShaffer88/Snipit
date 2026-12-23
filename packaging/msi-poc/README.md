@@ -10,7 +10,15 @@ the other.
 
 - It installs for the current user, in %LOCALAPPDATA%\Snipit-Installed. Start
   has a shortcut. The desktop shortcut is a separate MSI feature. The package
-  does not set startup options, start Snipit, or request elevation.
+  does not set startup options or request elevation. Successful full-UI
+  clean installations and major upgrades start Snipit in the tray once.
+  Quiet/basic/reduced UI, repair, uninstall, failure, elevated, and
+  already-running cases do not start a new tray instance. To opt out of
+  a full-UI install, use `msiexec /i <path-to-msi> SNIPIT_LAUNCH_AFTER_INSTALL=0`.
+  The automatic launch is a client-side success action, never part of the
+  rollback transaction. Snipit checks its current user/session, elevation,
+  installed path and own marker before opening any settings; a running
+  copy is left alone rather than asked to open Settings.
 - It refuses known old Snipit EXE registrations in HKCU and HKLM, in both
   registry views. It also refuses a Snipit.exe at a known old default path.
   It does not run an old uninstaller, edit an old key, or clean an old folder.
@@ -133,6 +141,12 @@ recording or replace native tests for this successor.
   and an interrupted or failed upgrade. Check registration, file hashes,
   shortcuts, Print Screen state, and preserved data after rollback. Do not
   claim rollback if any check fails.
+- Run `tests/Test-MsiLaunch.ps1` on the isolated offline Windows guest
+  with the exact current and prior MSI packages, matching hashes/product
+  codes in native-input.json on read-only SNIPLCH optical media. Verify
+  full UI clean and upgrade startup, exact non-elevated process, duplicate
+  startup no-op, ordinary repair/uninstall, quiet/basic/explicit opt-out,
+  and the native legacy refusal. Never use this script on a host profile.
 - Record native logs, hashes, and package identity. Test Snipit's recording
   flow and FFmpeg file ownership with the pinned overlay. Check current
   third-party notices. Do not reuse EXE or PortableApps evidence for this MSI.
