@@ -4,6 +4,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [S
 
 ## [Unreleased]
 
+## [0.45.0]
+
 ### Added
 
 - Open scrolling capture directly from the tray menu or capture launcher.
