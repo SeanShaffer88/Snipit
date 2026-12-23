@@ -23,6 +23,7 @@ internal sealed class SettingsWindow : Window
     private List<WorkflowDef> _workflows = new();
     private readonly ComboBox _format = new(), _target = new(), _delay = new(), _matte = new(), _effect = new(), _launcherStyle = new();
     private readonly ComboBox _ocrEngine = new();
+    private readonly RadialLayoutEditor _radialEditor;
     private readonly TextBox _lensFolder = new();
     private readonly CheckBox _startAtLogin = new() { Content = "Start at login" };
     private readonly bool? _initialStartAtLogin;
@@ -52,7 +53,8 @@ internal sealed class SettingsWindow : Window
         _delay.ItemsSource = DelayCycle.Steps;
         _launcherStyle.ItemsSource = new[] { "Radial menu (at pointer)", "Classic capture bar" };
         _launcherStyle.SelectedIndex = LauncherActions.SanitizeStyle(prefs.CaptureLauncherStyle) == LauncherActions.Bar ? 1 : 0;
-        _launcherStyle.ToolTip = "Choose the launcher used by Capture and Print Screen. Quick Mode still captures immediately.";
+        _launcherStyle.ToolTip = "Choose the launcher used by Capture and Print Screen. Customize the tools in the Radial menu section. Quick Mode still captures immediately.";
+        _radialEditor = new RadialLayoutEditor(prefs.RadialToolIds);
         _matte.ItemsSource = new[] { "Transparent", "Black", "White" };
         _effect.ItemsSource = AutoEffects.All;
         _ocrEngine.ItemsSource = new[] { "Windows OCR", "LensText" };
@@ -199,6 +201,7 @@ internal sealed class SettingsWindow : Window
             ("OCR engine", _ocrEngine), ("LensText folder", _lensFolder)));
         AddToggle(capture, _contrast);
         AddPage("Capture", capture);
+        AddPage("Radial menu", _radialEditor);
 
         var hotkeys = new StackPanel();
         hotkeys.Children.Add(new TextBlock
@@ -361,6 +364,7 @@ internal sealed class SettingsWindow : Window
         p.RecordingWorkflow = SelectedWorkflow(_wfRecording);
         p.FullScreenTarget = _target.SelectedIndex == 1 ? "AllMonitors" : "CurrentMonitor";
         p.CaptureLauncherStyle = _launcherStyle.SelectedIndex == 1 ? LauncherActions.Bar : LauncherActions.Radial;
+        p.RadialToolIds = _radialEditor.ToolIds;
         p.DefaultDelaySeconds = (int)_delay.SelectedItem;
         p.MatteColor = (string)_matte.SelectedItem;
         p.ShowToasts = _toasts.IsChecked == true;

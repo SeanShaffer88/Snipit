@@ -18,7 +18,7 @@ internal sealed class RadialCaptureLauncherWindow : Window
     private readonly Action<Action> _dispatch;
     private readonly Action<string> _run;
 
-    public RadialCaptureLauncherWindow(MonitorInfo monitor, int x, int y, Action<Action> dispatch, Action<string> run)
+    public RadialCaptureLauncherWindow(MonitorInfo monitor, int x, int y, Action<Action> dispatch, Action<string> run, IReadOnlyList<string>? toolIds = null)
     {
         _dispatch = dispatch;
         _run = run;
@@ -43,12 +43,13 @@ internal sealed class RadialCaptureLauncherWindow : Window
         };
         Canvas.SetLeft(disc, 1); Canvas.SetTop(disc, 1); canvas.Children.Add(disc);
 
-        // Center first in the keyboard order. It is the normal toolbox, not an instant still.
-        AddShape(canvas, LauncherActions.Center, new EllipseGeometry(Center, 43, 43), Center, true);
-        for (int n = 0; n < LauncherActions.Wedges.Count; n++)
+        // Center first in keyboard order. Its default is the advanced toolbox, never a recursive launcher.
+        var slots = RadialLayout.Actions(toolIds);
+        AddShape(canvas, slots[0], new EllipseGeometry(Center, 43, 43), Center, true);
+        for (int n = 0; n < slots.Count - 1; n++)
         {
             double angle = -90 + n * 72;
-            AddShape(canvas, LauncherActions.Wedges[n], Sector(angle - 35.6, angle + 35.6), At(angle, 111), false);
+            AddShape(canvas, slots[n + 1], Sector(angle - 35.6, angle + 35.6), At(angle, 111), false);
         }
 
         var settings = new Button { Width = 124, Height = 33, Style = LauncherChrome.RoundedButtonStyle() };
@@ -92,7 +93,7 @@ internal sealed class RadialCaptureLauncherWindow : Window
         label.Children.Add(new TextBlock
         {
             Text = action.Label, Foreground = ink, TextAlignment = TextAlignment.Center,
-            Margin = new Thickness(0, 4, 0, 0), FontSize = primary ? 12 : 13, FontWeight = FontWeights.SemiBold,
+            Margin = new Thickness(0, 4, 0, 0), FontSize = primary ? 12 : 13, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap,
         });
         Canvas.SetLeft(label, labelCenter.X - bounds.X + 1 - label.Width / 2);
         Canvas.SetTop(label, labelCenter.Y - bounds.Y + 1 - (primary ? 24 : 23));

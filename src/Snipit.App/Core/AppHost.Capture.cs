@@ -97,7 +97,7 @@ internal sealed partial class AppHost
         if (monitor is null) return;
         Window launcher = _prefs.CaptureLauncherStyle == LauncherActions.Bar
             ? new CaptureLauncherWindow(monitor, DispatchCaptureAction, _commands.Run)
-            : new RadialCaptureLauncherWindow(monitor, x, y, DispatchCaptureAction, _commands.Run);
+            : new RadialCaptureLauncherWindow(monitor, x, y, DispatchCaptureAction, _commands.Run, _prefs.RadialToolIds);
         _captureLauncher = launcher;
         launcher.Closed += (_, _) =>
         {
