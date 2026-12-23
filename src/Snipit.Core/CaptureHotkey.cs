@@ -1,0 +1,131 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace Snipit.Core;
+
+/// <summary>One launcher shortcut at a time. Choices are intentionally limited to chords
+/// that do not use the Windows key, F12, Ctrl+Alt (AltGr), or bare typing keys.</summary>
+public sealed record CaptureHotkey(string Name, uint Modifiers, uint VirtualKey)
+{
+    public const string Default = "Print Screen";
+    public static IReadOnlyList<CaptureHotkey> Choices { get; } = Array.AsReadOnly(new[]
+    {
+        new CaptureHotkey(Default, 0, 0x2C),
+        new CaptureHotkey("Ctrl+Shift+F8", 0x0002 | 0x0004, 0x77),
+        new CaptureHotkey("Ctrl+Shift+F9", 0x0002 | 0x0004, 0x78),
+        new CaptureHotkey("Ctrl+Shift+F10", 0x0002 | 0x0004, 0x79),
+        new CaptureHotkey("Ctrl+Shift+F11", 0x0002 | 0x0004, 0x7A),
+    });
+
+    public static CaptureHotkey Parse(string? value) =>
+        Choices.FirstOrDefault(c => c.Name == value) ?? Choices[0];
+}
+
+public enum HotkeyDelivery { NotAttempted, RegistrationFailed, Untested, Testing, Received, TimedOut, HandedBack }
+
+/// <summary>Pure state machine. Registration errors are distinct from a missing delivery;
+/// the latter cannot establish whether the key was pressed or identify another app.</summary>
+public sealed class HotkeySession
+{
+    public const long TestDurationMs = 8000;
+    private long _deadline;
+    public CaptureHotkey Choice { get; private set; } = CaptureHotkey.Parse(null);
+    public HotkeyDelivery Delivery { get; private set; }
+    public int? RegistrationError { get; private set; }
+    public int? ActiveId { get; private set; }
+
+    // Reserve two IDs so the old binding remains registered until a replacement succeeds.
+    // Failed replacements do not update the active choice or test result.
+    public int? Bind(CaptureHotkey choice, Func<int, CaptureHotkey, int?> register, Func<int, bool> unregister)
+    {
+        if (ActiveId.HasValue && Choice == choice) return null;
+        int id = ActiveId == 1 ? 2 : 1;
+        int? error = register(id, choice);
+        if (error.HasValue)
+        {
+            if (!ActiveId.HasValue)
+            {
+                Choice = choice;
+                RegistrationError = error;
+                Delivery = HotkeyDelivery.RegistrationFailed;
+            }
+            return error;
+        }
+        if (ActiveId is int previous && !unregister(previous))
+        {
+            // Keep the previous binding; ignore any stray notification from the rejected ID.
+            unregister(id);
+            return -1;
+        }
+        ActiveId = id;
+        Choice = choice;
+        RegistrationError = null;
+        Delivery = HotkeyDelivery.Untested;
+        return null;
+    }
+
+    public bool BeginTest(long now)
+    {
+        if (!ActiveId.HasValue || Delivery == HotkeyDelivery.Testing) return false;
+        _deadline = now + TestDurationMs;
+        Delivery = HotkeyDelivery.Testing;
+        return true;
+    }
+
+    public void Tick(long now)
+    {
+        if (Delivery == HotkeyDelivery.Testing && now >= _deadline)
+            Delivery = HotkeyDelivery.TimedOut;
+    }
+
+    public void CancelTest()
+    {
+        if (Delivery == HotkeyDelivery.Testing) Delivery = HotkeyDelivery.Untested;
+    }
+
+    // The caller compares the actual WM_HOTKEY id and chord first. Never monitor other keys.
+    public bool Receive(long now)
+    {
+        if (Delivery != HotkeyDelivery.Testing) return false;
+        Tick(now);
+        if (Delivery == HotkeyDelivery.Testing) Delivery = HotkeyDelivery.Received;
+        // A late message ends the test without taking an unexpected screenshot.
+        return true;
+    }
+
+    public bool HandBack(Func<int, bool> unregister)
+    {
+        CancelTest();
+        if (ActiveId is int id && !unregister(id)) return false;
+        ActiveId = null;
+        RegistrationError = null;
+        Delivery = HotkeyDelivery.HandedBack;
+        return true;
+    }
+
+    public string Status => Delivery switch
+    {
+        HotkeyDelivery.RegistrationFailed => RegistrationError == 1409
+            ? $"{Choice.Name} is already registered by another program. Choose another shortcut or use tray Capture."
+            : $"Windows could not register {Choice.Name} (error {RegistrationError}). Choose another shortcut or use tray Capture.",
+        HotkeyDelivery.Untested => $"{Choice.Name} registered. Delivery has not been tested.",
+        HotkeyDelivery.Testing => $"Press {Choice.Name} now (8 seconds). No capture will be taken.",
+        HotkeyDelivery.Received => $"{Choice.Name} reached Snipit in the test.",
+        HotkeyDelivery.TimedOut => $"Snipit did not receive {Choice.Name}. If you pressed it, Windows or another app may be intercepting it. Try again or choose another shortcut.",
+        HotkeyDelivery.HandedBack => "Shortcut released for this session. Use tray Capture or register it again.",
+        _ => "Shortcut registration has not been attempted.",
+    };
+}
+
+internal sealed class CaptureHotkeyConverter : JsonConverter<string>
+{
+    public override string Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        if (reader.TokenType == JsonTokenType.String) return CaptureHotkey.Parse(reader.GetString()).Name;
+        reader.Skip();
+        return CaptureHotkey.Default;
+    }
+
+    public override void Write(Utf8JsonWriter writer, string value, JsonSerializerOptions options) =>
+        writer.WriteStringValue(CaptureHotkey.Parse(value).Name);
+}

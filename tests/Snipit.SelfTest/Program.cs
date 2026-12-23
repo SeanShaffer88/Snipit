@@ -10,6 +10,7 @@ if (args is ["--capture-routing"])
 }
 Tests.Geometry();
 Tests.Settings();
+Tests.Hotkeys();
 Tests.StillSchedule();
 Tests.Migrations();
 Tests.Encoders();

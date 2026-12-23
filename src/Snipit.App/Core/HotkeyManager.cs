@@ -1,22 +1,18 @@
 using System.Windows.Interop;
+using System.Windows.Threading;
+using Snipit.Core;
 using Snipit.Native;
 
 namespace Snipit;
 
-/// <summary>
-/// Message-only window that owns Snipit's one global hotkey — Print Screen
-/// opens the mode menu (owner direction, 2026-11-13: no other hotkeys exist) —
-/// and watches for display changes.
-/// </summary>
+/// <summary>Owns the one registered capture shortcut and receives only its own WM_HOTKEY.</summary>
 internal sealed class HotkeyManager : IDisposable
 {
-    public const int IdMenu = 1;
-    private const uint VkSnapshot = 0x2C;   // VK_SNAPSHOT: the Print Screen key
-
     private readonly HwndSource _source;
-    private bool _registered;
-
-    public event Action<int>? HotkeyPressed;
+    private readonly DispatcherTimer _timer;
+    public HotkeySession Session { get; } = new();
+    public event Action? HotkeyPressed;
+    public event Action? StatusChanged;
     public event Action? DisplayChanged;
 
     public HotkeyManager()
@@ -24,24 +20,61 @@ internal sealed class HotkeyManager : IDisposable
         var p = new HwndSourceParameters("SnipitMessageWindow") { ParentWindow = NativeMethods.HWND_MESSAGE, Width = 0, Height = 0 };
         _source = new HwndSource(p);
         _source.AddHook(WndProc);
-    }
-
-    /// <summary>Registers Print Screen as the menu hotkey. False when another app already owns the key (logged, never surfaced — the tray still opens the menu).</summary>
-    public bool RegisterPrintScreen()
-    {
-        UnregisterPrintScreen();
-        if (!NativeMethods.RegisterHotKey(_source.Handle, IdMenu, NativeMethods.MOD_NOREPEAT, VkSnapshot))
+        _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
+        _timer.Tick += (_, _) =>
         {
-            Log.Warn($"RegisterHotKey(PrintScreen) failed, Win32 error {System.Runtime.InteropServices.Marshal.GetLastWin32Error()}");
-            return false;
-        }
-        _registered = true;
-        return true;
+            Session.Tick(Environment.TickCount64);
+            if (Session.Delivery != HotkeyDelivery.Testing) Publish();
+        };
     }
 
-    public void UnregisterPrintScreen()
+    public int? Register(CaptureHotkey choice)
     {
-        if (_registered) { NativeMethods.UnregisterHotKey(_source.Handle, IdMenu); _registered = false; }
+        CancelTest();
+        int? error = Session.Bind(choice, RegisterNative, UnregisterNative);
+        if (error.HasValue) Log.Warn($"RegisterHotKey({choice.Name}) failed, error {error}");
+        Publish();
+        return error;
+    }
+
+    private int? RegisterNative(int id, CaptureHotkey choice)
+    {
+        if (NativeMethods.RegisterHotKey(_source.Handle, id, choice.Modifiers | NativeMethods.MOD_NOREPEAT, choice.VirtualKey))
+            return null;
+        return System.Runtime.InteropServices.Marshal.GetLastWin32Error();
+    }
+
+    private bool UnregisterNative(int id) => NativeMethods.UnregisterHotKey(_source.Handle, id);
+
+    public bool Release()
+    {
+        bool released = Session.HandBack(UnregisterNative);
+        Publish();
+        return released;
+    }
+
+    public void BeginTest()
+    {
+        if (Session.BeginTest(Environment.TickCount64))
+        {
+            _timer.Start();
+            Publish();
+        }
+    }
+
+    public void CancelTest()
+    {
+        if (Session.Delivery == HotkeyDelivery.Testing)
+        {
+            Session.CancelTest();
+            Publish();
+        }
+    }
+
+    private void Publish()
+    {
+        if (Session.Delivery != HotkeyDelivery.Testing) _timer.Stop();
+        StatusChanged?.Invoke();
     }
 
     private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
@@ -49,7 +82,12 @@ internal sealed class HotkeyManager : IDisposable
         if (msg == NativeMethods.WM_HOTKEY)
         {
             handled = true;
-            HotkeyPressed?.Invoke(wParam.ToInt32());
+            uint chord = unchecked((uint)lParam.ToInt64());
+            if (Session.ActiveId != wParam.ToInt32() ||
+                (chord & 0xffff & ~NativeMethods.MOD_NOREPEAT) != Session.Choice.Modifiers ||
+                (chord >> 16) != Session.Choice.VirtualKey) return IntPtr.Zero;
+            if (Session.Receive(Environment.TickCount64)) Publish();
+            else HotkeyPressed?.Invoke();
         }
         else if (msg == NativeMethods.WM_DISPLAYCHANGE)
         {
@@ -61,7 +99,8 @@ internal sealed class HotkeyManager : IDisposable
 
     public void Dispose()
     {
-        UnregisterPrintScreen();
+        _timer.Stop();
+        Session.HandBack(UnregisterNative);
         _source.RemoveHook(WndProc);
         _source.Dispose();
     }

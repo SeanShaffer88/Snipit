@@ -10,21 +10,83 @@ namespace Snipit;
 /// <summary>AppHost — lifecycle part. Split from AppHost.cs; a pure move, no behavior change.</summary>
 internal sealed partial class AppHost
 {
-    private void ShowSettings()
+    private void ShowSettings() => ShowSettings(hotkeys: false);
+
+    private void ShowSettings(bool hotkeys)
     {
-        if (_settings is not null) { _settings.Activate(); return; }
-        _settings = new SettingsWindow(_prefs.Sanitize(), Apply, msg => Notify("Snipit", msg, null));
+        if (_settings is not null)
+        {
+            if (hotkeys) _settings.ShowHotkeys();
+            _settings.Activate();
+            return;
+        }
+        _settings = new SettingsWindow(_prefs.Sanitize(), Apply, _hotkeys, RetryHotkey,
+            msg => Notify("Snipit", msg, null));
         _settings.Closed += (_, _) => _settings = null;
+        if (hotkeys) _settings.ShowHotkeys();
         _settings.Show();
+    }
+
+    private void UpdateHotkeyStatus()
+    {
+        // Persistent tray hint, rather than recurring notifications.
+        _tray.Text = _hotkeys.Session.Delivery switch
+        {
+            HotkeyDelivery.RegistrationFailed or HotkeyDelivery.TimedOut => "Snipit - shortcut issue (Settings / Hotkeys)",
+            HotkeyDelivery.HandedBack => "Snipit - shortcut released (Settings / Hotkeys)",
+            _ => "Snipit",
+        };
+    }
+
+    private void TakePrintScreen()
+    {
+        if (!_prefs.PrintScreenPriorRecorded)
+        {
+            _prefs.PrintScreenSnippingPrior = PrintScreenKey.Read() ?? -1;
+            _prefs.PrintScreenPriorRecorded = true;
+            SavePrefs();
+        }
+        PrintScreenKey.Write(0);
+    }
+
+    private string? RetryHotkey() => ChangeShortcut(_prefs.LauncherHotkey);
+
+    private string? ChangeShortcut(string name)
+    {
+        var choice = CaptureHotkey.Parse(name);
+        bool wasPrintScreen = _prefs.LauncherHotkey == CaptureHotkey.Default;
+        bool printing = choice.Name == CaptureHotkey.Default;
+        int? error = _hotkeys.Register(choice);
+        if (error.HasValue)
+        {
+            string reason = error == 1409 ? "already registered" : $"unavailable (error {error})";
+            return $"{choice.Name} is {reason}. Kept the previous shortcut choice. Use tray Capture or select another shortcut.";
+        }
+        try
+        {
+            if (printing && (!_prefs.PrintScreenPriorRecorded || !wasPrintScreen)) TakePrintScreen();
+            else if (!printing && PrintScreenKey.Restore(_prefs)) SavePrefs();
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Could not reconcile the Print Screen override", ex);
+            return "The shortcut registered, but Snipit could not update its existing Windows Print Screen override. See the log.";
+        }
+        return null;
     }
 
     private void GivePrintScreenBack()
     {
-        _hotkeys.UnregisterPrintScreen();
+        // An alternate shortcut does not own Print Screen, and stays active.
+        if (_hotkeys.Session.Choice.Name == CaptureHotkey.Default && !_hotkeys.Release())
+        {
+            Notify("Snipit", "Could not release Print Screen. Exit Snipit to release its shortcut.", null);
+            return;
+        }
         try
         {
             if (PrintScreenKey.Restore(_prefs)) SavePrefs();
-            Notify("Snipit", "Print Screen is back with Windows. Snipit takes it again next time it starts.", null);
+            Notify("Snipit", "Print Screen is back with Windows.", null);
         }
         catch (Exception ex)
         {
@@ -46,13 +108,6 @@ internal sealed partial class AppHost
         if (!_prefs.ShowTrayIcon) { _prefs.ShowTrayIcon = true; SavePrefs(); }
     }
 
-    /// <summary>
-    /// Persists the saved preferences. There is nothing left to conflict: the
-    /// hotkeys are gone (Print Screen is unconditional and owned by startup/exit),
-    /// so a save can no longer fail partway the way the old hotkey registration did
-    /// (owner field report, 2026-11-13: a hotkey owned by another program silently
-    /// ate every Settings save). Returns null — no warning path remains.
-    /// </summary>
     /// <summary>Hands the OCR engine choice to the OCR service. Called at start and on each Settings save.</summary>
     private static void ApplyOcrSettings(Preferences prefs)
     {
@@ -66,6 +121,17 @@ internal sealed partial class AppHost
         p.QuickMode = _prefs.QuickMode;
         // The annotation chooser can update this preference while Settings is open.
         p.LastCustomAnnotationColor = _prefs.LastCustomAnnotationColor;
+        string? shortcutWarning = null;
+        p.LauncherHotkey = CaptureHotkey.Parse(p.LauncherHotkey).Name;
+        if (p.LauncherHotkey != _prefs.LauncherHotkey)
+        {
+            shortcutWarning = ChangeShortcut(p.LauncherHotkey);
+            if (_hotkeys.Session.ActiveId is null || _hotkeys.Session.Choice.Name != p.LauncherHotkey)
+                p.LauncherHotkey = _prefs.LauncherHotkey;
+        }
+        // The tray can hand the key back while Settings is open.
+        p.PrintScreenPriorRecorded = _prefs.PrintScreenPriorRecorded;
+        p.PrintScreenSnippingPrior = _prefs.PrintScreenSnippingPrior;
         // Sanitize drops a workflow whose name is blank (the name is its key), which would
         // silently throw away the steps the user typed. Give it a name, and make duplicate
         // names distinct, so everything that was entered survives the save.
@@ -90,7 +156,7 @@ internal sealed partial class AppHost
         ApplyOcrSettings(_prefs);
         _router.Prefs = _prefs;
         SavePrefs();
-        return null;
+        return shortcutWarning;
     }
 
     private void SavePrefs()
