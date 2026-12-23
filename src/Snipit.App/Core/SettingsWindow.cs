@@ -21,7 +21,7 @@ internal sealed class SettingsWindow : Window
     private readonly ComboBox _wfCapture = new(), _wfRecording = new();
     private readonly Button _wfManage = new() { Content = "Manage workflows…", Padding = new Thickness(8, 3, 8, 3) };
     private List<WorkflowDef> _workflows = new();
-    private readonly ComboBox _format = new(), _target = new(), _delay = new(), _matte = new(), _effect = new();
+    private readonly ComboBox _format = new(), _target = new(), _delay = new(), _matte = new(), _effect = new(), _launcherStyle = new();
     private readonly ComboBox _ocrEngine = new();
     private readonly TextBox _lensFolder = new();
     private readonly CheckBox _startAtLogin = new() { Content = "Start at login" };
@@ -50,6 +50,9 @@ internal sealed class SettingsWindow : Window
         _format.ItemsSource = ImageFormats.All;
         _target.ItemsSource = new[] { "Current monitor", "All monitors" };
         _delay.ItemsSource = DelayCycle.Steps;
+        _launcherStyle.ItemsSource = new[] { "Radial menu (at pointer)", "Classic capture bar" };
+        _launcherStyle.SelectedIndex = LauncherActions.SanitizeStyle(prefs.CaptureLauncherStyle) == LauncherActions.Bar ? 1 : 0;
+        _launcherStyle.ToolTip = "Choose the appearance of Show capture launcher. Print Screen and Quick Mode keep their current behaviour.";
         _matte.ItemsSource = new[] { "Transparent", "Black", "White" };
         _effect.ItemsSource = AutoEffects.All;
         _ocrEngine.ItemsSource = new[] { "Windows OCR", "LensText" };
@@ -125,7 +128,7 @@ internal sealed class SettingsWindow : Window
                 textBox.GotKeyboardFocus += (_, _) => textBox.BorderBrush = SettingsChrome.Accent;
                 textBox.LostKeyboardFocus += (_, _) => textBox.BorderBrush = SettingsChrome.Edge;
             }
-            foreach (var combo in new[] { _format, _target, _delay, _matte, _effect, _wfCapture, _wfRecording, _ocrEngine })
+            foreach (var combo in new[] { _format, _target, _delay, _matte, _effect, _wfCapture, _wfRecording, _ocrEngine, _launcherStyle })
             {
                 combo.Background = SettingsChrome.Panel;
                 combo.Foreground = SettingsChrome.Ink;
@@ -189,7 +192,7 @@ internal sealed class SettingsWindow : Window
 
         var capture = new StackPanel();
         capture.Children.Add(FormRows(
-            ("Full-screen target", _target), ("Default delay (s)", _delay), ("Preset region", _presetInfo),
+            ("Capture launcher", _launcherStyle), ("Full-screen target", _target), ("Default delay (s)", _delay), ("Preset region", _presetInfo),
             (null, _useLast), ("Fixed region width", _fixW), ("Fixed region height", _fixH),
             ("Interval (seconds)", _interval), ("Gap fill", _matte), ("Dimmer darkness", _dim),
             ("Copy text", _copyText), ("Redact sensitive text", _redact),
@@ -357,6 +360,7 @@ internal sealed class SettingsWindow : Window
         p.CaptureWorkflow = SelectedWorkflow(_wfCapture);
         p.RecordingWorkflow = SelectedWorkflow(_wfRecording);
         p.FullScreenTarget = _target.SelectedIndex == 1 ? "AllMonitors" : "CurrentMonitor";
+        p.CaptureLauncherStyle = _launcherStyle.SelectedIndex == 1 ? LauncherActions.Bar : LauncherActions.Radial;
         p.DefaultDelaySeconds = (int)_delay.SelectedItem;
         p.MatteColor = (string)_matte.SelectedItem;
         p.ShowToasts = _toasts.IsChecked == true;

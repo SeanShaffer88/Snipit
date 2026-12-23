@@ -11,6 +11,8 @@ public static class CommandIds
     // Capture
     public const string ShowLauncher = "app.launcher.show";
     public const string CaptureToolbox = "capture.toolbox";
+    public const string CaptureRegion = "capture.region";
+    public const string CaptureWindow = "capture.window";
     public const string CaptureMenu = "capture.menu";
     public const string CaptureQuickModeToggle = "capture.quickmode.toggle";
     public const string CaptureText = "capture.text";
@@ -25,6 +27,7 @@ public static class CommandIds
     public const string CapturePrintScreen = "capture.printscreen";
 
     // Record
+    public const string RecordAudioOptions = "record.audio.options";
     public const string RecordScreen = "record.screen";
     public const string RecordIntervalToggle = "record.interval.toggle";
     public const string RecordStop = "record.stop";

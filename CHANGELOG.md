@@ -4,6 +4,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [S
 
 ## [Unreleased]
 
+## [0.46.0]
+
+### Added
+
+- Open a radial capture launcher at the pointer by default, with direct capture, record, region, full-screen, window, recording audio options, and Settings controls. Keep the classic capture bar available as a preference.
+- Open a searchable command palette with one click on the tray icon. Use keyboard navigation and local shortcuts or select an action directly. The right-click menu and Print Screen behaviors are unchanged.
+- Launch Snipit in the tray after a successful interactive MSI installation or major upgrade. Leave quiet installs, repairs, removals, opted-out installs and already-running instances alone.
+
 ## [0.45.0]
 
 ### Added

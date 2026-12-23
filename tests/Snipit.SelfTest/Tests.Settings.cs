@@ -87,6 +87,13 @@ static partial class Tests
         var migrated = PrefsStore.Load(oldFile, out var wOld);
         Check(wOld is null && migrated.ImageFormat == "jpg", "v0.1 settings file loads (removed hotkey keys are ignored)");
         Check(!defs.QuickMode && !migrated.QuickMode, "Quick Mode defaults to off for new and existing profiles");
+        Check(defs.CaptureLauncherStyle == LauncherActions.Radial && migrated.CaptureLauncherStyle == LauncherActions.Radial,
+            "radial launcher defaults for new and existing profiles");
+        Check(new Preferences { CaptureLauncherStyle = "unknown" }.Sanitize().CaptureLauncherStyle == LauncherActions.Radial,
+            "invalid launcher style falls back to radial");
+        migrated.CaptureLauncherStyle = LauncherActions.Bar;
+        PrefsStore.Save(oldFile, migrated);
+        Check(PrefsStore.Load(oldFile, out _).CaptureLauncherStyle == LauncherActions.Bar, "classic capture bar choice survives reload");
         migrated.QuickMode = true;
         PrefsStore.Save(oldFile, migrated);
         Check(PrefsStore.Load(oldFile, out var quickWarning).QuickMode && quickWarning is null, "Quick Mode survives save and reload");

@@ -10,9 +10,9 @@ namespace Snipit;
 /// <summary>AppHost — recording part. Split from AppHost.cs; a pure move, no behavior change.</summary>
 internal sealed partial class AppHost
 {
-    private void ShowRecorder()
+    private void ShowRecorder(bool focusAudio = false)
     {
-        if (_recorderWindow is not null) { _recorderWindow.Activate(); return; }
+        if (_recorderWindow is not null) { _recorderWindow.Activate(); if (focusAudio) _recorderWindow.FocusAudioOptions(); return; }
         _recorderWindow = new RecorderWindow(MonitorEnumerator.Refresh(), _prefs,
             StartRecordingAsync, () => StopRecordingAsync(review: true), paused => _recorder?.SetPaused(paused), RecorderState,
             ScheduleRecording, CancelSchedule, () => _schedReq is not null,
@@ -21,6 +21,7 @@ internal sealed partial class AppHost
             ShowRecordingOutput);
         _recorderWindow.Closed += (_, _) => _recorderWindow = null;
         _recorderWindow.Show();
+        if (focusAudio) _recorderWindow.FocusAudioOptions();
     }
 
     private readonly Dictionary<string, RecordingReviewWindow> _recordingReviews = new(StringComparer.OrdinalIgnoreCase);

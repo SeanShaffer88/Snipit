@@ -208,6 +208,15 @@
 
     <CustomAction Id="PrepareSnipitRemoval" FileRef="SnipitExe" ExeCommand="--prepare-msi-removal"
                   Execute="deferred" Impersonate="yes" Return="check" />
+    <!-- Optional post-commit launch is only a client-side full-UI success action.
+         It must never delay/fail the MSI or run in the privileged execute sequence. -->
+    <Property Id="SNIPIT_LAUNCH_AFTER_INSTALL" Value="1" />
+    <CustomAction Id="LaunchSnipitAfterInstall" FileRef="SnipitExe" ExeCommand="--post-install"
+                  Execute="immediate" Impersonate="yes" Return="asyncNoWait" />
+    <InstallUISequence>
+      <Custom Action="LaunchSnipitAfterInstall" OnExit="success"
+              Condition='UILevel = 5 AND NOT Installed AND NOT REMOVE AND NOT REINSTALL AND NOT MsiRunningElevated AND NOT MsiSystemRebootPending AND NOT SnipitStructureFixture AND SNIPIT_LAUNCH_AFTER_INSTALL = "1"' />
+    </InstallUISequence>
     <!-- Compare the costed private target with the Windows current-user path.
          These are a property assignment and a failure message, not executables. -->
     <SetProperty Id="SnipitExpectedRoot" Action="SetSnipitExpectedRoot"

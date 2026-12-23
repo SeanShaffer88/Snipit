@@ -7,6 +7,11 @@ Capture a window, area, or individual control on Windows. Edit captures, record 
 ## Start here
 
 [**Download for Windows (x64)**](https://github.com/SeanShaffer88/Snipit/releases/latest). Choose **Setup** for a clean Windows 11 x64 installation. If you used an earlier EXE installer, [back up your files before you uninstall](#move-from-an-older-exe-installation). Choose **PortableApps** for a copy you can move. After you unpack it, run `SnipitPortable.exe`.
+>
+> A successful interactive MSI installation or major upgrade opens Snipit
+> in the tray. Quiet installs, repairs and removals do not launch it.
+> An already-running copy is left alone. To skip launch on a standard
+> interactive MSI install, use `msiexec /i "path-to-setup.msi" SNIPIT_LAUNCH_AFTER_INSTALL=0`.
 
 Press **Print Screen** or choose **Capture** in the tray panel. Snipit takes over the Print Screen key while it runs. See [how to restore the key](#uninstalling-and-print-screen) if Windows does not get it back when Snipit closes.
 
@@ -86,7 +91,7 @@ The installer enables **Start at login** by default. To turn it off, clear **Sta
 | One-shot full screen | From the command line (`--fullscreen`, also `--all` / `--monitor N`): capture straight to clipboard and file, no UI. |
 | Active window | The foreground window, from the menu's Window mode. |
 | Delay | 0 / 3 / 5 / 10 / 30 s countdown for menus and tooltips. `Esc` cancels. The countdown chip never appears in the image. |
-| Capture a menu | Right-click the tray icon and select **Show capture launcher**. Use `Tab` and `Enter` to select **Capture a menu**. Drag around the area where the menu will open. Open the menu during the countdown. Snipit uses your delay, or 5 seconds if it is off. Press `Esc` to cancel. |
+| Capture a menu | Click the tray icon once. Search for **Capture a menu**, then press Enter or click its row. The classic capture bar (selectable in Settings) also retains this action. Drag around the area where the menu will open. Open the menu during the countdown. Snipit uses your delay, or 5 seconds if it is off. Press `Esc` to cancel. |
 | Capture editor | Shows a recent capture from the tray menu (or the one just taken), its metadata and capture details, and edits it: arrow, line, rectangle, ellipse, pen, highlight, text, callouts, and numbered steps as separate objects. Crop, Adjust, Fill, Blur, Mosaic, and Redact change the image. **Click any annotation to select it, drag to move, drag a handle to resize, Delete to remove, double-click a label to retype it.** Use `Tab` to move between controls, `Space` to select a color, and `F6` or `Shift+F6` to move between annotations. Arrow keys move the selected annotation when the canvas has focus. `Ctrl`+wheel or `Ctrl`+`+`/`-` zooms (10–800%) around the pointer, middle-drag pans, `Ctrl+0` fits and `Ctrl+1` shows 100%; captures larger than the window scroll. Bounded undo/redo (`Ctrl+Z`/`Ctrl+Y`). Copy and Save flatten the objects into pixels off the UI thread; pin keeps the result on screen. |
 | Auto-effect | Optional Border or Grayscale applied to every still capture (baked in, at capture time). |
 | Copy text | Optional: recognise the text in a capture with the selected text reader and copy it to the clipboard alongside the image. |
@@ -128,7 +133,9 @@ In the editor, use **Redact** to drag a black box over sensitive information. Th
 | Zoom / pan the editor canvas | `Ctrl`+wheel or `Ctrl` `+`/`-`, middle-drag; `Ctrl+0` fits, `Ctrl+1` is 100% |
 | Retype a text label | double-click it |
 
-**Click the tray icon once** to open the tray panel: a column of cards holding every action (Capture, Record, Library, App), with Quick Mode and the compact menu on its header row. The tray menu itself is now short — the four most-used actions, Stop recording, Quick Mode and Recent captures, with **Exit** as its last row — and stays on a right-click. Choose **Show capture launcher** from that menu (or the panel) to open the half-honeycomb panel at the top of your screen. It gives you shortcuts to the capture toolbox, menu capture, all-screen capture, recording, the editor, and Settings.
+**Click the tray icon once** to open the searchable command palette. Type part of a command, use Up/Down and Enter or click a row. Ctrl+K focuses search; Ctrl+1 through Ctrl+7 run the seven primary rows while visible. Scroll or search for additional actions, including Quick Mode, scrolling capture, the library and Exit. The compact tray context menu stays on a right-click.
+
+Choose **Show capture launcher** to open a circular menu centered on your pointer, clamped to the monitor's work area. The center opens the normal capture toolbox; the five surrounding sectors open recording controls, configured full-screen capture, recording audio options, window selection, and region selection. Audio options only opens the recorder's existing audio controls; it never starts an audio/video recording or changes a device setting. Settings → Capture → Capture launcher switches back to the classic top capture bar. Esc or clicking away closes either launcher before it can appear in a capture. Print Screen still opens the capture toolbox (or captures directly in Quick Mode).
 
 The capture toolbox is a bar that slides down from the top of the screen. Click a mode, or use its key: `E` element, `R` region, `W` window, `S` fixed-size region, `H` freehand, `T` text, `F` all monitors, `D` this monitor, `1`..`9` monitor N, `Space` cycles delay, `Esc` cancels. Right-click acts as `Esc`. A preset region can be captured from the tray menu.
 
