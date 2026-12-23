@@ -34,12 +34,16 @@ public sealed class HotkeySession
     public int? RegistrationError { get; private set; }
     public int? ActiveId { get; private set; }
     public int? CleanupId { get; private set; }
+    // The focused diagnostic scope stays active after the bounded receipt window.
+    // A result is never an implicit authorization to take a screenshot.
+    public bool DiagnosticActive { get; private set; }
 
     // Reserve two IDs so the old binding remains registered until a replacement succeeds.
     // Failed replacements do not update the active choice or test result.
     public int? Bind(CaptureHotkey choice, Func<int, CaptureHotkey, int?> register, Func<int, bool> unregister)
     {
         if (CleanupId.HasValue) return -2;
+        CancelTest();
         if (ActiveId.HasValue && Choice == choice) return null;
         int id = ActiveId == 1 ? 2 : 1;
         int? error = register(id, choice);
@@ -75,6 +79,7 @@ public sealed class HotkeySession
     public bool BeginTest(long now)
     {
         if (CleanupId.HasValue || !ActiveId.HasValue || Delivery == HotkeyDelivery.Testing) return false;
+        DiagnosticActive = true;
         _deadline = now + TestDurationMs;
         Delivery = HotkeyDelivery.Testing;
         return true;
@@ -88,16 +93,18 @@ public sealed class HotkeySession
 
     public void CancelTest()
     {
+        DiagnosticActive = false;
         if (Delivery == HotkeyDelivery.Testing) Delivery = HotkeyDelivery.Untested;
     }
 
     // The caller compares the actual WM_HOTKEY id and chord first. Never monitor other keys.
     public bool Receive(long now)
     {
-        if (Delivery != HotkeyDelivery.Testing) return false;
+        if (!DiagnosticActive) return false;
         Tick(now);
         if (Delivery == HotkeyDelivery.Testing) Delivery = HotkeyDelivery.Received;
-        // A late message ends the test without taking an unexpected screenshot.
+        // Consume late/duplicate notifications while the diagnostic result is visible,
+        // even when the dispatcher timer already reported timeout.
         return true;
     }
 

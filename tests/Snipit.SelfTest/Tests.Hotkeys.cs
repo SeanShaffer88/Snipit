@@ -79,12 +79,26 @@ static partial class Tests
         Check(session.Bind(defaultKey, Register, Release) is null && held.Count == 1 && session.Delivery == HotkeyDelivery.Untested, "register retry is not delivery proof");
         Check(session.BeginTest(100) && !session.BeginTest(200), "one bounded test at a time");
         Check(session.Receive(250) && session.Delivery == HotkeyDelivery.Received, "own receipt is consumed, not a screenshot");
-        Check(!session.Receive(251), "next press is ordinary capture");
+        Check(session.DiagnosticActive && session.Receive(251), "success result consumes another own notification without capture");
+        session.CancelTest();
+        Check(!session.DiagnosticActive && session.Delivery == HotkeyDelivery.Received && !session.Receive(252),
+            "dismiss success resumes ordinary capture");
         Check(session.BeginTest(1000), "retest allowed");
         session.Tick(1000 + HotkeySession.TestDurationMs);
         Check(session.Delivery == HotkeyDelivery.TimedOut && session.Status.Contains("If you pressed it"), "timeout cannot prove key press or conflict");
+        Check(session.DiagnosticActive && session.Receive(1000 + HotkeySession.TestDurationMs),
+            "timer-first deadline race consumes notification without capture");
+        session.CancelTest();
+        Check(!session.DiagnosticActive && session.Delivery == HotkeyDelivery.TimedOut &&
+            !session.Receive(1000 + HotkeySession.TestDurationMs + 1), "dismiss timeout resumes capture but retains diagnostic warning");
         session.BeginTest(9000);
-        Check(session.Receive(9000 + HotkeySession.TestDurationMs) && session.Delivery == HotkeyDelivery.TimedOut, "late receipt in test is consumed, cannot become successful");
+        Check(session.Receive(9000 + HotkeySession.TestDurationMs) && session.Delivery == HotkeyDelivery.TimedOut,
+            "message-first deadline race consumes notification, cannot become successful");
+        session.Tick(9000 + HotkeySession.TestDurationMs);
+        Check(session.DiagnosticActive && session.Delivery == HotkeyDelivery.TimedOut && session.Receive(17001),
+            "message-first result still consumes later notifications");
+        Check(session.BeginTest(17002), "retest from active timeout result");
+        session.CancelTest();
         session.BeginTest(18000);
         session.CancelTest();
         Check(session.Delivery == HotkeyDelivery.Untested && !session.Receive(18001), "cancel clears test");

@@ -19,6 +19,7 @@ internal sealed class SettingsWindow : Window
     private readonly TextBlock _hotkeyStatus = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 8) };
     private readonly TextBlock _hotkeyAdvice = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 8) };
     private readonly Button _testHotkey = new() { Content = "Test current shortcut", Padding = new Thickness(8, 4, 8, 4) };
+    private readonly Button _finishHotkeyTest = new() { Content = "Finish test and resume capture", Padding = new Thickness(8, 4, 8, 4), Margin = new Thickness(0, 6, 0, 0), Visibility = Visibility.Collapsed };
     private readonly Button _registerHotkey = new() { Content = "Retry current shortcut", Padding = new Thickness(8, 4, 8, 4), Margin = new Thickness(0, 6, 0, 0) };
     private ListBox? _settingsNavigation;
     private readonly TextBox _folder = new(), _fixW = new(), _fixH = new(), _interval = new(), _extEditor = new(), _ffmpeg = new();
@@ -50,6 +51,8 @@ internal sealed class SettingsWindow : Window
         _hotkeyChoice.SelectedItem = CaptureHotkey.Parse(prefs.LauncherHotkey).Name;
         _hotkeyChoice.ToolTip = "Select one capture shortcut, then Save. Print Screen is the default.";
         _testHotkey.ToolTip = "Tests only the currently registered shortcut, without taking a screenshot.";
+        _finishHotkeyTest.ToolTip = "Dismiss the diagnostic result and resume normal capture shortcut behavior.";
+        _finishHotkeyTest.Click += (_, _) => _hotkeys.CancelTest();
         _registerHotkey.ToolTip = "Try registering the saved shortcut again, without changing other settings.";
         AutomationProperties.SetLiveSetting(_hotkeyStatus, AutomationLiveSetting.Polite);
         _testHotkey.Click += (_, _) =>
@@ -166,7 +169,7 @@ internal sealed class SettingsWindow : Window
                 combo.Foreground = SettingsChrome.Ink;
                 combo.BorderBrush = SettingsChrome.Edge;
             }
-            _useLast.Style = _wfManage.Style = _testHotkey.Style = _registerHotkey.Style = SettingsChrome.ButtonStyle;
+            _useLast.Style = _wfManage.Style = _testHotkey.Style = _finishHotkeyTest.Style = _registerHotkey.Style = SettingsChrome.ButtonStyle;
         }
     }
 
@@ -244,6 +247,7 @@ internal sealed class SettingsWindow : Window
         hotkeys.Children.Add(FormRows(("Capture shortcut", _hotkeyChoice)));
         hotkeys.Children.Add(_hotkeyStatus);
         hotkeys.Children.Add(_testHotkey);
+        hotkeys.Children.Add(_finishHotkeyTest);
         hotkeys.Children.Add(_registerHotkey);
         hotkeys.Children.Add(_hotkeyAdvice);
         hotkeys.Children.Add(new TextBlock
@@ -327,7 +331,11 @@ internal sealed class SettingsWindow : Window
         var session = _hotkeys.Session;
         _hotkeyStatus.Text = _hotkeys.OverrideWarning is { } warning ? session.Status + "\n" + warning : session.Status;
         _testHotkey.IsEnabled = session.ActiveId.HasValue && !session.CleanupId.HasValue;
-        _testHotkey.Content = session.Delivery == HotkeyDelivery.Testing ? "Cancel shortcut test" : "Test current shortcut";
+        _testHotkey.Content = session.Delivery == HotkeyDelivery.Testing ? "Cancel shortcut test" :
+            session.DiagnosticActive ? "Test again" : "Test current shortcut";
+        bool resultActive = session.DiagnosticActive && session.Delivery != HotkeyDelivery.Testing;
+        _finishHotkeyTest.Visibility = resultActive ? Visibility.Visible : Visibility.Collapsed;
+        if (resultActive) _hotkeyStatus.Text += "\nTest result active. The capture shortcut is paused until you finish the test or leave this page.";
         _registerHotkey.IsEnabled = (!session.ActiveId.HasValue || _hotkeys.OverrideWarning is not null) && !session.CleanupId.HasValue;
         _hotkeyAdvice.Text = "Registration alone does not prove the key reaches Snipit. Test it here if it does not open the menu.";
         if (session.Delivery is HotkeyDelivery.RegistrationFailed or HotkeyDelivery.TimedOut)

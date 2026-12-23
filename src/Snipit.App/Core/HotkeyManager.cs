@@ -73,7 +73,7 @@ internal sealed class HotkeyManager : IDisposable
 
     public void CancelTest()
     {
-        if (Session.Delivery == HotkeyDelivery.Testing)
+        if (Session.DiagnosticActive)
         {
             Session.CancelTest();
             Publish();
