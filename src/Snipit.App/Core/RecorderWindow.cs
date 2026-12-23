@@ -180,6 +180,9 @@ internal sealed class RecorderWindow : Window
         Refresh();
     }
 
+    /// <summary>Bring audio options into keyboard focus without changing any device choices.</summary>
+    internal void FocusAudioOptions() => Dispatcher.BeginInvoke(() => { if (_sysAudio.IsEnabled) _sysAudio.Focus(); });
+
     private RecordRequest? BuildRequest(out string? error)
     {
         error = null;

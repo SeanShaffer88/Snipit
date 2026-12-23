@@ -24,10 +24,10 @@ static partial class Tests
         Tests.Area("CommandIds catalog");
         var ids = new[]
         {
-            CommandIds.ShowLauncher, CommandIds.CaptureToolbox, CommandIds.CaptureMenu, CommandIds.CaptureQuickModeToggle, CommandIds.CaptureText,
+            CommandIds.ShowLauncher, CommandIds.CaptureToolbox, CommandIds.CaptureRegion, CommandIds.CaptureWindow, CommandIds.CaptureMenu, CommandIds.CaptureQuickModeToggle, CommandIds.CaptureText,
             CommandIds.CaptureScrolling, CommandIds.CaptureColor, CommandIds.MeasureArea, CommandIds.ScheduleStill, CommandIds.CaptureFullScreen, CommandIds.CaptureAllScreens,
             CommandIds.CaptureRepeatLast, CommandIds.CapturePresetRegion, CommandIds.CapturePrintScreen,
-            CommandIds.RecordScreen, CommandIds.RecordIntervalToggle, CommandIds.RecordStop, CommandIds.RecordExport,
+            CommandIds.RecordScreen, CommandIds.RecordAudioOptions, CommandIds.RecordIntervalToggle, CommandIds.RecordStop, CommandIds.RecordExport,
             CommandIds.LibraryRecent, CommandIds.LibraryOpenImage, CommandIds.LibraryOpenOutput, CommandIds.LibraryOpenLog,
             CommandIds.LibraryImagesPdf, CommandIds.LibraryBrowse, CommandIds.LibraryNewWhiteboard,
             CommandIds.AppSettings, CommandIds.AppHideTray, CommandIds.AppPrintScreenBack, CommandIds.AppExit,
@@ -119,6 +119,48 @@ static partial class Tests
             Check(TrayOverlayLayout.CardWidthFor(4) > TrayOverlayLayout.CardWidthFor(3),
                   "overlay: four tiles across need a wider card than three");
         }
+
+        Tests.Area("Radial launcher and command palette");
+        Check(LauncherActions.Palette.All(entry => ids.Contains(entry.Id)), "palette: every entry is a registered command");
+        Check(LauncherActions.Palette.Select(entry => entry.Id).Distinct().Count() == LauncherActions.Palette.Count,
+            "palette: command ids are not duplicated");
+        Check(LauncherActions.Palette.Take(7).SequenceEqual(LauncherActions.Primary)
+            && LauncherActions.Primary.Select(a => a.Shortcut).SequenceEqual(Enumerable.Range(1, 7).Select(i => (int?)i)),
+            "palette: primary actions have unique window-local shortcuts");
+        Check(LauncherActions.Primary[0].Id == CommandIds.CaptureToolbox
+            && LauncherActions.Wedges.Select(a => a.Id).SequenceEqual(new[] { CommandIds.RecordScreen, CommandIds.CaptureFullScreen,
+                CommandIds.RecordAudioOptions, CommandIds.CaptureWindow, CommandIds.CaptureRegion }),
+            "radial: center toolbox and five purposeful wedges");
+        Check(LauncherActions.Palette.Any(a => a.Id == CommandIds.ShowLauncher)
+            && LauncherActions.Palette.Any(a => a.Id == CommandIds.CaptureScrolling)
+            && LauncherActions.Palette.Any(a => a.Id == CommandIds.AppExit),
+            "palette: previous actions are discoverable");
+        Check(LauncherActions.Palette.All(a => a.Id != CommandIds.CapturePrintScreen && a.Id != CommandIds.LibraryRecent),
+            "palette: no non-executing rows or global hotkey action");
+        Check(LauncherActions.Primary[5].Matches("system microphone") && LauncherActions.Primary[3].Matches("FULL SCREEN")
+            && !LauncherActions.Primary[0].Matches("microphone"), "command search matches multiword help or label, case insensitive");
+
+        var displayWork = new RectPx(-1600, 120, 1600, 850);
+        Check(LauncherPlacement.AtPointer(displayWork, 1.5, -800, 500, 326, 374, 163)
+            == new RectPx(-1044, 256, 489, 561), "radial: native pixel anchor at 150% on negative x monitor");
+        foreach (double dpi in new[] { 1.0, 1.5, 2.0 })
+        {
+            foreach (var pt in new[] { (-1600, 120), (-1, 969), (-800, 1000), (-800, 90) })
+            {
+                var radial = LauncherPlacement.AtPointer(displayWork, dpi, pt.Item1, pt.Item2, 326, 374, 163);
+                var palette = LauncherPlacement.BesideTray(displayWork, dpi, pt.Item1, pt.Item2, 344, 322);
+                Check(radial.Intersect(displayWork) == radial && palette.Intersect(displayWork) == palette,
+                    $"launch surfaces fully clamped at {dpi * 100}% / {pt}");
+            }
+        }
+        var topTray = LauncherPlacement.BesideTray(displayWork, 1, -800, 0, 344, 322);
+        var bottomTray = LauncherPlacement.BesideTray(displayWork, 1, -800, 1000, 344, 322);
+        Check(topTray.Y == displayWork.Y + 8 && bottomTray.Bottom == displayWork.Bottom - 8,
+            "palette opens inside work area for taskbar above or below");
+        var smallWork = new RectPx(-200, 0, 200, 210);
+        Check(LauncherPlacement.AtPointer(smallWork, 2, -10, 10, 326, 374, 163) == smallWork
+            && LauncherPlacement.BesideTray(smallWork, 2, -10, 10, 344, 322) == smallWork,
+            "pop-ups cannot exceed a small physical work area");
 
         Tests.Area("DiagnosticLog");
         var log = new DiagnosticLog();

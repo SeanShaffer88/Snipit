@@ -20,6 +20,8 @@ public sealed class Preferences
     public int IntervalSeconds { get; set; } = 5;
     public string FullScreenTarget { get; set; } = "CurrentMonitor";
     public bool QuickMode { get; set; }
+    /// <summary>On-demand launcher appearance; existing preferences default to radial.</summary>
+    public string CaptureLauncherStyle { get; set; } = LauncherActions.Radial;
     public int DefaultDelaySeconds { get; set; }
     public bool ShowToasts { get; set; } = true;
     public double DimmerOpacity { get; set; } = 0.47;
@@ -130,6 +132,7 @@ public sealed class Preferences
         IntervalSeconds = IntervalPlan.SanitizeSeconds(IntervalSeconds);
         FullScreenTarget = Snipit.Core.FullScreenTarget.Parse(FullScreenTarget).Format();
         if (FullScreenTarget.StartsWith("Monitor:", StringComparison.Ordinal)) FullScreenTarget = "CurrentMonitor";
+        CaptureLauncherStyle = LauncherActions.SanitizeStyle(CaptureLauncherStyle);
         DefaultDelaySeconds = DelayCycle.Sanitize(DefaultDelaySeconds);
         DimmerOpacity = double.IsFinite(DimmerOpacity) ? Math.Clamp(DimmerOpacity, 0.2, 0.9) : 0.47;
         MatteColor = MatteColor is "Transparent" or "Black" or "White" ? MatteColor : "Transparent";

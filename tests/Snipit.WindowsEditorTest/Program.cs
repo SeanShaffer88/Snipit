@@ -17,6 +17,11 @@ internal static partial class Program
     [STAThread]
     private static void Main(string[] args)
     {
+        if (args is ["--launcher-previews", var previewFolder])
+        {
+            RenderLauncherPreviews(previewFolder);
+            return;
+        }
         if (args is ["--scrolling-target", var bar])
         {
             RunScrollingTarget(bar == "bar");
@@ -64,6 +69,8 @@ internal static partial class Program
         TestMsiRemoval();
         Console.WriteLine("Offscreen MSI Print Screen recovery proofs passed.");
         TestMenuCapture();
+        TestRadialLauncherAndPalette();
+        Console.WriteLine("Offscreen radial visual hit ownership, command palette filtering and Windows automation passed.");
         Console.WriteLine("Offscreen menu-capture launcher and cancellation proofs passed.");
         Console.WriteLine("Offscreen editor privacy, editable project, drawing, Fill, and measurement proofs passed.");
     }
@@ -603,6 +610,109 @@ internal static partial class Program
         ticks.Clear();
         Require(!DelayTimer.CountAsync(5, ticks.Add, _ => Task.CompletedTask, deadline.Token).GetAwaiter().GetResult()
             && ticks.Count == 0, "An already-cancelled countdown must not announce a capture.");
+    }
+
+    /// <summary>Render the real WPF visuals without opening a window or reading the desktop.</summary>
+    private static void RenderLauncherPreviews(string folder)
+    {
+        var output = Directory.CreateDirectory(folder);
+        var screen = new MonitorInfo(1, new RectPx(0, 0, 1024, 768), 96, true, "synthetic");
+        var radial = new RadialCaptureLauncherWindow(screen, 512, 384, _ => { }, _ => { });
+        var palette = new TrayOverlayWindow(screen, 990, 745,
+            id => (id != CommandIds.RecordStop, false, id), _ => { }, _ => { });
+        try
+        {
+            Render((FrameworkElement)radial.Content, "radial.png", 326, 374);
+            Render((FrameworkElement)palette.Content, "palette.png", 344, 322);
+        }
+        finally { radial.Close(); palette.Close(); }
+
+        void Render(FrameworkElement visual, string name, int width, int height)
+        {
+            visual.Measure(new Size(width, height));
+            visual.Arrange(new Rect(0, 0, width, height));
+            visual.UpdateLayout();
+            var bitmap = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
+            bitmap.Render(visual);
+            var encoder = new PngBitmapEncoder();
+            encoder.Frames.Add(BitmapFrame.Create(bitmap));
+            using var file = new FileStream(Path.Combine(output.FullName, name), FileMode.CreateNew, FileAccess.Write);
+            encoder.Save(file);
+        }
+    }
+
+    private static void TestRadialLauncherAndPalette()
+    {
+        var screen = MonitorEnumerator.Refresh(log: false).First(m => m.Bounds.Width > 100 && m.Bounds.Height > 100);
+        var commands = new List<string>();
+        var launcher = new RadialCaptureLauncherWindow(screen, screen.Bounds.X + screen.Bounds.Width / 2,
+            screen.Bounds.Y + screen.Bounds.Height / 2, action => action(), commands.Add);
+        try
+        {
+            var buttons = LauncherButtons((DependencyObject)launcher.Content).ToArray();
+            var expected = new[] { LauncherActions.Primary[0] }.Concat(LauncherActions.Wedges).Append(LauncherActions.Primary[6]).ToArray();
+            Require(buttons.Length == expected.Length, "The radial launcher exposes exactly seven accessible buttons.");
+            // WPF hit-testing must use the actual shape, not stacked rectangular buttons.
+            var view = (FrameworkElement)launcher.Content;
+            view.Measure(new Size(326, 374));
+            view.Arrange(new Rect(0, 0, 326, 374));
+            view.UpdateLayout();
+            var samplePoints = new[] { new Point(163, 163) }.Concat(Enumerable.Range(0, 5).Select(i =>
+            {
+                double a = (-90 + i * 72) * Math.PI / 180;
+                return new Point(163 + 115 * Math.Cos(a), 163 + 115 * Math.Sin(a));
+            })).Append(new Point(163, 350)).ToArray();
+            for (int i = 0; i < samplePoints.Length; i++)
+            {
+                var hit = VisualTreeHelper.HitTest(view, samplePoints[i])?.VisualHit;
+                while (hit is not null and not Button) hit = VisualTreeHelper.GetParent(hit) as Visual;
+                Require(ReferenceEquals(hit, buttons[i]), $"Radial shape {i} must own its own point, not another button's bounding box.");
+            }
+            for (int i = 0; i < expected.Length; i++)
+            {
+                var button = buttons[i];
+                var peer = new ButtonAutomationPeer(button);
+                Require(peer.GetName() == expected[i].Label && button.Focusable, "Radial button exposes a keyboard and accessibility name.");
+                Require(peer.GetPattern(PatternInterface.Invoke) is IInvokeProvider, "Radial button exposes a native invoke pattern.");
+                ((IInvokeProvider)peer.GetPattern(PatternInterface.Invoke)!).Invoke();
+                Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+            }
+            Require(commands.SequenceEqual(expected.Select(a => a.Id)), "Every radial button invokes only its registered command.");
+        }
+        finally { launcher.Close(); }
+
+        commands.Clear();
+        var palette = new TrayOverlayWindow(screen, screen.Bounds.Right - 12, screen.Bounds.Bottom - 12,
+            id => (id != CommandIds.RecordStop, id == CommandIds.CaptureQuickModeToggle, id), action => action(), commands.Add);
+        try
+        {
+            var buttons = LauncherButtons((DependencyObject)palette.Content).ToArray();
+            Require(buttons.Length == LauncherActions.Palette.Count, "The palette includes every executable command, not just seven primary rows.");
+            var primary = buttons.Take(7).ToArray();
+            Require(primary.Select(AutomationProperties.GetName).SequenceEqual(LauncherActions.Primary.Select(a => a.Label)),
+                "The primary palette rows match the reference order.");
+            Require(primary.Select(AutomationProperties.GetAcceleratorKey).SequenceEqual(Enumerable.Range(1, 7).Select(i => $"Ctrl+{i}")),
+                "Palette primary shortcuts are exposed to Windows accessibility.");
+            var search = FindSearch((DependencyObject)palette.Content);
+            Require(search is not null && AutomationProperties.GetName(search) == "Search commands", "The palette search is named for Windows accessibility.");
+            search!.Text = "scrolling";
+            var filtered = LauncherButtons((DependencyObject)palette.Content).ToArray();
+            Require(filtered.Length == 1 && AutomationProperties.GetName(filtered[0]) == "Scrolling capture",
+                "Typing a search term filters the real WPF rows.");
+            var peer = new ButtonAutomationPeer(filtered[0]);
+            ((IInvokeProvider)peer.GetPattern(PatternInterface.Invoke)!).Invoke();
+            Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+            Require(commands.SequenceEqual([CommandIds.CaptureScrolling]), "Filtered result invokes only its existing command.");
+        }
+        finally { palette.Close(); }
+
+        static TextBox? FindSearch(DependencyObject parent)
+        {
+            if (parent is TextBox box) return box;
+            foreach (var child in LogicalTreeHelper.GetChildren(parent).OfType<DependencyObject>())
+                if (FindSearch(child) is { } found) return found;
+            return null;
+        }
     }
 
     private static IEnumerable<Button> LauncherButtons(DependencyObject parent)

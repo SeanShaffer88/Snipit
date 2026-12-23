@@ -1,326 +1,255 @@
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
-using System.Windows.Controls.Primitives;
 using System.Windows.Input;
-using System.Windows.Interop;
 using System.Windows.Media;
-using System.Windows.Media.Effects;
 using Snipit.Core;
 using Snipit.Native;
 
 namespace Snipit;
 
-/// <summary>
-/// The tray's primary surface: a borderless card grid of the app's commands, opened by a
-/// single click on the tray icon. It replaces the long context menu with tiles grouped into
-/// cards (Capture, Record, Library, App), each with its icon, label and tooltip, plus a few
-/// header chips (Quick Mode, Recent captures, the menu) for the actions that stay close at
-/// hand. High Contrast keeps the system colours and plain focus rectangles.
-/// </summary>
-/// <remarks>
-/// The panel is a hover launcher, not a dialog: it is topmost, closes on focus loss, Esc, or
-/// after running a tile, and is excluded from screen captures so it never lands in a capture
-/// started from it. It is deliberately independent of the capture overlay — it never touches
-/// the pickers, the input hook or the overlay host; it only runs command ids.
-/// </remarks>
+/// <summary>Compact search-driven command palette opened by a single tray click.</summary>
 internal sealed class TrayOverlayWindow : Window
 {
-    /// <summary>
-    /// Tiles across each card. Four makes every card one or two rows, which keeps the panel a
-    /// narrow column (~456 DIP) and its whole length in view above the taskbar on a 768-px
-    /// screen. Three was three rows and 946 DIP tall — taller than such a screen, which is why
-    /// the bottom of the panel used to be cut off.
-    /// </summary>
-    private const int Columns = 4;
-
-    private readonly bool _highContrast;
-    private readonly List<Button> _tiles = new();
-    private readonly ScrollViewer _body;
-    private readonly StackPanel _cards;
+    private readonly TextBox _search = new();
+    private readonly StackPanel _rows = new();
+    private readonly ScrollViewer _scroll;
+    private readonly TextBlock _placeholder = new();
+    private readonly List<(LauncherAction Action, Button Button)> _visible = [];
+    private readonly Func<string, (bool Enabled, bool Checked, string Title)> _state;
+    private readonly Action<Action> _dispatch;
     private readonly Action<string> _run;
-    private readonly double _cardWidth;
-    private readonly Func<string, bool> _enabled;
-    private readonly Func<string, bool> _isChecked;
-    private readonly Func<string, string> _title;
+    private int _selected = -1;
+    private bool _executing;
 
-    /// <summary>
-    /// Everything above and around the card column, in DIPs: the header row, its margin, the
-    /// panel's padding and its border. One number, so the height cap and the window height
-    /// cannot disagree about how much room the chrome takes.
-    /// </summary>
-    private const double Chrome = 28 + 8 + 2 * (TrayOverlayLayout.Gap + 2) + 2;
-
-
-    public TrayOverlayWindow(
-        Func<string, bool> enabled, Func<string, bool> isChecked, Func<string, string> title,
-        Action<string> run, Action openMenu, Func<bool> quickMode, Action toggleQuickMode)
+    public TrayOverlayWindow(MonitorInfo monitor, int x, int y,
+        Func<string, (bool Enabled, bool Checked, string Title)> state,
+        Action<Action> dispatch, Action<string> run)
     {
-        _run = run;
-        _highContrast = SystemParameters.HighContrast;
-        Title = "Snipit panel";
+        _state = state; _dispatch = dispatch; _run = run;
+        Title = "Snipit command palette";
         WindowStyle = WindowStyle.None;
         ResizeMode = ResizeMode.NoResize;
         ShowInTaskbar = false;
         Topmost = true;
         WindowStartupLocation = WindowStartupLocation.Manual;
-        AllowsTransparency = !_highContrast;
+        AllowsTransparency = true;
         Background = Brushes.Transparent;
-        AutomationProperties.SetName(this, "Snipit panel");
+        FontFamily = new FontFamily("Segoe UI");
+        AutomationProperties.SetName(this, Title);
+        KeyboardNavigation.SetTabNavigation(this, KeyboardNavigationMode.Cycle);
 
-        _cardWidth = TrayOverlayLayout.CardWidthFor(Columns);
-        _enabled = enabled; _isChecked = isChecked; _title = title;
-
-        // Cards stack in one column: the panel opens beside the tray and grows upwards.
-        _cards = new StackPanel { Orientation = Orientation.Vertical, Width = _cardWidth };
-
-        var quick = CheckChip("Quick Mode", "Capture the full-screen target straight away: no toolbox, no countdown.");
-        quick.IsChecked = quickMode();
-        quick.Click += (_, _) => { toggleQuickMode(); quick.IsChecked = quickMode(); };
-        var menu = PlainChip("Tray menu…", "Open the compact tray menu, with Recent captures (right-clicking the tray icon does the same).");
-        menu.Click += (_, _) => { TileRan?.Invoke(); openMenu(); };
-
-        var header = new DockPanel { Margin = new Thickness(4, 0, 4, 8) };
-        var right = new StackPanel { Orientation = Orientation.Horizontal };
-        right.Children.Add(quick); right.Children.Add(menu);
-        DockPanel.SetDock(right, Dock.Right);
-        header.Children.Add(right);
-        header.Children.Add(new TextBlock
+        var root = new DockPanel();
+        var frame = new Border
         {
-            Text = "Snipit", FontSize = 14, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center,
-            Foreground = _highContrast ? SystemColors.WindowTextBrush : TesselTheme.Foreground, Margin = new Thickness(4, 0, 0, 0),
-        });
-
-        // Size to content: a fixed body height is what clipped the last card. The body is a
-        // maximum, not a height, and only scrolls when the work area cannot hold every card.
-        _body = new ScrollViewer
-        {
-            Width = _cardWidth,
-            VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
-            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
-            Content = _cards,
-            Focusable = false,
+            Background = LauncherChrome.Surface, BorderBrush = LauncherChrome.Edge,
+            BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(11),
+            Padding = new Thickness(8), Child = root,
         };
-
-        var root = new Border
+        var searchLayout = new Grid();
+        searchLayout.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        searchLayout.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        searchLayout.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var searchIcon = LauncherChrome.Icon("\uE721", 15, LauncherChrome.Muted);
+        searchIcon.Margin = new Thickness(4, 0, 9, 0);
+        searchLayout.Children.Add(searchIcon);
+        _search.FontSize = 13;
+        _search.Background = Brushes.Transparent;
+        _search.Foreground = LauncherChrome.Text;
+        _search.CaretBrush = LauncherChrome.Text;
+        _search.BorderThickness = new Thickness(0);
+        _search.Padding = new Thickness(0, 3, 0, 3);
+        _search.VerticalContentAlignment = VerticalAlignment.Center;
+        _search.MaxLength = 240;
+        AutomationProperties.SetName(_search, "Search commands");
+        AutomationProperties.SetHelpText(_search, "Type a command, use the Up or Down arrows, and press Enter to run it. Escape closes the palette.");
+        _placeholder.Text = "Search or type a command...";
+        _placeholder.Foreground = LauncherChrome.Muted;
+        _placeholder.FontSize = 13;
+        _placeholder.IsHitTestVisible = false;
+        _placeholder.VerticalAlignment = VerticalAlignment.Center;
+        Grid.SetColumn(_search, 1); Grid.SetColumn(_placeholder, 1);
+        searchLayout.Children.Add(_search); searchLayout.Children.Add(_placeholder);
+        var keyHint = KeyBadge("Ctrl+K");
+        Grid.SetColumn(keyHint, 2); searchLayout.Children.Add(keyHint);
+        var searchFrame = new Border
         {
-            Background = _highContrast ? SystemColors.WindowBrush : TesselTheme.Surface,
-            BorderBrush = _highContrast ? SystemColors.WindowTextBrush : TesselTheme.Edge,
-            BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(12),
-            Padding = new Thickness(TrayOverlayLayout.Gap + 2),
-            Child = new DockPanel
-            {
-                LastChildFill = true,
-            },
+            Background = LauncherChrome.Raised, BorderBrush = LauncherChrome.Edge,
+            BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6),
+            Padding = new Thickness(6, 3, 6, 3), Height = 36, Child = searchLayout,
+            Margin = new Thickness(0, 0, 0, 5),
         };
-        var layout = (DockPanel)root.Child;
-        DockPanel.SetDock(header, Dock.Top);
-        layout.Children.Add(header);
-        layout.Children.Add(_body);
-        Content = root;
+        _search.GotKeyboardFocus += (_, _) => searchFrame.BorderBrush = LauncherChrome.Focus;
+        _search.LostKeyboardFocus += (_, _) => searchFrame.BorderBrush = LauncherChrome.Edge;
+        DockPanel.SetDock(searchFrame, Dock.Top);
+        root.Children.Add(searchFrame);
+        var footer = new TextBlock
+        {
+            Text = "↑ ↓  Navigate     Enter  Run     Esc  Close",
+            Foreground = LauncherChrome.Muted, FontSize = 11, TextAlignment = TextAlignment.Center,
+            Margin = new Thickness(0, 5, 0, 1), TextWrapping = TextWrapping.Wrap,
+        };
+        DockPanel.SetDock(footer, Dock.Bottom);
+        root.Children.Add(footer);
+        _scroll = new ScrollViewer
+        {
+            Content = _rows, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Focusable = false,
+        };
+        if (!SystemParameters.HighContrast) _scroll.Resources.Add(typeof(System.Windows.Controls.Primitives.ScrollBar), LauncherChrome.PaletteScrollBarStyle());
+        root.Children.Add(_scroll);
+        Content = frame;
 
-        // Build and size before the first frame: Show() would otherwise paint the panel at the
-        // default window size for a moment.
-        BuildCards();
-        Place(IntPtr.Zero);
-
+        var work = NativeMethods.WorkArea(monitor.Bounds);
+        double scale = monitor.Scale > 0 ? monitor.Scale : 1;
+        // Seven reference rows on a normal screen; additional actions remain scrollable/searchable.
+        var rect = LauncherPlacement.BesideTray(work, scale, x, y, 344, 322);
+        LauncherChrome.Place(this, rect, scale);
+        _search.TextChanged += (_, _) => Rebuild();
+        Rebuild();
         PreviewKeyDown += OnKey;
         Deactivated += (_, _) => Dispatcher.BeginInvoke(() => { if (IsVisible && !IsActive) Close(); });
-        Loaded += (_, _) =>
-        {
-            Place(new WindowInteropHelper(this).Handle);
-            _tiles.FirstOrDefault(t => t.IsEnabled)?.Focus();
-        };
-        SourceInitialized += (_, _) =>
-        {
-            IntPtr handle = new WindowInteropHelper(this).Handle;
-            // Never in a capture: the panel is a launcher, and a capture started from a tile
-            // must not photograph it.
-            NativeMethods.SetWindowDisplayAffinity(handle, NativeMethods.WDA_EXCLUDEFROMCAPTURE);
-        };
+        Loaded += (_, _) => _search.Focus();
     }
 
-    /// <summary>Raised before a tile (or the Recent capture chip) runs, so the host can close the panel.</summary>
-    public event Action? TileRan;
-
-    /// <summary>The panel's own chrome colours, shared with the tray menu theme.</summary>
-    private Button MakeTile(TrayTile tile, bool enabled, bool checkedOn, string label)
+    private static Border KeyBadge(string value) => new()
     {
-        var content = new StackPanel { IsHitTestVisible = false, VerticalAlignment = VerticalAlignment.Center };
-        content.Children.Add(new TextBlock
+        Background = LauncherChrome.Raised, BorderBrush = LauncherChrome.Edge,
+        BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(4),
+        Padding = new Thickness(5, 1, 5, 1), VerticalAlignment = VerticalAlignment.Center,
+        Child = new TextBlock { Text = value, Foreground = LauncherChrome.Muted, FontSize = 10.5, TextAlignment = TextAlignment.Center },
+    };
+
+    private void Rebuild()
+    {
+        _placeholder.Visibility = _search.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        _rows.Children.Clear();
+        _visible.Clear();
+        foreach (var action in LauncherActions.Palette)
         {
-            Text = tile.Glyph, FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 20,
-            HorizontalAlignment = HorizontalAlignment.Center,
-            Foreground = _highContrast ? SystemColors.WindowTextBrush : TesselTheme.Foreground,
-        });
-        content.Children.Add(new TextBlock
+            var state = _state(action.Id);
+            string label = action.Id == CommandIds.RecordIntervalToggle ? state.Title.TrimEnd('.') :
+                action.Id == CommandIds.CaptureQuickModeToggle ? $"{action.Label} · {(state.Checked ? "On" : "Off")}" : action.Label;
+            if (!action.Matches(_search.Text) && !label.Contains(_search.Text, StringComparison.OrdinalIgnoreCase)) continue;
+            var button = MakeRow(action, label, state.Enabled);
+            _visible.Add((action, button));
+            _rows.Children.Add(button);
+        }
+        _selected = _visible.FindIndex(row => row.Button.IsEnabled);
+        if (_visible.Count == 0)
+            _rows.Children.Add(new TextBlock
+            {
+                Text = "No matching commands", Foreground = LauncherChrome.Muted, TextAlignment = TextAlignment.Center,
+                Margin = new Thickness(0, 30, 0, 0), FontSize = 13, TextWrapping = TextWrapping.Wrap,
+            });
+        _scroll.ScrollToTop();
+        RefreshSelection();
+    }
+
+    private Button MakeRow(LauncherAction action, string label, bool enabled)
+    {
+        var layout = new Grid();
+        layout.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(31) });
+        layout.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        layout.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var icon = LauncherChrome.Icon(action.Glyph, 17,
+            action.Id == CommandIds.RecordScreen && !SystemParameters.HighContrast ? LauncherChrome.BrushOf("#FF7D83") : LauncherChrome.Text);
+        layout.Children.Add(icon);
+        var text = new TextBlock { Text = label, Foreground = LauncherChrome.Text,
+            FontSize = 13, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 0, 5, 0) };
+        Grid.SetColumn(text, 1); layout.Children.Add(text);
+        if (action.Shortcut is int key)
         {
-            Text = label, FontSize = 11, TextAlignment = TextAlignment.Center, Margin = new Thickness(0, 6, 0, 0),
-            TextTrimming = TextTrimming.CharacterEllipsis, TextWrapping = TextWrapping.NoWrap,
-            Foreground = _highContrast ? SystemColors.WindowTextBrush : TesselTheme.Foreground,
-        });
+            var badge = KeyBadge($"Ctrl+{key}");
+            badge.Margin = new Thickness(0, 0, 5, 0);
+            Grid.SetColumn(badge, 2); layout.Children.Add(badge);
+        }
+        var border = new Border
+        {
+            Background = LauncherChrome.Surface, BorderBrush = LauncherChrome.Surface,
+            BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6),
+            Child = layout, Padding = new Thickness(1, 0, 1, 0),
+        };
+        if (!enabled) border.Opacity = 0.55;
         var button = new Button
         {
-            Content = content,
-            Width = TrayOverlayLayout.TileWidth, Height = TrayOverlayLayout.TileHeight,
-            Margin = new Thickness(TrayOverlayLayout.TileMargin),
-            Padding = new Thickness(4), Tag = EditorChrome.Keep,
-            IsEnabled = enabled, ToolTip = tile.Description,
-            Background = _highContrast ? SystemColors.WindowBrush : TesselTheme.Surface,
-            BorderBrush = _highContrast ? SystemColors.WindowTextBrush : (checkedOn ? TesselTheme.Focus : TesselTheme.Edge),
-            BorderThickness = new Thickness(checkedOn ? 2 : 1),
+            Height = 33, Margin = new Thickness(0, 1, 0, 1), Padding = new Thickness(0),
+            Template = LauncherChrome.ContentButtonTemplate(), Content = border, IsEnabled = enabled,
+            FocusVisualStyle = null, Cursor = Cursors.Hand, ToolTip = action.Help,
         };
         AutomationProperties.SetName(button, label);
-        AutomationProperties.SetHelpText(button, checkedOn ? tile.Description + " On." : tile.Description);
-        button.Click += (_, _) => { TileRan?.Invoke(); Close(); _run(tile.Id); };
+        AutomationProperties.SetHelpText(button, action.Help);
+        if (action.Shortcut is int number)
+            AutomationProperties.SetAcceleratorKey(button, $"Ctrl+{number}");
+        button.GotKeyboardFocus += (_, _) => Select(action.Id);
+        button.MouseEnter += (_, _) => Select(action.Id);
+        button.Click += (_, _) => Execute(action.Id);
         return button;
     }
 
-    /// <summary>A header pill with an on/off state (Quick Mode).</summary>
-    private ToggleButton CheckChip(string label, string tip)
+    private void Select(string id)
     {
-        var chip = new ToggleButton { Content = label };
-        StyleChip(chip, tip);
-        return chip;
+        int i = _visible.FindIndex(row => row.Action.Id == id && row.Button.IsEnabled);
+        if (i < 0) return;
+        _selected = i;
+        RefreshSelection();
     }
 
-    /// <summary>A header pill that just runs something (the compact menu opener).</summary>
-    private Button PlainChip(string label, string tip)
+    private void RefreshSelection()
     {
-        var chip = new Button { Content = label };
-        StyleChip(chip, tip);
-        return chip;
-    }
-
-    /// <summary>The shared look of a header pill: small, quiet, bordered, and focusable for Tab.</summary>
-    private void StyleChip(ButtonBase chip, string tip)
-    {
-        chip.Height = 24;
-        chip.Padding = new Thickness(9, 0, 9, 0);
-        chip.Margin = new Thickness(6, 2, 0, 2);
-        chip.FontSize = 11;
-        chip.Tag = EditorChrome.Keep;
-        chip.ToolTip = tip;
-        chip.Focusable = true;
-        chip.Foreground = _highContrast ? SystemColors.WindowTextBrush : TesselTheme.Muted;
-        chip.Background = Brushes.Transparent;
-        chip.BorderBrush = _highContrast ? SystemColors.WindowTextBrush : TesselTheme.Edge;
-        chip.BorderThickness = new Thickness(1);
-    }
-
-    /// <summary>Arrow keys and Tab walk the tiles in reading order; Esc closes.</summary>
-    private void OnKey(object sender, KeyEventArgs e)
-    {
-        if (e.Key == Key.Escape) { Close(); e.Handled = true; return; }
-        if (_tiles.Count == 0) return;
-        int current = _tiles.IndexOf(_tiles.FirstOrDefault(t => t.IsKeyboardFocused)!);
-        bool back = (Keyboard.Modifiers & ModifierKeys.Shift) != 0 || e.Key == Key.Left || e.Key == Key.Up;
-        bool forward = e.Key == Key.Tab || e.Key == Key.Right || e.Key == Key.Down;
-        if (!back && !forward) return;
-        int next = current < 0 ? 0 : (current + (forward ? 1 : -1) + _tiles.Count) % _tiles.Count;
-        _tiles[next].Focus();
-        e.Handled = true;
-    }
-
-    /// <summary>
-    /// Builds the card column: each card is its section's tiles in a <see cref="WrapPanel"/>,
-    /// the cards stacked vertically, so the panel is one narrow column that grows upwards beside
-    /// the tray instead of a wide grid of cards.
-    /// </summary>
-    private void BuildCards()
-    {
-        var sections = TrayOverlayLayout.Sections();
-        for (int i = 0; i < sections.Count; i++)
+        for (int i = 0; i < _visible.Count; i++)
         {
-            string section = sections[i];
-            var cardTiles = new WrapPanel { Width = TrayOverlayLayout.TilesWidth(Columns) };
-            foreach (var tile in TrayOverlayLayout.Section(section))
-            {
-                var button = MakeTile(tile, _enabled(tile.Id), _isChecked(tile.Id), _title(tile.Id));
-                _tiles.Add(button);
-                cardTiles.Children.Add(button);
-            }
-            var card = new StackPanel();
-            card.Children.Add(new TextBlock
-            {
-                Text = section.ToUpperInvariant(), FontSize = 10.5, FontWeight = FontWeights.SemiBold,
-                Foreground = _highContrast ? SystemColors.GrayTextBrush : TesselTheme.Muted,
-                // The title row is CardTitle tall including its 6 px gap to the tiles, so the
-                // card's height is exactly what TrayOverlayLayout.CardSize reports.
-                Height = TrayOverlayLayout.CardTitle - 6,
-                Margin = new Thickness(3, 0, 0, 6),
-                VerticalAlignment = VerticalAlignment.Center,
-            });
-            card.Children.Add(cardTiles);
-            var frame = new Border
-            {
-                Background = _highContrast ? SystemColors.WindowBrush : TesselTheme.Raised,
-                BorderBrush = _highContrast ? SystemColors.WindowTextBrush : TesselTheme.Edge,
-                BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(10),
-                Padding = new Thickness(TrayOverlayLayout.CardPadding),
-                Child = card,
-                // The gap belongs between cards, not under the last one: PanelHeight counts
-                // exactly (cards − 1) gaps, and the window is sized from that number.
-                Margin = new Thickness(0, 0, 0, i == sections.Count - 1 ? 0 : TrayOverlayLayout.CardGap),
-            };
-            if (!_highContrast)
-                // Kept inside the panel's 10 DIP padding, so the shadow is not cut off by the window edge.
-                frame.Effect = new DropShadowEffect { BlurRadius = 8, ShadowDepth = 2, Opacity = 0.3, Color = Colors.Black };
-            _cards.Children.Add(frame);
+            var border = (Border)_visible[i].Button.Content;
+            bool selected = i == _selected;
+            border.Background = selected ? LauncherChrome.Selection : LauncherChrome.Surface;
+            border.BorderBrush = selected ? LauncherChrome.Focus : LauncherChrome.Surface;
+            var grid = (Grid)border.Child;
+            grid.Children.OfType<TextBlock>().Last().Foreground =
+                selected ? LauncherChrome.SelectionText : LauncherChrome.Text;
+            if (SystemParameters.HighContrast)
+                LauncherChrome.SetIconInk(grid.Children[0], selected ? LauncherChrome.SelectionText : LauncherChrome.Text);
         }
     }
 
-    /// <summary>
-    /// Sizes and places the panel beside the tray, on the monitor the pointer (and tray) is on,
-    /// inside that monitor's work area (the screen minus the taskbar). The panel is one card
-    /// column wide and grows upwards from the tray; on a work area too short to hold every card
-    /// the column scrolls, which is the only case where anything can be off-screen — and then
-    /// its own scrollbar keeps it reachable.
-    /// </summary>
-    /// <param name="handle">The window handle when there is one, so the pixel rectangle can be applied.</param>
-    private void Place(IntPtr handle)
+    private void Execute(string id)
     {
-        var monitors = MonitorEnumerator.Refresh();
-        var (cursorX, cursorY) = MonitorEnumerator.CursorPos();
-        var monitor = VirtualDesktop.MonitorAt(monitors, cursorX, cursorY) ?? monitors.FirstOrDefault();
-        var bounds = NativeMethods.WorkArea(monitor?.Bounds ?? new RectPx(0, 0, 1920, 1080));
-        double scale = monitor?.Scale is > 0 and var s ? s : 1;
+        if (_executing || !_state(id).Enabled) return;
+        _executing = true;
+        // The host closes the palette and flushes DWM before opening a picker or capturing.
+        _dispatch(() => _run(id));
+    }
 
-        // Room for cards: the work area, minus the panel's own chrome and 8 px top and bottom.
-        double availableDip = Math.Max(120, bounds.Height / scale - Chrome - 16);
-        double contentHeight = TrayOverlayLayout.PanelHeight(_cardWidth);
-        bool scroll = contentHeight > availableDip;
-
-        // The column is a fixed width. When it has to scroll, widen the body by the scrollbar
-        // so the scrollbar does not squeeze the tiles underneath it.
-        double bodyWidth = _cardWidth + (scroll ? SystemParameters.VerticalScrollBarWidth : 0);
-        _body.Width = bodyWidth;
-        _body.VerticalScrollBarVisibility = scroll ? ScrollBarVisibility.Auto : ScrollBarVisibility.Disabled;
-        double visibleHeight = Math.Min(contentHeight, availableDip);
-        // A fixed body height would clip the cards (the bug this panel shipped with); a maximum
-        // lets it be exactly as tall as its content when there is room, and scroll when not.
-        _body.MaxHeight = availableDip;
-
-        double widthDip = Math.Ceiling(bodyWidth + 2 * (TrayOverlayLayout.Gap + 2) + TrayOverlayLayout.CardBorder);
-        double heightDip = Math.Ceiling(Chrome + visibleHeight);
-        if (widthDip <= 0 || heightDip <= 0) return;
-
-        // Set the WPF size too, so the panel is right on its first frame (Show() would otherwise
-        // paint at the default size) and stays right if it is shown again.
-        Width = widthDip;
-        Height = heightDip;
-
-        int width = (int)Math.Round(widthDip * scale), height = (int)Math.Round(heightDip * scale);
-        if (width <= 0 || height <= 0) return;
-        int left = Math.Clamp(cursorX - width / 2, bounds.X + 8, Math.Max(bounds.X + 8, bounds.Right - width - 8));
-        int top = Math.Max(bounds.Y + 8, bounds.Bottom - height - 8);
-        Left = left / scale;
-        Top = top / scale;
-
-        if (handle != IntPtr.Zero)
-            NativeMethods.SetWindowPos(handle, IntPtr.Zero, left, top, width, height,
-                NativeMethods.SWP_NOZORDER | NativeMethods.SWP_NOACTIVATE);
+    private void OnKey(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape) { e.Handled = true; Close(); return; }
+        if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.K)
+        { _search.Focus(); _search.SelectAll(); e.Handled = true; return; }
+        if (Keyboard.Modifiers == ModifierKeys.Control && e.Key >= Key.D1 && e.Key <= Key.D7)
+        {
+            int number = e.Key - Key.D1 + 1;
+            var row = _visible.FirstOrDefault(r => r.Action.Shortcut == number && r.Button.IsEnabled);
+            if (row.Action is not null) Execute(row.Action.Id);
+            e.Handled = true;
+            return;
+        }
+        if (e.Key == Key.Up || e.Key == Key.Down)
+        {
+            int dir = e.Key == Key.Up ? -1 : 1;
+            if (_visible.Any(r => r.Button.IsEnabled))
+            {
+                int i = _selected;
+                do { i = (i + dir + _visible.Count) % _visible.Count; } while (!_visible[i].Button.IsEnabled);
+                _selected = i;
+                RefreshSelection();
+                _visible[i].Button.BringIntoView();
+                if (!_search.IsKeyboardFocused) _visible[i].Button.Focus();
+            }
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Enter)
+        {
+            if (_selected >= 0) Execute(_visible[_selected].Action.Id);
+            e.Handled = true;
+        }
     }
 }

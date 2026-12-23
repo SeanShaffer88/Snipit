@@ -24,7 +24,7 @@ Use an isolated Windows profile with neither `%APPDATA%\Snipit` nor `%APPDATA%\S
 | 8 | All-monitors capture at 100% + 150% | One image, no gaps/overlap; pixel test at monitor seam |
 | 9 | L-shaped arrangement | Union rect correct, gap filled with matte |
 | 10 | One-shot CLI `Snipit --fullscreen` | Clipboard image in < 250 ms, no UI flash |
-| 11 | From the tray, open **Show capture launcher**, then press Tab and Enter on **Capture a menu**. Drag around the expected menu, release, then open it. Repeat with the default delay off and with it set to 30 s. Cancel one test in the picker and another during the countdown. | Only the selected rectangle and the open menu are in the image. The launcher, outline, and countdown are not in the image. The countdown lasts 5 s when delay is off. Esc cancels without a file or a clipboard change. The normal setting remains unchanged. |
+| 11 | Single-click tray icon, search **Capture a menu**, then press Enter (or select it on the optional classic capture bar). Drag around the expected menu, release, then open it. Repeat with the default delay off and with it set to 30 s. Cancel one test in the picker and another during the countdown. | Only the selected rectangle and the open menu are in the image. The launcher, outline, and countdown are not in the image. The countdown lasts 5 s when delay is off. Esc cancels without a file or a clipboard change. The normal setting remains unchanged. |
 | 12 | Unplug a monitor during countdown | No crash; capture continues |
 | 13 | `Esc` from every picker, right-click | No leaked hook/timer/overlay (check Task Manager, input stays normal) |
 | 14 | 60 s idle in the menu | Watchdog closes the session |
@@ -244,3 +244,12 @@ Real runs on Windows only, saved to `docs/screenshots/`:
 - [ ] Test Current monitor and All monitors. Restart Snipit and check that the tray item reflects the saved Quick Mode setting. Left-click the tray or choose Capture… with Quick Mode on and verify that each opens the toolbox.
 - [ ] Draw and release a normal region, then repeat with Shift to stage it. Move or resize the staged selection before clicking inside its body or pressing Enter. Add a second area with A. Verify the Recorder region picker still waits for confirmation.
 - [ ] Hold the clipboard open from an independent test process and capture in both Quick Mode and normal mode. Verify the clipboard warning and saved file, including the notification's folder link. Release the clipboard and verify the next capture copies normally.
+
+### Pointer launcher and tray command palette
+
+Native Windows 11 (prefer isolated desktop/VM) acceptance:
+- Single-click tray opens the compact palette beside the tray. Initial seven actions match the requested order; mouse, arrows/Enter, Ctrl+K, and Ctrl+1–7 work inside the palette only. Search by words, verify empty result, disabled Stop recording and no command dispatch on Esc. Right-click tray still opens the existing quick-action context menu.
+- Open Show capture launcher. On an unobstructed monitor the circular control center is under the pointer; near the taskbar and monitor edges it stays on-screen. Confirm actual click targets on all five wedges, the central toolbox and Settings; the full-screen and region output must not contain either launcher. Open Audio options, verify Recorder is idle and device choices are unchanged.
+- Open Region and Window from the launch surfaces; verify the initial picker is correct without a second mode click. Cancel or take a synthetic capture; Print Screen behavior and Quick Mode remain unchanged.
+- Reopen Settings → Capture, select Classic capture bar, save, relaunch and verify the top bar and its menu/scroll actions; switch back to Radial menu. Retention across restart is required.
+- Check clamping, hover/focus, keyboard and Windows accessibility names at normal and high contrast; repeat at 150/200% and on a negative-origin display when available. Synthetic geometry tests supplement, not replace, real mixed-DPI input and visual checks.
