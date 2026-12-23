@@ -57,6 +57,12 @@ internal static class Program
         { intervalRefused = true; }
         Require(intervalRefused, "An unchecked interval frame must not reach either output sink.");
         TestScheduledStill(tooWide, underLimit, redact);
+        string refusedReview = EditorWindow.OpenRecordingFrameAsync(tooWide, () => redact,
+            () => throw new InvalidOperationException("Unexpected persistence"),
+            (_, _, _) => throw new InvalidOperationException("Unexpected notification"), CancellationToken.None)
+            .GetAwaiter().GetResult();
+        Require(refusedReview.Contains("did not open the editor or save or copy", StringComparison.Ordinal),
+            "A recording frame whose sensitive-text check fails must not reach the still editor.");
         OcrService.ReleaseEngine();
         Console.WriteLine("Offscreen OCR and still/interval/scheduled redaction checks passed.");
     }

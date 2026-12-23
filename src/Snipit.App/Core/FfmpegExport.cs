@@ -23,6 +23,7 @@ internal static class FfmpegExport
     /// <summary>Runs one export. Returns the exit code and the last lines of FFmpeg's log (its errors live there).</summary>
     public static async Task<(int ExitCode, string LogTail)> RunAsync(string ffmpegExe, IReadOnlyList<string> args, CancellationToken ct = default)
     {
+        ct.ThrowIfCancellationRequested();
         var psi = new ProcessStartInfo(ffmpegExe)
         {
             UseShellExecute = false,
@@ -44,6 +45,11 @@ internal static class FfmpegExport
         catch (OperationCanceledException)
         {
             try { proc.Kill(entireProcessTree: true); } catch (Exception ex) { Log.Debug("Ignored during cleanup: " + ex.Message); }
+            // Give the terminated writer time to close the output before
+            // the caller removes its privately owned partial file.
+            try { await proc.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(3)); }
+            catch (Exception ex) when (ex is TimeoutException or InvalidOperationException)
+            { Log.Debug("Encoder exit not confirmed after cancellation: " + ex.Message); }
             throw;
         }
         string tail;

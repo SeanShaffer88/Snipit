@@ -70,7 +70,7 @@ internal sealed partial class AppHost
 
     private Task ToggleIntervalCommandAsync() => DispatchCaptureActionAsync(ToggleIntervalAsync);
 
-    private Task StopRecordingCommandAsync() => StopRecordingAsync();
+    private Task StopRecordingCommandAsync() => StopRecordingAsync(review: true);
 
     private void ShowCaptureLauncher()
     {

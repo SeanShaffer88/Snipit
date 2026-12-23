@@ -4,10 +4,23 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [S
 
 ## [Unreleased]
 
-## [0.43.0]
+## [0.44.0]
 
 ### Added
 
+- Stop an MP4 recording to review it. Set the start and end, then export a separate MP4. Snipit keeps the original.
+- Pause an MP4 in Recording Review and select **Edit this frame** to open a full-size still in the screenshot editor. This does not change the recording.
+- Closing Recording Review during an export cancels the export before closing. Snipit keeps the original and never replaces an existing output.
+
+### Fixed
+
+- Keep region recordings upright when the encoder reads packed pixel buffers.
+- Keep the whole duration of recordings that end on an unchanged screen, rather than shortening the final frame.
+- Name the Recorder audio and camera controls explicitly for accessibility tools.
+
+## [0.43.0]
+
+### Added
 - Select **Watermark** to add text to the image. Other annotations stay editable. Press **Ctrl+Z** to remove the watermark.
 - Select **Cut strip** to remove rows or columns from the image. The other pixels and editable annotations stay in the image. Press **Ctrl+Z** to restore the strip.
 - In the editor, select **Custom...** to enter a hex color for new annotations or for the selected annotation.

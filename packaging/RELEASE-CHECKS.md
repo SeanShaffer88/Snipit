@@ -1,13 +1,17 @@
 # Windows release checks
 
-## Snipit 0.43.0 candidate
+## Snipit 0.44.0 candidate
 
 - The manual **Release** workflow stages the MSI, PortableApps package,
-  SHA-256 checksums, and the 0.43.0 notes from the changelog. This workflow
+  SHA-256 checksums, and the 0.44.0 notes from the changelog. This workflow
   cannot publish.
 - Test the exact staged MSI and PortableApps package on Windows 11 x64.
   Keep the results separate. For the MSI, check a clean install, Windows
-  Settings uninstall, recording, and the old EXE refusal.
+  Settings uninstall, upgrade from 0.43.0, recording, and the old EXE refusal.
+  Record a synthetic card with the actual Recorder, stop and reopen the review,
+  export a selected range, open a still, and confirm the original stays intact.
+  Run the synthetic clip and frame tests separately; neither replaces this path.
+  Run the asymmetric [recording orientation test](../docs/RECORDING-REVIEW.md#real-recording-orientation-and-duration) on the exact installed build, for both cropped and whole-monitor captures, including a stationary desktop.
 - For the old EXE test, use the published v0.41.1 package. The MSI must
   refuse it without changing files or registration. The old uninstaller
   can remove other files in its program folder. Follow the

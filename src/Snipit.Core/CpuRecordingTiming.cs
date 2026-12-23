@@ -1,6 +1,6 @@
 namespace Snipit.Core;
 
-/// <summary>Times the cropped MP4's real samples without generating an initial or replacement image.</summary>
+/// <summary>Times the MP4's real samples without generating an initial or replacement image.</summary>
 public static class CpuRecordingTiming
 {
     public static TimeSpan MediaEnd(PauseClock clock, TimeSpan firstSourceFrame, TimeSpan stoppedAt) =>
@@ -28,12 +28,12 @@ public static class CpuRecordingTiming
     public static void RequireRequestedTime(TimeSpan requested, TimeSpan observed, TimeSpan nominal)
     {
         if (observed <= TimeSpan.Zero || (requested > observed && requested - observed > PlaybackTolerance(nominal)))
-            throw new InvalidDataException("The cropped recording did not capture the requested time. No file was saved.");
+            throw new InvalidDataException("The recording did not capture the requested time. No file was saved.");
     }
 
     public static void RequirePlaybackTime(TimeSpan observed, TimeSpan saved, TimeSpan nominal)
     {
         if (observed <= TimeSpan.Zero || saved <= TimeSpan.Zero || (observed - saved).Duration() > PlaybackTolerance(nominal))
-            throw new InvalidDataException("The cropped MP4 duration does not match the recorded time. No file was saved.");
+            throw new InvalidDataException("The MP4 duration does not match the recorded time. No file was saved.");
     }
 }

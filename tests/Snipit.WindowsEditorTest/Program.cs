@@ -15,8 +15,13 @@ using Snipit.Native;
 internal static partial class Program
 {
     [STAThread]
-    private static void Main()
+    private static void Main(string[] args)
     {
+        if (args is [var mode, var input, var silent, var ffmpeg, var folder] && mode is "--recording-review" or "--recording-review-visible")
+        {
+            Environment.ExitCode = TestRecordingReview(input, silent, ffmpeg, folder, mode == "--recording-review-visible");
+            return;
+        }
         var session = CreateSession();
         var before = session.Flatten();
         var beforeUndoDepth = session.HistoryDepth;
