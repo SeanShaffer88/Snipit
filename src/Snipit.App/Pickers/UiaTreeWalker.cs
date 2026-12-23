@@ -21,6 +21,23 @@ internal sealed class UiaTreeWalker
 
     /// <summary>The element the selection state currently points at (scrolling capture needs the live element, not just its rectangle).</summary>
     public AutomationElement? CurrentElement() => _cur;
+    public (UiaSnapshot? Snapshot, AutomationElement? Element, string? Path) ConfirmSelection(bool scrolling)
+    {
+        if (scrolling)
+        {
+            var node = _cur;
+            for (int i = 0; i < 8 && node is not null; i++, node = Parent(node))
+            {
+                if (node.TryGetCurrentPattern(ScrollPattern.Pattern, out var pattern)
+                    && pattern is ScrollPattern sp && sp.Current.VerticallyScrollable && !RectOf(node).IsEmpty)
+                {
+                    _cur = node;
+                    break;
+                }
+            }
+        }
+        return (Snap(_cur, false), _cur, CurrentPath());
+    }
 
     /// <summary>How much UIA work the hover cache saved this pick (logged when the picker closes).</summary>
     public string CacheSummary => _cache.Describe();

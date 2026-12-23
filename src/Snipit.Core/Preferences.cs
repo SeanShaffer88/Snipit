@@ -10,6 +10,8 @@ public sealed class Preferences
 
     public int SchemaVersion { get; set; } = CurrentSchema;
     public string OutputFolder { get; set; } = "";
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public PortableCaptureOutput? PortableOutput { get; set; }
     public string CaptureNamePattern { get; set; } = "";
     public string CaptureFolderPattern { get; set; } = "";
     public string ImageFormat { get; set; } = "png";

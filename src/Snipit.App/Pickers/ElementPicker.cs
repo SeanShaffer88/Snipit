@@ -10,7 +10,7 @@ internal sealed class ElementPicker : PickerBase
     private readonly UiaTreeWalker _walker = new();
     private DispatcherTimer? _timer;
     private int _curX, _curY, _lastX = int.MinValue, _lastY = int.MinValue;
-    private bool _busy;
+    private bool _busy, _confirming, _left;
     private long _pauseUntil;
     private UiaSnapshot? _snap;
 
@@ -19,6 +19,7 @@ internal sealed class ElementPicker : PickerBase
 
     protected override void Enter()
     {
+        _left = false;
         (_curX, _curY) = MonitorEnumerator.CursorPos();
         Ctx.Overlays.Dim(_ => true, null);
         Ctx.Overlays.Adorn(null, false, null);
@@ -32,6 +33,7 @@ internal sealed class ElementPicker : PickerBase
 
     protected override void Leave()
     {
+        _left = true;
         _timer?.Stop();
         _timer = null;
         Log.Info(_walker.CacheSummary);
@@ -41,7 +43,7 @@ internal sealed class ElementPicker : PickerBase
 
     private async Task SampleAsync()
     {
-        if (_busy || Environment.TickCount64 < _pauseUntil) return;
+        if (_busy || _confirming || _left || Environment.TickCount64 < _pauseUntil) return;
         if (Math.Abs(_curX - _lastX) < 2 && Math.Abs(_curY - _lastY) < 2) return;
         _busy = true;
         int x = _curX, y = _curY;
@@ -67,6 +69,7 @@ internal sealed class ElementPicker : PickerBase
 
     private async Task NavigateAsync(Func<UiaSnapshot?> op)
     {
+        if (_confirming || _left) return;
         try
         {
             Apply(await Ctx.Uia.RunAsync(op).WaitAsync(TimeSpan.FromSeconds(1)));
@@ -76,6 +79,7 @@ internal sealed class ElementPicker : PickerBase
 
     private void Apply(UiaSnapshot? s)
     {
+        if (_left || _confirming) return;
         _snap = s;
         if (s is null || s.Rect.IsEmpty)
         {
@@ -128,21 +132,46 @@ internal sealed class ElementPicker : PickerBase
 
     private async Task ConfirmAsync()
     {
+        if (_confirming || _left) return;
         var s = _snap;
-        // §3A.3: nothing usable (no rect, or app exposes no UIA) → fall back to the region picker.
-        if (s is null || s.Rect.IsEmpty || s.Fallback) { Finish(PickOutcome.SwitchTo(PickMode.Region)); return; }
-        string? path = null;
-        try { path = await Ctx.Uia.RunAsync(_walker.CurrentPath).WaitAsync(TimeSpan.FromSeconds(1)); }
-        catch (Exception ex) when (ex is TimeoutException or InvalidOperationException) { }
-        if (Ctx.ScrollCapture)
+        // For scroll mode a missing UIA target must never silently become a still capture.
+        if (s is null || s.Rect.IsEmpty || s.Fallback)
         {
-            try { Ctx.ScrollTarget = await Ctx.Uia.RunAsync(_walker.CurrentElement).WaitAsync(TimeSpan.FromSeconds(1)); }
-            catch (Exception ex) when (ex is TimeoutException or InvalidOperationException) { }
-            var scrollMeta = new CaptureMeta("Scrolling", WindowEnumerator.ProcessName(s.ProcessId), s.Name, s.ControlType, s.AutomationId, s.ClassName, path);
-            Finish(PickOutcome.Picked(new PickResult(s.Rect, scrollMeta)));
+            if (Ctx.ScrollCapture) { RefreshHint(); return; }
+            Finish(PickOutcome.SwitchTo(PickMode.Region));
             return;
         }
-        var meta = new CaptureMeta("Element", WindowEnumerator.ProcessName(s.ProcessId), s.Name, s.ControlType, s.AutomationId, s.ClassName, path);
-        Finish(PickOutcome.Picked(new PickResult(s.Rect, meta)));
+        _confirming = true;
+        try
+        {
+            var selected = await Ctx.Uia.RunAsync(() => _walker.ConfirmSelection(Ctx.ScrollCapture)).WaitAsync(TimeSpan.FromSeconds(1));
+            if (_left) return;
+            if (selected.Snapshot != s)
+            {
+                // A pending keyboard navigation or a moving element changed the highlight.
+                // Show the new rectangle, requiring another deliberate confirmation.
+                _confirming = false;
+                Apply(selected.Snapshot);
+                Ctx.Overlays.HintAt("Selection changed. Click the highlighted pane to confirm, or Esc to go back.", _curX, _curY);
+                return;
+            }
+            if (Ctx.ScrollCapture)
+            {
+                if (selected.Element is null) { _confirming = false; RefreshHint(); return; }
+                Ctx.ScrollTarget = selected.Element;
+                var scrollMeta = new CaptureMeta("Scrolling", WindowEnumerator.ProcessName(s.ProcessId), s.Name, s.ControlType, s.AutomationId, s.ClassName, selected.Path);
+                Finish(PickOutcome.Picked(new PickResult(s.Rect, scrollMeta)));
+                return;
+            }
+            var meta = new CaptureMeta("Element", WindowEnumerator.ProcessName(s.ProcessId), s.Name, s.ControlType, s.AutomationId, s.ClassName, selected.Path);
+            Finish(PickOutcome.Picked(new PickResult(s.Rect, meta)));
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            Log.Warn("Could not confirm the selected element: " + ex.Message);
+            _confirming = false;
+            Apply(null);
+        }
+        finally { _confirming = false; }
     }
 }

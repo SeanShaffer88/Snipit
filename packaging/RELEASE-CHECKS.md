@@ -1,13 +1,13 @@
 # Windows release checks
 
-## Snipit 0.44.0 candidate
+## Snipit 0.45.0 candidate
 
 - The manual **Release** workflow stages the MSI, PortableApps package,
-  SHA-256 checksums, and the 0.44.0 notes from the changelog. This workflow
+  SHA-256 checksums, and the 0.45.0 notes from the changelog. This workflow
   cannot publish.
 - Test the exact staged MSI and PortableApps package on Windows 11 x64.
   Keep the results separate. For the MSI, check a clean install, Windows
-  Settings uninstall, upgrade from 0.43.0, recording, and the old EXE refusal.
+  Settings uninstall, upgrade from 0.44.0, recording, and the old EXE refusal.
   Record a synthetic card with the actual Recorder, stop and reopen the review,
   export a selected range, open a still, and confirm the original stays intact.
   Run the synthetic clip and frame tests separately; neither replaces this path.
@@ -22,6 +22,8 @@
   tree and the official PortableApps.com tool to compile the package.
   Check the compiled launcher and portable data separately. Move the package with its Data folder, then reopen an indexed capture and an editable project.
   Save a new capture after the move. Verify output in Data and in a separate test folder.
+  Confirm that a normal launch records a custom output folder under Data before moving the package.
+  Run the [scrolling and portable output checks](../docs/SCROLLING-CAPTURE.md) against the candidate.
   Do not use the old EXE migration steps on a portable copy.
 - CrimsonInstall normally needs a release from current main. For v0.17.0,
   the check accepts only the reviewed commit pair in the script. GitHub

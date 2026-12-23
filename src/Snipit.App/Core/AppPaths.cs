@@ -19,4 +19,29 @@ internal static class AppPaths
 
     public static string PrefsPath => Path.Combine(DataDir, "settings.json");
     public static string LogDir => Path.Combine(DataDir, "logs");
+
+    private static string? PortableRoot => Portable ? DataDir : null;
+
+    public static Preferences ReadPreferences()
+    {
+        var prefs = PrefsStore.ReadOnly(PrefsPath);
+        PortableCaptureOutput.RebaseAndRemember(prefs, PortableRoot);
+        return prefs;
+    }
+
+    public static Preferences LoadPreferences(out string? warning) =>
+        LoadPreferences(out warning, out _);
+
+    public static Preferences LoadPreferences(out string? warning, out bool portableChanged)
+    {
+        var prefs = PrefsStore.Load(PrefsPath, out warning);
+        portableChanged = PortableCaptureOutput.RebaseAndRemember(prefs, PortableRoot);
+        return prefs;
+    }
+
+    public static void SavePreferences(Preferences prefs)
+    {
+        PortableCaptureOutput.Remember(prefs, PortableRoot);
+        PrefsStore.Save(PrefsPath, prefs);
+    }
 }

@@ -4,6 +4,18 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [S
 
 ## [Unreleased]
 
+## [0.45.0]
+
+### Added
+
+- Open scrolling capture directly from the tray menu or capture launcher.
+
+### Fixed
+
+- Remember a portable Data-relative capture output folder so new captures follow the package after relocation. Keep explicit external paths unchanged.
+- Check the real scroll pane, limits, measured movement and visible overlap before saving scrolling captures. Refuse known gaps or truncated results and label wheel captures whose full range cannot be confirmed.
+- Make Esc cancel an active scrolling capture, and clear scrolling state when switching to another capture mode.
+
 ## [0.44.0]
 
 ### Added

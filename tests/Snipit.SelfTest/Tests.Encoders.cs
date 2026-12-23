@@ -269,6 +269,26 @@ static partial class Tests
             Check(ScrollStitch.FindOverlap(acc, 6, Slice(full, 3, 4, 6), 6, 3) == 2, "overlap: bottom of accumulated matches top of next strip");
             Check(ScrollStitch.FindOverlap(acc, 6, Slice(full, 3, 6, 4), 4, 3) == 0, "overlap: abutting strips have zero overlap");
             Check(ScrollStitch.FindOverlap(acc, 6, Slice(full, 3, 0, 6), 6, 3) == 6, "overlap: a repeated strip reports full overlap (zero new rows) — the caller's stop signal");
+            Check(ScrollCapturePlan.TryPlan(800, 400, 20, out int plannedHeight, out var plannedOffsets)
+                && plannedHeight == 2000 && plannedOffsets[0] == 0 && plannedOffsets[^1] == 1600,
+                "scroll plan reaches actual bottom with overlap");
+            Check(!ScrollCapturePlan.TryPlan(100, 400, 0.1, out _, out _),
+                "scroll plan refuses oversized ranges instead of mapping clipped height to full page");
+            Check(!ScrollCapturePlan.TryPlan(800, 100, 2, out _, out _),
+                "scroll plan rejects excessive strips");
+            Check(!ScrollCapturePlan.TryPlan(8000, 800, 5, out _, out _),
+                "scroll plan rejects excessive pixel allocation");
+            Check(!ScrollCapturePlan.TryPlan(100, 100, double.NaN, out _, out _), "invalid scroll metrics rejected");
+            var pixels = Enumerable.Range(0, 160).Select(i => (byte)i).ToArray();
+            byte[] firstView = Slice(pixels, 1, 0, 20), nextView = Slice(pixels, 1, 10, 20);
+            Check(ScrollCapturePlan.TryVerifiedAdvance(firstView, 20, nextView, 20, 1, 10, out int seam)
+                && seam == 10, "verified overlapping seam agrees with actual reported movement");
+            Check(!ScrollCapturePlan.TryVerifiedAdvance(firstView, 20, nextView, 20, 1, 17, out _),
+                "visual seam contradicting provider movement is rejected");
+            Check(!ScrollCapturePlan.TryVerifiedAdvance(firstView, 20, firstView, 20, 1, null, out _),
+                "frozen strip cannot add rows");
+            Check(!ScrollCapturePlan.TryVerifiedAdvance(firstView, 20, Slice(pixels, 1, 20, 20), 20, 1, null, out _),
+                "missing overlap cannot be called a valid seam");
 
             // Equivalence (RESOURCE-REVIEW §3.1): the probe-first FindOverlap must return
             // exactly what the original naive full-compare search returned, on every case.

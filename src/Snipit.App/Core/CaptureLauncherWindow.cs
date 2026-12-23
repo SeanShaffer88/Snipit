@@ -22,6 +22,7 @@ internal sealed class CaptureLauncherWindow : Window
         [
             ("Capture…", "\uE722", CommandIds.CaptureToolbox),
             (MenuCaptureLabel, "\uE700", CommandIds.CaptureMenu),
+            ("Scroll capture", "\uE74A", CommandIds.CaptureScrolling),
             ("All screens", "\uE7F4", CommandIds.CaptureAllScreens),
             ("Record screen…", "\uE7C8", CommandIds.RecordScreen),
             ("Open image…", "\uE8B7", CommandIds.LibraryOpenImage),
@@ -98,7 +99,7 @@ internal sealed class CaptureLauncherWindow : Window
                 button.Background = primary ? edge : new SolidColorBrush(Color.FromRgb(43, 47, 53));
                 button.BorderBrush = primary ? edge : new SolidColorBrush(Color.FromRgb(92, 102, 112));
             }
-            AutomationProperties.SetName(button, command.Label);
+            AutomationProperties.SetName(button, command.Id == CommandIds.CaptureScrolling ? "Scrolling capture" : command.Label);
             button.Click += (_, _) => dispatch(() => runCommand(command.Id));
             buttons.Children.Add(button);
         }

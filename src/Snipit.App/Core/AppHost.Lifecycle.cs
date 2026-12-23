@@ -98,7 +98,7 @@ internal sealed partial class AppHost
         try
         {
             if (!_prefs.WorkflowsLocked) WorkflowTrust.Approve(_prefs, TrustKey.Get());   // while locked the old hash stays, so the file keeps reading as changed
-            PrefsStore.Save(AppPaths.PrefsPath, _prefs);
+            AppPaths.SavePreferences(_prefs);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Error("Could not save settings", ex); }
     }

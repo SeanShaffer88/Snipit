@@ -93,10 +93,17 @@ internal sealed class ModeRouter
                 {
                     case PickKind.Cancel:
                         if (mode == PickMode.Menu || measured is not null || menuCapture || cts.IsCancellationRequested) return;
+                        ctx.ScrollCapture = false;
+                        ctx.ScrollTarget = null;
                         mode = PickMode.Menu;                       // Esc in a picker → mode menu (§3A, §3D.3)
                         _sm.TryTransition(AppState.ModeMenu);
                         break;
                     case PickKind.Switch:
+                        if (mode == PickMode.Element || outcome.Next != PickMode.Element)
+                        {
+                            ctx.ScrollCapture = false;
+                            ctx.ScrollTarget = null;
+                        }
                         if (outcome.Target is { } t) ctx.FullTarget = t;
                         mode = outcome.Next;   // Text is a picker mode: leaving it returns to capturing images
                         viaMouse = outcome.ViaMouse;
@@ -119,7 +126,7 @@ internal sealed class ModeRouter
             }
             _sm.TryTransition(AppState.Captured);
             if (mode == PickMode.Text) { await FinishTextAsync(result, overlays, hook); return; }
-            await FinishCaptureAsync(result, ctx, overlays, hook, cts.Token);
+            await FinishCaptureAsync(result, ctx, overlays, hook, cts);
         }
         catch (OperationCanceledException) when (cts.IsCancellationRequested)
         {
@@ -197,8 +204,9 @@ internal sealed class ModeRouter
         }
     }
 
-    private async Task FinishCaptureAsync(PickResult result, PickerContext ctx, OverlayHost overlays, InputHook hook, CancellationToken ct)
+    private async Task FinishCaptureAsync(PickResult result, PickerContext ctx, OverlayHost overlays, InputHook hook, CancellationTokenSource cts)
     {
+        var ct = cts.Token;
         int delay = ctx.DelaySeconds;
         if (delay > 0)
         {
@@ -219,10 +227,23 @@ internal sealed class ModeRouter
         await overlays.HideForCaptureAsync();
         if (ct.IsCancellationRequested) return;
         CaptureResult cap;
-        if (ctx.ScrollCapture && ctx.ScrollTarget is { } scrollEl)
+        string? scrollNote = null;
+        if (ctx.ScrollCapture)
         {
-            // Scrolling capture: the picked rect is the element's viewport; the result is its full content.
-            cap = await ScrollCapture.CaptureAsync(scrollEl, rect, _uia, monitors, Prefs.MatteArgb, ct);
+            if (ctx.ScrollTarget is not { } scrollEl)
+            {
+                _notify("Scrolling capture", "The scroll target is no longer available. No image was saved.", null);
+                return;
+            }
+            // The picker has released its input handlers. A normal Esc now cancels
+            // the in-flight capture without sending Escape into the target application.
+            hook.KeyDown = key =>
+            {
+                if (key != 0x1B) return false;
+                cts.Cancel();
+                return true;
+            };
+            (cap, scrollNote) = await ScrollCapture.CaptureAsync(scrollEl, rect, _uia, monitors, Prefs.MatteArgb, ct);
         }
         else
         {
@@ -236,14 +257,16 @@ internal sealed class ModeRouter
         hook.Dispose();
         await overlays.CloseAndAwaitAsync();
 
+        ct.ThrowIfCancellationRequested();
         RememberRect(rect);
         // Captures never open the viewer (owner direction, 2026-11-13): the capture is
         // baked, copied and saved unless redaction failed. The viewer remains for deliberate opens only
         // (a past capture from the tray history).
-        await ExportCaptureAsync(cap);
+        ct.ThrowIfCancellationRequested();
+        await ExportCaptureAsync(cap, scrollNote);
     }
 
-    private async Task ExportCaptureAsync(CaptureResult cap)
+    private async Task ExportCaptureAsync(CaptureResult cap, string? scrollNote = null)
     {
         var (image, text, note) = await ApplyCapturePostProcessAsync(cap.Image, Prefs);
         if (image is null)
@@ -257,7 +280,8 @@ internal sealed class ModeRouter
         _sm.TryTransition(AppState.Exporting);
         string path = Exporter.Save(image, Prefs);
         NotifyClipboardFailure(clipboard, path);
-        if (note is not null) _notify("Snipit", note, path);
+        if (note is not null || scrollNote is not null)
+            _notify("Snipit", string.Join(" ", new[] { note, scrollNote }.Where(n => n is not null)), path);
         WorkflowRunner.MaybeRun(Prefs, "Capture", path, _notify);
     }
 
