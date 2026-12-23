@@ -14,13 +14,43 @@ internal sealed partial class AppHost
     {
         if (_recorderWindow is not null) { _recorderWindow.Activate(); return; }
         _recorderWindow = new RecorderWindow(MonitorEnumerator.Refresh(), _prefs,
-            StartRecordingAsync, StopRecordingAsync, paused => _recorder?.SetPaused(paused), RecorderState,
+            StartRecordingAsync, () => StopRecordingAsync(review: true), paused => _recorder?.SetPaused(paused), RecorderState,
             ScheduleRecording, CancelSchedule, () => _schedReq is not null,
             () => _router.PickRegionAsync(),
             r => { _prefs.RecordingRegion = new[] { r.X, r.Y, r.Width, r.Height }; SavePrefs(); },
-            path => ShowExport(path));
+            ShowRecordingOutput);
         _recorderWindow.Closed += (_, _) => _recorderWindow = null;
         _recorderWindow.Show();
+    }
+
+    private readonly Dictionary<string, RecordingReviewWindow> _recordingReviews = new(StringComparer.OrdinalIgnoreCase);
+
+    private void ShowRecordingOutput(string path)
+    {
+        if (!File.Exists(path)) { Notify("Recording missing", "This recording is no longer at the saved path.", null); return; }
+        if (!Path.GetExtension(path).Equals(".mp4", StringComparison.OrdinalIgnoreCase))
+        {
+            ShowExport(path); // GIF keeps the existing format converter, not a movie preview.
+            return;
+        }
+        if (_recordingReviews.TryGetValue(path, out var open)) { open.Activate(); return; }
+        try
+        {
+            var review = new RecordingReviewWindow(path, FfmpegLocator.Find(_prefs), ShowExport, copy =>
+            {
+                CaptureLibrary.TrackSaved(copy, LibraryKind.Recording);
+                Notify("Trimmed recording saved", Path.GetFileName(copy), copy);
+            }, (frame, cancellation) => EditorWindow.OpenRecordingFrameAsync(frame, () => _prefs, SavePrefs, Notify, cancellation));
+            _recordingReviews.Add(path, review);
+            review.Closed += (_, _) => _recordingReviews.Remove(path);
+            review.Show();
+        }
+        catch (Exception ex)
+        {
+            _recordingReviews.Remove(path);
+            Log.Error("Could not open the recording review", ex);
+            Notify("Recording saved", "Review could not open. The original is still saved.", path);
+        }
     }
 
     /// <summary>Starts the recorder; returns an error line for the window, or null on success.</summary>
@@ -173,19 +203,19 @@ internal sealed partial class AppHost
     /// stops would mux the same recording twice and race the same output file — the second call
     /// joins the first one instead.
     /// </summary>
-    private async Task StopRecordingAsync()
+    private async Task StopRecordingAsync(bool review = false)
     {
         var inFlight = _stopping;
         if (inFlight is not null) { await inFlight; return; }
         var rec = _recorder;
         if (rec is null) return;
-        var mine = StopRecordingCoreAsync(rec);
+        var mine = StopRecordingCoreAsync(rec, review && !_schedStarted);
         _stopping = mine;
         try { await mine; }
         finally { if (ReferenceEquals(_stopping, mine)) _stopping = null; }
     }
 
-    private async Task StopRecordingCoreAsync(IRecording rec)
+    private async Task StopRecordingCoreAsync(IRecording rec, bool review)
     {
         _recorder = null;
         if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041)) return; // unreachable: a recorder can only exist on 19041+
@@ -206,6 +236,8 @@ internal sealed partial class AppHost
         else Notify("Recording saved", Path.GetFileName(path), path);
         CaptureLibrary.TrackSaved(path, LibraryKind.Recording);
         WorkflowRunner.MaybeRun(_prefs, "Recording", path, Notify);
+        if (review && Path.GetExtension(path).Equals(".mp4", StringComparison.OrdinalIgnoreCase))
+            ShowRecordingOutput(path);
     }
 
     // ---- interval capture ----------------------------------------------------------------------
