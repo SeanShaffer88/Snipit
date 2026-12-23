@@ -94,12 +94,12 @@ internal sealed partial class AppHost : IDisposable
         {
             // Left-click opens the compact searchable command palette. The short tray menu stays
             // one right-click away and is also reachable from the panel itself.
-            if (e.Button == WinForms.MouseButtons.Left) ShowTrayOverlay();
+            if (!_upgradeClosing && e.Button == WinForms.MouseButtons.Left) ShowTrayOverlay();
         };
         _tray.BalloonTipClicked += (_, _) => OpenLastFolder();
         _tray.Visible = _prefs.ShowTrayIcon;
         _showWait = ThreadPool.RegisterWaitForSingleObject(_showSignal, (_, _) =>
-            Application.Current?.Dispatcher.InvokeAsync(() => { RestoreTrayIcon(); ShowSettings(); }),
+            Application.Current?.Dispatcher.InvokeAsync(() => { if (!_upgradeClosing) { RestoreTrayIcon(); ShowSettings(); } }),
             null, Timeout.Infinite, executeOnlyOnce: false);
         // Print Screen is Snipit's only global hotkey, unconditionally (owner
         // direction, 2026-11-13 — no other hotkeys, no setting, no conflict errors):
@@ -126,13 +126,13 @@ internal sealed partial class AppHost : IDisposable
             _commands.Run(CommandIds.CapturePrintScreen);
         };
         _hotkeys.RegisterPrintScreen();
-        // Let an installer upgrade over us: it closes a running copy with WM_CLOSE and then waits
-        // five seconds, and a tray app with no window would hear nothing and be killed.
+        // Standard MSI upgrades ask this hidden window for a busy-checked,
+        // cooperative close; an ambiguous or busy app remains running.
         _closeSignal = ShutdownSignal.TryCreate(() => Application.Current?.Dispatcher.BeginInvoke(() =>
         {
             if (_disposed) return;
             Application.Current?.Shutdown();
-        }));
+        }), TryUpgradeClose);
         if (warn is not null) Notify("Snipit", warn, null);
         MonitorEnumerator.Refresh();
         Log.Info("Snipit started");
@@ -140,6 +140,23 @@ internal sealed partial class AppHost : IDisposable
     }
 
     private bool _disposed;
+    private bool _upgradeClosing;
+    private bool TryUpgradeClose()
+    {
+        var app = Application.Current;
+        if (_disposed || _upgradeClosing || app is null || AppPaths.Portable ||
+            _commands.IsExecuting || _router.IsBusy || _recorder is not null || _stopping is not null ||
+            _schedReq is not null || _schedTicking || _interval is not null || _launcherNeedsFlush ||
+            WorkflowRunner.IsBusy || app.Windows.Count != 0)
+            return false;
+
+        // Seal the command dispatch before queuing shutdown. An editor, capture,
+        // timer or asynchronous command never gets cancelled by the installer.
+        _upgradeClosing = true;
+        _commands.SealForUpgrade();
+        app.Dispatcher.BeginInvoke(() => app.Shutdown(), System.Windows.Threading.DispatcherPriority.Send);
+        return true;
+    }
 
     public void Dispose()
     {

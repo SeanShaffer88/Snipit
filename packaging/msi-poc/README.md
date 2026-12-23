@@ -12,13 +12,33 @@ the other.
   has a shortcut. The desktop shortcut is a separate MSI feature. The package
   does not set startup options or request elevation. Successful full-UI
   clean installations and major upgrades start Snipit in the tray once.
-  Quiet/basic/reduced UI, repair, uninstall, failure, elevated, and
-  already-running cases do not start a new tray instance. To opt out of
+  Quiet/basic/reduced UI, repair, uninstall, failure, and elevated cases do
+  not start a new tray instance. Another running copy is never activated. To opt out of
   a full-UI install, use `msiexec /i <path-to-msi> SNIPIT_LAUNCH_AFTER_INSTALL=0`.
   The automatic launch is a client-side success action, never part of the
   rollback transaction. Snipit checks its current user/session, elevation,
   installed path and own marker before opening any settings; a running
   copy is left alone rather than asked to open Settings.
+- A full interactive MSI major upgrade uses an embedded checked native gate
+  after launch conditions and costing, before file validation. It requires
+  an exact installed target, current-user registration, same session and
+  ordinary user token, one process, and the identifiable hidden shutdown
+  window. New builds refuse busy commands, captures, recordings, schedules,
+  background workflows and open windows through a synchronous cooperative
+  message. The gate waits on the actual process handle and requires exit 0.
+  Quiet/basic or elevated upgrades refuse a still-running installed instance;
+  the execute gate is read-only and never kills or restarts a process.
+  Windows Restart Manager automatic shutdown stays disabled.
+- The released 0.45.0 and 0.46.0 builds lack a cooperative busy query. Only
+  their exact known MSI EXE/DLL hashes qualify for a conservative old-tray
+  check: no visible windows, exactly one hidden close window, intact current
+  same-day startup log with launch timestamp matching process creation, and
+  no post-launch activity except known WGC warm-up messages. Recheck immediately
+  before sending WM_CLOSE to that window only. This does not mathematically
+  prove atomic idle state in an older application; old log writes may be lost
+  and UI state may change. Any uncertain observation, rolled/stale log or
+  post-launch activity refuses the upgrade and asks the user to exit normally.
+  No force termination, broad PID kill or externally opened log contents.
 - It refuses known old Snipit EXE registrations in HKCU and HKLM, in both
   registry views. It also refuses a Snipit.exe at a known old default path.
   It does not run an old uninstaller, edit an old key, or clean an old folder.
@@ -53,8 +73,8 @@ These steps do not apply to a clean MSI installation or a PortableApps copy.
 
 After InstallInitialize, Windows Installer calls the installed Snipit.exe
 file with --prepare-msi-removal. It waits and checks the exit code. The action
-runs as the current user, not as an elevated helper. The MSI does not close
-any app. This action applies to a full uninstall, not to removal of an
+runs as the current user, not as an elevated helper. This removal action
+never closes an app. It applies to a full uninstall, not to removal of an
 earlier MSI by a major upgrade. Its order is before file, shortcut, and
 registry removal. If the app refuses, Windows Installer stops.
 
@@ -82,17 +102,19 @@ dotnet publish src/Snipit.App/Snipit.App.csproj -c Release -r win-x64 --self-con
 Copy-Item -LiteralPath THIRD-PARTY-NOTICES.md -Destination $payload
 python packaging/msi-poc/stage_ffmpeg.py --bundle $archive --payload $payload --receipt $overlayReceipt
 python packaging/msi-poc/payload_inventory.py --payload $payload --fragment $fragment --inventory $inventory
-& $wix build -arch x64 -d "ProductCode=$reviewedProductCode" -d "ProductVersion=$productVersion" -d "AppIcon=$appIcon" -d "PayloadDir=$payload" -d "StructureFixture=0" -out $msi packaging/msi-poc/Snipit-Standard.wxs $fragment
+./packaging/msi-poc/Build-UpgradeGate.ps1 -OutputDir $gateBuild -RunPolicyTests
+$gate = Join-Path $gateBuild "SnipitUpgradeGate.dll"
+& $wix build -arch x64 -d "ProductCode=$reviewedProductCode" -d "ProductVersion=$productVersion" -d "AppIcon=$appIcon" -d "PayloadDir=$payload" -d "StructureFixture=0" -d "UpgradeGate=$gate" -out $msi packaging/msi-poc/Snipit-Standard.wxs $fragment
 python packaging/msi-poc/verify_msi.py --msi $msi --inventory $inventory --product-version $productVersion
 & $wix msi decompile -x $readback -o $decompiledSource $msi
-python packaging/msi-poc/verify_msi.py --msi $msi --inventory $inventory --product-version $productVersion --extracted-files (Join-Path $readback 'File')
+python packaging/msi-poc/verify_msi.py --msi $msi --inventory $inventory --product-version $productVersion --extracted-files (Join-Path $readback 'File') --upgrade-gate $gate
 ~~~~
 
 Use the approved WiX 5.0.2 binary. Its SHA-256 is
 53c9b07507c5812dc78ccc9c9ad3ddf37af068ea56da08399a212958a6346909.
 The read-only verifier does not run an installer. It checks the table data
 and compares the MSI file inventory to the publish list. The optional
-read-back checks the SHA-256 of each file from the MSI cabinet. For a synthetic
+read-back checks the SHA-256 of each file from the MSI cabinet and the embedded native upgrade gate against its compiled DLL. Visual Studio x64 C++ build tools and a complete Windows SDK are required; policy tests run without an installer. For a synthetic
 two-file payload, use --fixture on the inventory command, set
 StructureFixture=1, and omit the generated fragment from the WiX command.
 That synthetic MSI has a launch condition that blocks installation. Do not
@@ -150,3 +172,28 @@ recording or replace native tests for this successor.
 - Record native logs, hashes, and package identity. Test Snipit's recording
   flow and FFmpeg file ownership with the pinned overlay. Check current
   third-party notices. Do not reuse EXE or PortableApps evidence for this MSI.
+
+## Running upgrade qualification
+
+The former EXE installer regression Test-UpgradeClose.ps1 is **not**
+MSI evidence. After staging the exact newer MSI, attach the exact released
+0.46.0 MSI as prior media. In the isolated ordinary-user native guest run
+Test-MsiLaunch.ps1 -Phase RunningUpgrade -ConfirmSyntheticDesktop: seed
+settings and a real old-app library/project, start the exact old tray, open
+the new MSI with its default UI (no forced /qf), and check real prior exit 0,
+new exact ordinary-user tray startup once, and preserved settings/library.
+The candidate remains installed but stopped for the subsequent UI tests.
+
+Also run DefaultFull, QuietRunning, BusyEditor followed by BusyAttempt
+and BusyCheck (make a real unsaved annotation before attempting), and
+BusyRecording followed by BusyAttempt and BusyCheck (start a real
+recording of the synthetic desktop first). Each busy fixture requires an
+actual install refusal, intact old process and project/settings, no candidate
+registration and no new launch. Confirm the visible annotation or still-active
+recording manually before saving/stopping/closing it normally. Keep fixture
+evidence isolated; use separate clean synthetic state between cases. No
+forced termination or rerun of already-passed unaffected checks. Validate
+normal full/quiet/basic/repair/removal and legacy guard on relevant exact
+stage before promotion. The old-tray heuristic must not be described as an
+atomic busy query. The new protocol can be tested directly against a running
+new build, but actual older-to-new default MSI is the mandatory native gate.

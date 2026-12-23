@@ -17,6 +17,8 @@ namespace Snipit;
 /// </summary>
 internal static class WorkflowRunner
 {
+    private static int _active;
+    internal static bool IsBusy => Volatile.Read(ref _active) != 0;
     /// <summary>Runs the assigned workflow in the background and reports failures or recording completion.</summary>
     public static void MaybeRun(Preferences prefs, string productKind, string file, Action<string, string, string?> notify)
     {
@@ -30,11 +32,16 @@ internal static class WorkflowRunner
                 _ = dispatcher.InvokeAsync(() => notify(title, message, path));
             else notify(title, message, path);
         }
+        Interlocked.Increment(ref _active);
         _ = Task.Run(() =>
         {
-            var (done, error, working) = Run(def, file, prefs);
-            if (error is not null) Tell("Workflow " + def.Name, $"Stopped after {done} step(s): {error}", file);
-            else if (done > 0 && productKind != "Capture") Tell("Workflow " + def.Name, $"{done} step(s) done.", working);
+            try
+            {
+                var (done, error, working) = Run(def, file, prefs);
+                if (error is not null) Tell("Workflow " + def.Name, $"Stopped after {done} step(s): {error}", file);
+                else if (done > 0 && productKind != "Capture") Tell("Workflow " + def.Name, $"{done} step(s) done.", working);
+            }
+            finally { Interlocked.Decrement(ref _active); }
         });
     }
 
