@@ -4,10 +4,13 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [S
 
 ## [Unreleased]
 
+## [0.44.0]
+
 ### Added
 
 - Stop an MP4 recording to review it. Set the start and end, then export a separate MP4. Snipit keeps the original.
 - Pause an MP4 in Recording Review and select **Edit this frame** to open a full-size still in the screenshot editor. This does not change the recording.
+- Closing Recording Review during an export cancels the export before closing. Snipit keeps the original and never replaces an existing output.
 
 ## [0.43.0]
 
