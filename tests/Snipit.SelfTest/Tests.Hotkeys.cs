@@ -14,6 +14,9 @@ static partial class Tests
         Check(CaptureHotkey.Choices.Select(k => (k.Modifiers, k.VirtualKey)).Distinct().Count() == CaptureHotkey.Choices.Count, "unique allowlisted chords");
         Check(new Preferences { LauncherHotkey = "Ctrl+Shift+F9" }.Clone().LauncherHotkey == alternate.Name, "alternate preference cloned");
         Check(new Preferences { LauncherHotkey = "unsafe" }.Sanitize().LauncherHotkey == defaultKey.Name, "unsupported preference sanitized");
+        Check(new Preferences { LauncherHotkey = "Win+Shift+S", ImageFormat = "jpg" }.Clone()
+            is { LauncherHotkey: CaptureHotkey.Default, ImageFormat: "jpg" },
+            "clone cannot carry an unsupported chord; unrelated preferences survive");
 
         string prefsPath = Path.Combine(Path.GetTempPath(), "snipit-shortcut-" + Guid.NewGuid().ToString("N") + ".json");
         try
