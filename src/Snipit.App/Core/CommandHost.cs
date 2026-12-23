@@ -19,6 +19,10 @@ internal sealed class CommandHost
     private readonly CommandRegistry _registry = new();
     private readonly List<Entry> _entries = new();
     private readonly Action<string, string, string?> _notify;
+    private int _inFlight;
+    private bool _upgradeClosing;
+    internal bool IsExecuting => Volatile.Read(ref _inFlight) != 0;
+    internal void SealForUpgrade() => _upgradeClosing = true;
 
     public CommandHost(Action<string, string, string?> notify) => _notify = notify;
 
@@ -63,6 +67,7 @@ internal sealed class CommandHost
 
     public void Run(string id)
     {
+        if (_upgradeClosing) return;
         var entry = _entries.FirstOrDefault(e => e.Def.Id == id);
         if (entry is null)
         {
@@ -73,7 +78,11 @@ internal sealed class CommandHost
         try
         {
             if (entry.Async is { } run) FireObserved(entry.Def, run);
-            else entry.Sync?.Invoke();
+            else
+            {
+                Interlocked.Increment(ref _inFlight);
+                try { entry.Sync?.Invoke(); } finally { Interlocked.Decrement(ref _inFlight); }
+            }
         }
         catch (Exception ex)
         {
@@ -84,12 +93,14 @@ internal sealed class CommandHost
     private void FireObserved(CommandDef def, Func<Task> run)
     {
         Task task;
+        Interlocked.Increment(ref _inFlight);
         try { task = run(); }
-        catch (Exception ex) { ReportFailure(def, ex); return; }
+        catch (Exception ex) { Interlocked.Decrement(ref _inFlight); ReportFailure(def, ex); return; }
         // A command that returns a task reporting its failure later must tell the user exactly
         // like one that throws immediately; otherwise the menu item (or hotkey) just does nothing.
         _ = task.ContinueWith(t =>
         {
+            Interlocked.Decrement(ref _inFlight);
             var error = t.Exception?.GetBaseException();
             if (error is null) return;
             var failure = Failure.Of("command", "async.failed", $"The action '{def.Title}' failed.", error);

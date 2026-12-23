@@ -91,9 +91,12 @@ jobs:
           $guid = python -c "import sys,uuid; print(uuid.uuid5(uuid.UUID('2ad061ca-0439-42a5-84c4-a3eec550f72e'),sys.argv[1]))" $version
           $productCode = '{' + $guid.ToUpperInvariant() + '}'
           python packaging/msi-poc/payload_inventory.py --payload $payload --fragment $fragment --inventory $inventory
-          & $wix build -arch x64 -d "ProductCode=$productCode" -d "ProductVersion=$version" -d "AppIcon=$icon" -d "PayloadDir=$payload" -d "StructureFixture=0" -out $msi packaging/msi-poc/Snipit-Standard.wxs $fragment
+          $gateRoot = Join-Path $packageRoot 'upgrade-gate'
+          ./packaging/msi-poc/Build-UpgradeGate.ps1 -OutputDir $gateRoot -RunPolicyTests
+          $gate = Join-Path $gateRoot 'SnipitUpgradeGate.dll'
+          & $wix build -arch x64 -d "ProductCode=$productCode" -d "ProductVersion=$version" -d "AppIcon=$icon" -d "PayloadDir=$payload" -d "StructureFixture=0" -d "UpgradeGate=$gate" -out $msi packaging/msi-poc/Snipit-Standard.wxs $fragment
           & $wix msi decompile -x $readback -o $decompiled $msi
-          python packaging/msi-poc/verify_msi.py --msi $msi --inventory $inventory --product-version $version --extracted-files (Join-Path $readback 'File')
+          python packaging/msi-poc/verify_msi.py --msi $msi --inventory $inventory --product-version $version --extracted-files (Join-Path $readback 'File') --upgrade-gate $gate
 
       - name: Build the PortableApps package
         shell: pwsh

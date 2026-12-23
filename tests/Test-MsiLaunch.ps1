@@ -1,11 +1,12 @@
 # Verify MSI success launch only on a disposable offline VirtualBox Windows 11 x64 guest.
 # Put this script, native-input.json and both pinned MSI packages on read-only optical media
 # with volume label SNIPLCH. Run from an ordinary user's actual interactive desktop.
-# Native phases: Full, Quiet, Basic, OptOut, Upgrade, FailureStart, FailureCheck.
+# Native phases: Full, DefaultFull, Quiet, Basic, OptOut, Upgrade, RunningUpgrade,
+# BusyEditor, BusyRecording, BusyAttempt, BusyCheck, QuietRunning, FailureStart, FailureCheck.
 # Each successful phase removes the candidate, but retains the fixture's settings/logs.
 # The failure phase leaves Windows Installer UI visible until dismissed by the operator.
 param(
-    [Parameter(Mandatory)][ValidateSet('Full','Quiet','Basic','OptOut','Upgrade','FailureStart','FailureCheck')][string]$Phase,
+    [Parameter(Mandatory)][ValidateSet('Full','DefaultFull','Quiet','Basic','OptOut','Upgrade','RunningUpgrade','BusyEditor','BusyRecording','BusyAttempt','BusyCheck','QuietRunning','FailureStart','FailureCheck')][string]$Phase,
     [Parameter(Mandatory)][switch]$ConfirmSyntheticDesktop
 )
 $ErrorActionPreference='Stop'
@@ -33,7 +34,16 @@ Must ($j.candidateCode -ine $j.priorCode) 'MSI product codes must differ'
 $candidate=Join-Path $PSScriptRoot $j.candidateFile
 $prior=Join-Path $PSScriptRoot $j.priorFile
 Must ((Hash $candidate) -ceq $j.candidateSha -and (Hash $prior) -ceq $j.priorSha) 'Exact input hash mismatch'
-$state=Join-Path $env:LOCALAPPDATA 'Snipit-MsiLaunch-QA'
+$state=Join-Path $env:LOCALAPPDATA ('Snipit-MsiLaunch-QA-'+$j.candidateCode.Trim('{}'))
+# Use local exact bytes to avoid optical read stalls; preserve prior run evidence.
+$cache=Join-Path $state 'verified-msi-bytes'
+$null=New-Item -ItemType Directory -Path $cache -Force
+foreach($path in @($candidate,$prior)){
+    $copy=Join-Path $cache ([IO.Path]::GetFileName($path))
+    if(!(Test-Path -LiteralPath $copy)){Copy-Item -LiteralPath $path -Destination $copy}
+    Must ((Hash $path) -ceq (Hash $copy)) 'Guest-local MSI cache differs'
+}
+$candidate=Join-Path $cache $j.candidateFile; $prior=Join-Path $cache $j.priorFile
 $folder=Join-Path $env:LOCALAPPDATA 'Snipit-Installed'; $exe=Join-Path $folder 'Snipit.exe'
 $prefs=Join-Path $env:APPDATA 'Snipit\settings.json'; $logs=Join-Path $env:APPDATA 'Snipit\logs'
 $legacy='HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Snipit'
@@ -139,8 +149,145 @@ function RemoveCandidate([string]$tag,[string]$ui='/qn'){
     Must ((RunMsi ('/x '+$j.candidateCode+' '+$ui) "$tag-remove") -eq 0) 'MSI removal failed'
     Must ((State $j.candidateCode) -eq -1 -and !(Test-Path -LiteralPath $folder)) 'Removal left installed product/path'; NoLaunch $before; VerifyAction "$tag-remove" $false
 }
+
+# The old app is started only after seeding legitimate persistent settings and a
+# real editable project with old executable plus a synthetic library entry that
+# the old executable must successfully read back. The GUI is not
+# touched by automation after startup until the default MSI begins.
+function InstallPriorForRunning([string]$tag){
+    & Clean; $before=CountLaunches
+    Must ((RunMsi ('/i "'+$prior+'" /qn') "$tag-prior") -eq 0) 'Prior install failed'
+    Must ((State $j.priorCode) -eq 5 -and (Hash $exe) -ceq $j.priorExeSha) 'Wrong prior version'
+    NoLaunch $before
+}
+function SeedRunningProfile([string]$tag){
+    $data=Split-Path -Parent $prefs
+    $library=Join-Path $data 'capture-library.json'
+    $owned=Join-Path $state "$tag-data"
+    Must (!(Test-Path -LiteralPath $owned)) 'Do not overwrite synthetic prior-state evidence'
+    New-Item -ItemType Directory -Path $owned|Out-Null
+    if(Test-Path -LiteralPath $prefs){Copy-Item -LiteralPath $prefs -Destination (Join-Path $owned 'pre-fixture-settings.json')}
+    if(Test-Path -LiteralPath $library){Copy-Item -LiteralPath $library -Destination (Join-Path $owned 'pre-fixture-library.json')}
+    New-Item -ItemType Directory -Path $data -Force|Out-Null
+    @{SchemaVersion=1;OutputFolder=$owned;ImageFormat='jpg';FixedWidth=927;ShowToasts=$false;ShowTrayIcon=$true;CaptureNamePattern='Running upgrade QA';PrintScreenPriorRecorded=$false;PrintScreenSnippingPrior=-1}|ConvertTo-Json|Set-Content -LiteralPath $prefs -Encoding UTF8
+    $board=Join-Path $owned 'Persistent board.snipit'
+    $s=[Diagnostics.ProcessStartInfo]::new($exe,('--new-whiteboard "'+$board+'" --size 220x180'))
+    $s.UseShellExecute=$false; $s.CreateNoWindow=$true
+    $p=[Diagnostics.Process]::Start($s)
+    try{$null=$p.Handle; Must ($p.WaitForExit(20000) -and $p.ExitCode -eq 0) 'Prior app did not create board'}finally{$p.Dispose()}
+    Must (Test-Path -LiteralPath $board -PathType Leaf) 'Prior app did not create board'
+    # The old CLI creates a project file but does not add it to the catalog.
+    # Seed a synthetic persisted entry in the real catalog schema and prove
+    # the exact prior CLI reads it before testing the upgrade.
+    $seed=ConvertTo-Json -InputObject @(@{Path=$board;SavedAt=[DateTimeOffset]::UtcNow.ToString('o');Kind=4;Tags=@('qa-running-upgrade')}) -Depth 4
+    [IO.File]::WriteAllText($library,$seed,[Text.UTF8Encoding]::new($false))
+    $listStart=[Diagnostics.ProcessStartInfo]::new($exe,'--list-captures')
+    $listStart.UseShellExecute=$false;$listStart.CreateNoWindow=$true;$listStart.RedirectStandardOutput=$true
+    $list=[Diagnostics.Process]::Start($listStart)
+    try{
+        $null=$list.Handle;$json=$list.StandardOutput.ReadToEndAsync()
+        Must ($list.WaitForExit(20000) -and $list.ExitCode -eq 0) 'Prior library CLI failed'
+        $entries=($json.Result|ConvertFrom-Json).captures
+        Must (@($entries|Where-Object {$_.path -ieq $board -and $_.type -ceq 'project' -and $_.tags -contains 'qa-running-upgrade'}).Count -eq 1) 'Prior CLI did not read seeded library entry'
+    }finally{$list.Dispose()}
+    [ordered]@{board=$board;boardHash=(Hash $board);library=$library;libraryHash=(Hash $library)} | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $owned 'hashes.json') -Encoding UTF8
+    return $owned
+}
+function VerifyPersisted([string]$owned){
+    $record=Get-Content -LiteralPath (Join-Path $owned 'hashes.json') -Raw|ConvertFrom-Json
+    $settings=Get-Content -LiteralPath $prefs -Raw|ConvertFrom-Json
+    Must ($settings.CaptureNamePattern -ceq 'Running upgrade QA' -and $settings.ImageFormat -ceq 'jpg' -and
+        $settings.FixedWidth -eq 927 -and $settings.OutputFolder -ieq $owned) 'Prior preferences did not survive'
+    Must ((Hash $record.board) -ceq $record.boardHash -and (Hash $record.library) -ceq $record.libraryHash) 'Prior project or library bytes changed'
+}
+function StartPrior([int]$before,[string]$arguments=''){
+    $s=[Diagnostics.ProcessStartInfo]::new($exe,$arguments);$s.UseShellExecute=$false
+    $p=[Diagnostics.Process]::Start($s);$null=$p.Handle
+    $limit=[DateTime]::UtcNow.AddSeconds(40)
+    do {if(@(InstalledApps).Count -eq 1 -and (CountLaunches) -eq $before+1){break};Start-Sleep -Milliseconds 250}while([DateTime]::UtcNow -lt $limit)
+    Must (!$p.HasExited -and (CountLaunches) -eq $before+1 -and @(InstalledApps).Count -eq 1 -and $p.Path -ieq $exe) 'Prior app did not start exactly once'
+    Must ([SnipitLaunchProbe]::OrdinaryUser($p.Id,$user.User.Value,[Diagnostics.Process]::GetCurrentProcess().SessionId)) 'Prior is not ordinary interactive user'
+    return $p
+}
+
 try {
   switch($Phase){
+
+    'RunningUpgrade' {
+        InstallPriorForRunning 'running'
+        $owned=SeedRunningProfile 'running'; $before=CountLaunches
+        $old=StartPrior $before
+        # Do not pass /qf: use the normal MSI default UI path of a double-click.
+        # Preserve the real old process handle and prove its graceful exit code.
+        Must ((RunMsi ('/i "'+$candidate+'"') 'running-upgrade') -eq 0) 'Default running upgrade failed'
+        Must ($old.WaitForExit(20000) -and $old.ExitCode -eq 0) 'Prior process did not close gracefully'
+        $old.Dispose()
+        VerifyInstalled; VerifyAction 'running-upgrade' $true
+        $log=Get-Content -LiteralPath (Join-Path $state 'running-upgrade.log') -Raw
+        Must ($log -match 'Snipit upgrade gate: verified installed process closed gracefully' -and
+            $log -match 'Snipit upgrade gate: no running process at the private install target' -and
+            $log -match 'MainEngineThread is returning 0') 'Native close/execute gate evidence missing'
+        $app=VerifyLaunched ($before+1)
+        VerifyPersisted $owned
+        Duplicate $app ($before+1)
+        CloseApp $app
+        VerifyPersisted $owned
+        Say 'PASS default MSI over running exact old tray: graceful prior exit, verified upgrade, ordinary-user new launch once, settings/library preserved'
+        # Leave the exact candidate available for subsequent native UI and PAF checks.
+    }
+    'QuietRunning' {
+        InstallPriorForRunning 'quiet-running'
+        $owned=SeedRunningProfile 'quiet-running'; $before=CountLaunches
+        $old=StartPrior $before
+        Must ((RunMsi ('/i "'+$candidate+'" /qn') 'quiet-running-upgrade') -eq 1603) 'Quiet upgrade should refuse running instance'
+        Must (!$old.HasExited -and (State $j.priorCode) -eq 5 -and (State $j.candidateCode) -eq -1 -and
+            (Hash $exe) -ceq $j.priorExeSha -and (CountLaunches) -eq $before+1) 'Quiet refusal altered old app'
+        VerifyAction 'quiet-running-upgrade' $false; VerifyPersisted $owned
+        CloseApp $old
+        Must ((RunMsi ('/x '+$j.priorCode+' /qn') 'quiet-running-prior-remove') -eq 0) 'Prior removal failed'
+        Say 'PASS quiet running-upgrade refusal preserves old app and data; no launch'
+    }
+    'BusyEditor' {
+        InstallPriorForRunning 'busy-editor'
+        $owned=SeedRunningProfile 'busy-editor'
+        Add-Type -AssemblyName System.Drawing
+        $image=Join-Path $owned 'Synthetic editor input.png'
+        $bitmap=[Drawing.Bitmap]::new(320,180)
+        try{$g=[Drawing.Graphics]::FromImage($bitmap);try{$g.Clear([Drawing.Color]::CornflowerBlue)}finally{$g.Dispose()};$bitmap.Save($image,[Drawing.Imaging.ImageFormat]::Png)}finally{$bitmap.Dispose()}
+        $before=CountLaunches
+        $old=StartPrior $before ('--editor-test "'+$image+'"')
+        [ordered]@{kind='editor';pid=$old.Id;launches=$before+1;owned=$owned;image=$image;imageHash=(Hash $image)}|ConvertTo-Json|Set-Content -LiteralPath (Join-Path $state 'busy.json') -Encoding UTF8
+        $old.Dispose()
+        Say 'READY real prior editor opened. Make an unsaved annotation with actual controls, then run BusyAttempt without closing editor.'
+    }
+    'BusyRecording' {
+        InstallPriorForRunning 'busy-recording'
+        $owned=SeedRunningProfile 'busy-recording';$before=CountLaunches
+        $old=StartPrior $before
+        [ordered]@{kind='recording';pid=$old.Id;launches=$before+1;owned=$owned}|ConvertTo-Json|Set-Content -LiteralPath (Join-Path $state 'busy.json') -Encoding UTF8
+        $old.Dispose()
+        Say 'READY real prior tray. Open Recorder and start recording this synthetic desktop; leave recording active during BusyAttempt.'
+    }
+    'BusyAttempt' {
+        $b=Get-Content -LiteralPath (Join-Path $state 'busy.json') -Raw|ConvertFrom-Json
+        $old=Get-Process -Id $b.pid
+        Must ($old.Path -ieq $exe -and (State $j.priorCode) -eq 5 -and (Hash $exe) -ceq $j.priorExeSha) 'Wrong prior busy process'
+        [void](RunMsi ('/i "'+$candidate+'"') ('busy-'+$b.kind) $false)
+        Say 'Dismiss actual upgrade refusal, then run BusyCheck while the editor/recording remains active.'
+    }
+    'BusyCheck' {
+        $b=Get-Content -LiteralPath (Join-Path $state 'busy.json') -Raw|ConvertFrom-Json
+        $old=Get-Process -Id $b.pid
+        $log=Get-Content -LiteralPath (Join-Path $state ('busy-'+$b.kind+'.log')) -Raw
+        Must ($log -match 'could not confirm a safe close' -and $log -match 'MainEngineThread is returning 1603' -and
+            !$old.HasExited -and $old.Path -ieq $exe -and (State $j.priorCode) -eq 5 -and
+            (State $j.candidateCode) -eq -1 -and (Hash $exe) -ceq $j.priorExeSha -and
+            (CountLaunches) -eq $b.launches) 'Busy refusal failed or modified old process'
+        VerifyAction ('busy-'+$b.kind) $false;VerifyPersisted $b.owned
+        if($b.kind -eq 'editor'){Must ((Hash $b.image) -ceq $b.imageHash) 'Source image changed'}
+        Say "PASS real $($b.kind) process survived refusal, no upgrade/launch; inspect unsaved annotation or active recording manually. Stop/save/close through app, not force."
+    }
+
     'FailureStart' {
         Clean
         $null=New-Item -Path $legacy -ErrorAction Stop
@@ -160,15 +307,15 @@ try {
         Say 'PASS interactive legacy refusal, no startup or install changes; synthetic sentinel unchanged'
     }
     default {
-        Clean; $before=CountLaunches
+        & Clean; $before=CountLaunches
         if($Phase -eq 'Upgrade'){
             Must ((RunMsi ('/i "'+$prior+'" /qn') 'upgrade-prior') -eq 0) 'Exact prior installation failed'
             Must ((State $j.priorCode) -eq 5 -and (Hash $exe) -ceq $j.priorExeSha) 'Wrong prior version'; NoLaunch $before
         }
-        $options=switch($Phase){ 'Quiet' {'/qn'} 'Basic' {'/qb'} 'OptOut' {'/qf SNIPIT_LAUNCH_AFTER_INSTALL=0'} default {'/qf'} }
+        $options=switch($Phase){ 'Quiet' {'/qn'} 'Basic' {'/qb'} 'OptOut' {'/qf SNIPIT_LAUNCH_AFTER_INSTALL=0'} 'DefaultFull' {''} default {'/qf'} }
         Must ((RunMsi ('/i "'+$candidate+'" '+$options) $Phase) -eq 0) 'Candidate installation failed'
-        VerifyInstalled; VerifyAction $Phase ($Phase -in @('Full','Upgrade'))
-        if($Phase -in @('Full','Upgrade')){
+        VerifyInstalled; VerifyAction $Phase ($Phase -in @('Full','DefaultFull','Upgrade'))
+        if($Phase -in @('Full','DefaultFull','Upgrade')){
             $app=VerifyLaunched $before
             Duplicate $app $before
             CloseApp $app
