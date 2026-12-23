@@ -2,6 +2,12 @@ using Snipit.SelfTest;
 
 // Dependency-free logic tests. Run: dotnet run --project tests/Snipit.SelfTest
 // Add a new area as Tests.<Area>.cs with one static method and list it here.
+if (args is ["--capture-routing"])
+{
+    Tests.Commands();
+    Console.WriteLine($"\n{Tests.Passed} passed, {Tests.Failed} failed");
+    return Tests.Failed == 0 ? 0 : 1;
+}
 Tests.Geometry();
 Tests.Settings();
 Tests.StillSchedule();

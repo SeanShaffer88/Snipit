@@ -24,7 +24,7 @@ static partial class Tests
         Tests.Area("CommandIds catalog");
         var ids = new[]
         {
-            CommandIds.ShowLauncher, CommandIds.CaptureToolbox, CommandIds.CaptureRegion, CommandIds.CaptureWindow, CommandIds.CaptureMenu, CommandIds.CaptureQuickModeToggle, CommandIds.CaptureText,
+            CommandIds.ShowLauncher, CommandIds.CaptureOpen, CommandIds.CaptureToolbox, CommandIds.CaptureRegion, CommandIds.CaptureWindow, CommandIds.CaptureMenu, CommandIds.CaptureQuickModeToggle, CommandIds.CaptureText,
             CommandIds.CaptureScrolling, CommandIds.CaptureColor, CommandIds.MeasureArea, CommandIds.ScheduleStill, CommandIds.CaptureFullScreen, CommandIds.CaptureAllScreens,
             CommandIds.CaptureRepeatLast, CommandIds.CapturePresetRegion, CommandIds.CapturePrintScreen,
             CommandIds.RecordScreen, CommandIds.RecordAudioOptions, CommandIds.RecordIntervalToggle, CommandIds.RecordStop, CommandIds.RecordExport,
@@ -53,7 +53,7 @@ static partial class Tests
             // The two surfaces are decoupled: the overlay carries the long tail, the menu the short one.
             Check(TrayOverlayLayout.QuickTiles().Select(t => t.Id).SequenceEqual(new[]
                   {
-                      CommandIds.CaptureToolbox, CommandIds.CaptureAllScreens, CommandIds.CaptureScrolling, CommandIds.RecordScreen, CommandIds.AppSettings,
+                      CommandIds.CaptureOpen, CommandIds.CaptureAllScreens, CommandIds.CaptureScrolling, CommandIds.RecordScreen, CommandIds.AppSettings,
                   }), "menu: only the quick actions stay there");
             Check(ids.Where(id => TrayOverlayLayout.StaysInTrayMenu(id)).All(id =>
                       TrayOverlayLayout.HasTile(id) || id is CommandIds.ShowLauncher or CommandIds.CapturePrintScreen
@@ -127,10 +127,26 @@ static partial class Tests
         Check(LauncherActions.Palette.Take(7).SequenceEqual(LauncherActions.Primary)
             && LauncherActions.Primary.Select(a => a.Shortcut).SequenceEqual(Enumerable.Range(1, 7).Select(i => (int?)i)),
             "palette: primary actions have unique window-local shortcuts");
-        Check(LauncherActions.Primary[0].Id == CommandIds.CaptureToolbox
+        Check(LauncherActions.Primary[0].Id == CommandIds.CaptureOpen && LauncherActions.Center.Id == CommandIds.CaptureToolbox
             && LauncherActions.Wedges.Select(a => a.Id).SequenceEqual(new[] { CommandIds.RecordScreen, CommandIds.CaptureFullScreen,
                 CommandIds.RecordAudioOptions, CommandIds.CaptureWindow, CommandIds.CaptureRegion }),
             "radial: center toolbox and five purposeful wedges");
+        Check(LauncherActions.Palette.Any(a => a.Id == CommandIds.CaptureToolbox) && LauncherActions.Center.Id != LauncherActions.Primary[0].Id,
+            "palette Capture opens selected launcher, while explicit advanced toolbox and radial center never reopen it");
+        Check(TrayOverlayLayout.StaysInTrayMenu(CommandIds.CaptureOpen) && !TrayOverlayLayout.StaysInTrayMenu(CommandIds.CaptureToolbox),
+            "right-click Capture routes to selected launcher instead of bypassing it");
+        foreach (bool quick in new[] { false, true })
+        {
+            Check(LauncherActions.PrintScreen(true, false, quick) == PrintScreenActivation.CancelCapture
+                && LauncherActions.PrintScreen(true, true, quick) == PrintScreenActivation.CancelCapture,
+                "Print Screen cancels an active capture even with another launcher present");
+            Check(LauncherActions.PrintScreen(false, true, quick) == PrintScreenActivation.DismissLauncher,
+                "second Print Screen dismisses an open launcher regardless of Quick Mode");
+        }
+        Check(LauncherActions.PrintScreen(false, false, false) == PrintScreenActivation.OpenLauncher,
+            "ordinary Print Screen opens the configured launcher, never the old toolbox directly");
+        Check(LauncherActions.PrintScreen(false, false, true) == PrintScreenActivation.InstantCapture,
+            "Quick Mode Print Screen remains immediate");
         Check(LauncherActions.Palette.Any(a => a.Id == CommandIds.ShowLauncher)
             && LauncherActions.Palette.Any(a => a.Id == CommandIds.CaptureScrolling)
             && LauncherActions.Palette.Any(a => a.Id == CommandIds.AppExit),

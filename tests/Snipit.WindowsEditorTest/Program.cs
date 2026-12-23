@@ -17,6 +17,12 @@ internal static partial class Program
     [STAThread]
     private static void Main(string[] args)
     {
+        if (args is ["--capture-routing"])
+        {
+            TestRadialLauncherAndPalette();
+            Console.WriteLine("Offscreen launcher command routing passed.");
+            return;
+        }
         if (args is ["--launcher-previews", var previewFolder])
         {
             RenderLauncherPreviews(previewFolder);
@@ -650,7 +656,7 @@ internal static partial class Program
         try
         {
             var buttons = LauncherButtons((DependencyObject)launcher.Content).ToArray();
-            var expected = new[] { LauncherActions.Primary[0] }.Concat(LauncherActions.Wedges).Append(LauncherActions.Primary[6]).ToArray();
+            var expected = new[] { LauncherActions.Center }.Concat(LauncherActions.Wedges).Append(LauncherActions.Primary[6]).ToArray();
             Require(buttons.Length == expected.Length, "The radial launcher exposes exactly seven accessible buttons.");
             // WPF hit-testing must use the actual shape, not stacked rectangular buttons.
             var view = (FrameworkElement)launcher.Content;
@@ -693,6 +699,14 @@ internal static partial class Program
                 "The primary palette rows match the reference order.");
             Require(primary.Select(AutomationProperties.GetAcceleratorKey).SequenceEqual(Enumerable.Range(1, 7).Select(i => $"Ctrl+{i}")),
                 "Palette primary shortcuts are exposed to Windows accessibility.");
+            var capturePeer = new ButtonAutomationPeer(primary[0]);
+            ((IInvokeProvider)capturePeer.GetPattern(PatternInterface.Invoke)!).Invoke();
+            Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+            Require(commands.SequenceEqual([CommandIds.CaptureOpen]), "Primary Capture invokes the configured launcher, not the legacy toolbox.");
+            commands.Clear();
+            palette.Close();
+            palette = new TrayOverlayWindow(screen, screen.Bounds.Right - 12, screen.Bounds.Bottom - 12,
+                id => (id != CommandIds.RecordStop, id == CommandIds.CaptureQuickModeToggle, id), action => action(), commands.Add);
             var search = FindSearch((DependencyObject)palette.Content);
             Require(search is not null && AutomationProperties.GetName(search) == "Search commands", "The palette search is named for Windows accessibility.");
             search!.Text = "scrolling";
