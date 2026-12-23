@@ -57,7 +57,7 @@ internal sealed class ScreenRecorder : IRecording
     private readonly RecordingFrameBuffers? _pixelBuffers;
     private int _readingPixels, _poolDrops, _cpuProcessed, _cpuReadyDrops;
     private long _cpuLastDeliveredTicks = -1, _cpuMaxObservedDropGapTicks;
-    private TimeSpan _cpuMediaEnd, _cpuTailDuration, _requestedDuration;
+    private TimeSpan _mediaEnd, _tailDuration, _requestedDuration;
     private Exception? _cpuFeedFailure;
     private readonly string? _audioDir;
     private readonly List<WasapiCapture> _captures = new();
@@ -78,8 +78,16 @@ internal sealed class ScreenRecorder : IRecording
 
     public string OutputPath { get; }
 
-    /// <summary>Timestamp of the newest accepted frame — the recording's length so far.</summary>
-    public TimeSpan Elapsed { get { lock (_gate) return _pendingTs; } }
+    /// <summary>Active recording time, including intervals where an unchanged desktop emits no new frame.</summary>
+    public TimeSpan Elapsed
+    {
+        get
+        {
+            lock (_gate)
+                return _stopping ? _mediaEnd :
+                    _base is { } first ? CpuRecordingTiming.MediaEnd(_clock, first, SrtNow()) : TimeSpan.Zero;
+        }
+    }
 
     private ScreenRecorder(WgcStream stream, MediaStreamSource source, RecordingOutput video, int fps, RectPx? crop, string? audioDir, WebcamCapture? webcam, WebcamOptions? webcamOpts)
     {
@@ -146,6 +154,13 @@ internal sealed class ScreenRecorder : IRecording
             // output profile requests H.264; declaring compressed samples here
             // can cause the encoder to reject the raw frames.
             var props = VideoEncodingProperties.CreateUncompressed(MediaEncodingSubtypes.Bgra8, (uint)w, (uint)h);
+            // PixelCanvas delivers packed top-down BGRA bytes. Media Foundation
+            // typically interprets unqualified system-memory RGB as bottom-up.
+            // Declare the positive byte stride for the buffer path only; D3D11
+            // surfaces already carry their own top-down layout.
+            if (crop is not null)
+                props.Properties[new Guid("644b4e48-1e02-4516-b0eb-c01ca9d49ac6")] = checked((uint)w * 4); // MF_MT_DEFAULT_STRIDE
+
             props.FrameRate.Numerator = (uint)RecordingPlan.ClampFps(fps); props.FrameRate.Denominator = 1;
             var outProps = VideoEncodingProperties.CreateH264();
             outProps.Width = (uint)tw; outProps.Height = (uint)th;
@@ -296,7 +311,7 @@ internal sealed class ScreenRecorder : IRecording
         }
     }
 
-    // Caller holds _gate. The CPU tail remains separately owned until the
+    // Caller holds _gate. The last sample remains separately owned until the
     // ready sample is consumed; a request must not see end-of-stream first.
     private MediaStreamSample? TakeAvailableSample(out RecordingFrameBuffers.Lease? buffer)
     {
@@ -306,7 +321,7 @@ internal sealed class ScreenRecorder : IRecording
             _ready = null; _readyBuffer = null;
             return ready;
         }
-        if (_pixels is not null && _stopping && _pending is { } last)
+        if (_stopping && _pending is { } last)
         {
             buffer = _pendingBuffer;
             _pending = null; _pendingBuffer = null;
@@ -384,13 +399,13 @@ internal sealed class ScreenRecorder : IRecording
         {
             Log.Info($"MP4 recording: WGC callbacks={_stream.FrameCallbacks}, WGC frames={_stream.FramesReceived}, samples formed={_converted}, accepted={_frames}, delivered to encoder={_delivered}, CPU processed={_cpuProcessed}, CPU buffer drops={_poolDrops}, CPU ready drops={_cpuReadyDrops}.");
             if (_pixels is not null)
-                Log.Info($"MP4 CPU timing: last captured={_pendingTs.TotalMilliseconds:F0} ms, stop={_cpuMediaEnd.TotalMilliseconds:F0} ms, final sample={_cpuTailDuration.TotalMilliseconds:F0} ms, max observed drop gap={TimeSpan.FromTicks(_cpuMaxObservedDropGapTicks).TotalMilliseconds:F0} ms.");
+                Log.Info($"MP4 CPU timing: last captured={_pendingTs.TotalMilliseconds:F0} ms, stop={_mediaEnd.TotalMilliseconds:F0} ms, final sample={_tailDuration.TotalMilliseconds:F0} ms, max observed drop gap={TimeSpan.FromTicks(_cpuMaxObservedDropGapTicks).TotalMilliseconds:F0} ms.");
         }
     }
 
     private async Task FinishAsync()
     {
-        var stopTime = _pixels is null ? TimeSpan.Zero : SrtNow();
+        var stopTime = SrtNow();
         _watcher?.Dispose(); _watcher = null;
         _stream.FrameReady -= OnFrame;
         _pixels?.RequestStop();
@@ -403,20 +418,17 @@ internal sealed class ScreenRecorder : IRecording
             _stopping = true;
             if (_pending is not null)
             {
-                if (_pixels is not null && _base is { } first)
+                // WGC can emit only one frame for a motionless desktop. Keep
+                // its actual last image for the full active time on both paths,
+                // and allow a ready sample to drain before the pending tail.
+                if (_base is { } first)
                 {
-                    _cpuMediaEnd = CpuRecordingTiming.MediaEnd(_clock, first, stopTime);
-                    _cpuTailDuration = CpuRecordingTiming.FinalFrameDuration(_pendingTs, _cpuMediaEnd, _frameInterval);
-                    _pending.Duration = _cpuTailDuration;
+                    _mediaEnd = CpuRecordingTiming.MediaEnd(_clock, first, stopTime);
+                    _tailDuration = CpuRecordingTiming.FinalFrameDuration(_pendingTs, _mediaEnd, _frameInterval);
+                    _pending.Duration = _tailDuration;
                 }
                 else
-                {
-                    // Keep the qualified full-monitor GPU-direct stop unchanged.
-                    _pending.Duration = TimeSpan.FromSeconds(1.0 / _fps);
-                    if (_ready is null) { _ready = _pending; _readyBuffer = _pendingBuffer; }
-                    else _pendingBuffer?.Dispose(); // never delivered
-                    _pending = null; _pendingBuffer = null;
-                }
+                    _pending.Duration = _frameInterval;
             }
             waiting = _waiting; deferral = _waitingDeferral; _waiting = null; _waitingDeferral = null;
             if (waiting is not null) flush = TakeAvailableSample(out flushBuffer);
@@ -438,12 +450,10 @@ internal sealed class ScreenRecorder : IRecording
             throw new InvalidOperationException("The recording encoder did not accept a captured frame.", feedError);
         if (_delivered == 0) throw new InvalidDataException("No video frames reached the recording encoder.");
         if (_pixels is not null)
-        {
             CpuRecordingTiming.RequireCoverage(TimeSpan.FromTicks(Interlocked.Read(ref _cpuMaxObservedDropGapTicks)), _frameInterval);
-            CpuRecordingTiming.RequireRequestedTime(_requestedDuration, _cpuMediaEnd, _frameInterval);
-        }
+        CpuRecordingTiming.RequireRequestedTime(_requestedDuration, _mediaEnd, _frameInterval);
         _video.RequireContent(_frames);
-        if (_pixels is not null) await VerifyCpuPlaybackAsync(_video.ScratchPath).ConfigureAwait(false);
+        await VerifyPlaybackAsync(_video.ScratchPath).ConfigureAwait(false);
         if (_audioDir is not null)
         {
             foreach (var capture in _captures) capture.Dispose();
@@ -454,7 +464,7 @@ internal sealed class ScreenRecorder : IRecording
                 mux.Stream.Dispose();
                 await MuxWithAudioAsync(_video.ScratchPath, mux.ScratchPath).ConfigureAwait(false);
                 mux.RequireContent(_frames);
-                if (_pixels is not null) await VerifyCpuPlaybackAsync(mux.ScratchPath).ConfigureAwait(false);
+                await VerifyPlaybackAsync(mux.ScratchPath).ConfigureAwait(false);
             }
             catch (Exception ex)
             {
@@ -469,15 +479,15 @@ internal sealed class ScreenRecorder : IRecording
         _video.Publish(_frames);
     }
 
-    private async Task VerifyCpuPlaybackAsync(string path)
+    private async Task VerifyPlaybackAsync(string path)
     {
         // Check the staged MP4's actual video duration. Sample metadata alone
         // is insufficient when the encoder drops or shortens a real tail.
         using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(5));
         var file = await StorageFile.GetFileFromPathAsync(path).AsTask(budget.Token).ConfigureAwait(false);
         var video = await file.Properties.GetVideoPropertiesAsync().AsTask(budget.Token).ConfigureAwait(false);
-        Log.Info($"MP4 CPU duration check: recorded={_cpuMediaEnd.TotalMilliseconds:F0} ms, playback={video.Duration.TotalMilliseconds:F0} ms.");
-        CpuRecordingTiming.RequirePlaybackTime(_cpuMediaEnd, video.Duration, _frameInterval);
+        Log.Info($"MP4 duration check: recorded={_mediaEnd.TotalMilliseconds:F0} ms, playback={video.Duration.TotalMilliseconds:F0} ms.");
+        CpuRecordingTiming.RequirePlaybackTime(_mediaEnd, video.Duration, _frameInterval);
     }
 
     /// <summary>Renders video and audio only into this recording's private staging file.</summary>

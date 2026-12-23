@@ -163,6 +163,15 @@ internal sealed class RecorderWindow : Window
         Add("", _error);
         Content = grid;
         TesselTheme.Apply(this);
+        // Explicit names survive custom checkbox templates and allow keyboard
+        // and automation clients to identify the three independent device choices.
+        System.Windows.Automation.AutomationProperties.SetName(_sysAudio, "System sound");
+        System.Windows.Automation.AutomationProperties.SetAutomationId(_sysAudio, "RecorderSystemAudio");
+        System.Windows.Automation.AutomationProperties.SetName(_mic, "Microphone");
+        System.Windows.Automation.AutomationProperties.SetAutomationId(_mic, "RecorderMicrophone");
+        System.Windows.Automation.AutomationProperties.SetName(_webcam, "Webcam overlay");
+        System.Windows.Automation.AutomationProperties.SetAutomationId(_webcam, "RecorderWebcam");
+
 
         _toggle.Click += async (_, _) => await ToggleAsync();
         _timer.Tick += (_, _) => Refresh();

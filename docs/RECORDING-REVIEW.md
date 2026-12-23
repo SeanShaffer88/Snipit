@@ -13,3 +13,11 @@ The preview uses Windows media playback. Trim export uses the existing FFmpeg bu
 Run `tests/Test-RecordingReview.ps1 -FfmpegDirectory <bundle-bin> -EvidenceDirectory <new-folder>` with the bundle pinned in `tools/ffmpeg.json`. It creates synthetic red, green, and blue frames with separate tones for each segment. It loads the actual review window, sets the trim from 1 to 2 seconds, and verifies that all 30 output frames are green. It also opens the 960 x 540 frame in the real screenshot editor, compares it with the 640 x 360 preview, and checks that opening it writes no image. The test checks audio boundaries, silent output, cancellation before export and with an active FFmpeg writer, refusal to replace an existing file, and the original's hash. For a disposable Windows VM without the SDK, supply a self-contained WindowsEditorTest executable with `-TestExecutable` in a writable scratch folder. The separate WindowsOcrTest exercises failure of the recording-frame redaction check.
 
 The test does not start Windows Graphics Capture, run an installer, exercise a hardware display transition, or certify screen-reader speech. Check those separately when the release changes those paths.
+
+## Real recording orientation and duration
+
+In an explicitly offline VirtualBox desktop at 100% scaling, run
+`tests/Test-RecordingOrientation.ps1 -ConfirmSyntheticDesktop -Executable <self-contained Snipit.exe> -Ffmpeg <pinned-bundle-bin/ffmpeg.exe> -EvidenceDirectory <new-folder>`.
+It shows an asymmetric four-color card, records three seconds with both a region and a whole monitor, then verifies duration and all four RGB samples in decoded MP4s. The approved FFmpeg bundle also provides ffprobe to the test (Snipit itself does not require ffprobe). No audio or camera is selected.
+
+The region path supplies packed top-down BGRA. The media type explicitly sets the [positive default stride](https://learn.microsoft.com/en-us/windows/win32/medfound/mf-mt-default-stride-attribute); the D3D11 surface path keeps its own layout. A static desktop can produce only one real frame: the last frame covers the remaining recorded time instead of being assigned a single nominal frame interval. A duration mismatch refuses publication. Physical monitor configurations, device audio and camera access are not covered by this synthetic fixture.

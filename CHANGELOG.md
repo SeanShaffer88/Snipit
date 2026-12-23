@@ -12,6 +12,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [S
 - Pause an MP4 in Recording Review and select **Edit this frame** to open a full-size still in the screenshot editor. This does not change the recording.
 - Closing Recording Review during an export cancels the export before closing. Snipit keeps the original and never replaces an existing output.
 
+### Fixed
+
+- Keep region recordings upright when the encoder reads packed pixel buffers.
+- Keep the whole duration of recordings that end on an unchanged screen, rather than shortening the final frame.
+- Name the Recorder audio and camera controls explicitly for accessibility tools.
+
 ## [0.43.0]
 
 ### Added

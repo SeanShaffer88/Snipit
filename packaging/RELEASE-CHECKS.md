@@ -11,6 +11,7 @@
   Record a synthetic card with the actual Recorder, stop and reopen the review,
   export a selected range, open a still, and confirm the original stays intact.
   Run the synthetic clip and frame tests separately; neither replaces this path.
+  Run the asymmetric [recording orientation test](../docs/RECORDING-REVIEW.md#real-recording-orientation-and-duration) on the exact installed build, for both cropped and whole-monitor captures, including a stationary desktop.
 - For the old EXE test, use the published v0.41.1 package. The MSI must
   refuse it without changing files or registration. The old uninstaller
   can remove other files in its program folder. Follow the
