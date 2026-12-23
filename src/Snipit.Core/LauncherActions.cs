@@ -13,7 +13,7 @@ public static class LauncherActions
 {
     public static IReadOnlyList<LauncherAction> Primary { get; } = Array.AsReadOnly(new LauncherAction[]
     {
-        new(CommandIds.CaptureToolbox, "Capture", "\uE722", "Open the capture toolbox.", 1),
+        new(CommandIds.CaptureOpen, "Capture", "\uE722", "Open the capture launcher selected in Settings.", 1),
         new(CommandIds.RecordScreen, "Record", "\uE7C8", "Open the screen recording controls; nothing records until you start.", 2),
         new(CommandIds.CaptureRegion, "Region", "\uE7C4", "Drag a rectangle to capture a region.", 3),
         new(CommandIds.CaptureFullScreen, "Full screen", "\uE7F4", "Capture your configured full-screen target.", 4),
@@ -22,12 +22,17 @@ public static class LauncherActions
         new(CommandIds.AppSettings, "Settings", "\uE713", "Open Snipit preferences.", 7),
     });
 
+    // Unlike the palette entry, a launcher center must proceed to capture modes, never reopen itself.
+    public static LauncherAction Center { get; } = new(CommandIds.CaptureToolbox, "Capture", "\uE722",
+        "Open advanced capture modes, including Element, Freehand and delay.");
+
     // Clockwise from top: Record, Full Screen, Audio options, Window, Region.
     public static IReadOnlyList<LauncherAction> Wedges { get; } = Array.AsReadOnly(
         new[] { Primary[1], Primary[3], Primary[5], Primary[4], Primary[2] });
 
     public static IReadOnlyList<LauncherAction> Palette { get; } = Array.AsReadOnly(Primary.Concat(new LauncherAction[]
     {
+        new(CommandIds.CaptureToolbox, "Advanced capture toolbox", "\uE8A7", "Open additional capture modes, including Element, Freehand and delay."),
         new(CommandIds.ShowLauncher, "Show capture launcher", "\uE8A5", "Open the radial menu at the pointer or the classic top capture bar, as configured."),
         new(CommandIds.CaptureMenu, "Capture a menu", "\uE700", "Select an area; open the menu during the countdown."),
         new(CommandIds.CaptureQuickModeToggle, "Quick Mode", "\uE945", "Toggle instant Print Screen captures."),
@@ -56,7 +61,14 @@ public static class LauncherActions
     public const string Radial = "Radial";
     public const string Bar = "Bar";
     public static string SanitizeStyle(string? value) => value == Bar ? Bar : Radial;
+
+    // Busy capture takes precedence; a second press dismisses the launcher regardless of Quick Mode.
+    public static PrintScreenActivation PrintScreen(bool captureBusy, bool launcherVisible, bool quickMode) =>
+        captureBusy ? PrintScreenActivation.CancelCapture : launcherVisible ? PrintScreenActivation.DismissLauncher
+            : quickMode ? PrintScreenActivation.InstantCapture : PrintScreenActivation.OpenLauncher;
 }
+
+public enum PrintScreenActivation { CancelCapture, DismissLauncher, InstantCapture, OpenLauncher }
 
 /// <summary>Physical-pixel placement shared by both pop-ups. Anchor and work area use one coordinate system.</summary>
 public static class LauncherPlacement

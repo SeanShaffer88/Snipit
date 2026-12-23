@@ -4,6 +4,13 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [S
 
 ## [Unreleased]
 
+## [0.46.1]
+
+### Fixed
+
+- Respect the selected launcher for Print Screen and the Capture action in both tray menus. Pressing Print Screen again dismisses the launcher or cancels the active capture; Quick Mode remains immediate. The launcher center still opens advanced capture modes.
+- Allow a full interactive MSI upgrade to close a verified idle installed tray instance cooperatively and start the updated app after success. Refuse busy or uncertain instances, and running quiet/basic upgrades, without forcing them closed.
+
 ## [0.46.0]
 
 ### Added

@@ -11,7 +11,13 @@
     <Icon Id="SnipitIcon" SourceFile="$(var.AppIcon)" />
     <Property Id="ARPPRODUCTICON" Value="SnipitIcon" />
     <Property Id="ARPURLINFOABOUT" Value="https://github.com/SeanShaffer88/Snipit" />
-    <!-- Keep Windows FilesInUse reporting, not automatic Restart Manager shutdown. -->
+    <!-- The MSI's own native gate closes only the verified idle installed process.
+         Windows Restart Manager must not close other applications or force termination. -->
+    <Binary Id="SnipitUpgradeGate" SourceFile="$(var.UpgradeGate)" />
+    <CustomAction Id="PrepareRunningUpgrade" BinaryRef="SnipitUpgradeGate" DllEntry="PrepareRunningUpgrade"
+                  Execute="immediate" Impersonate="yes" Return="check" />
+    <CustomAction Id="RequireStoppedUpgrade" BinaryRef="SnipitUpgradeGate" DllEntry="RequireStoppedUpgrade"
+                  Execute="immediate" Impersonate="yes" Return="check" />
     <Property Id="MSIRESTARTMANAGERCONTROL" Value="DisableShutdown" />
 
     <?if $(var.StructureFixture) = 1 ?>
@@ -214,6 +220,8 @@
     <CustomAction Id="LaunchSnipitAfterInstall" FileRef="SnipitExe" ExeCommand="--post-install"
                   Execute="immediate" Impersonate="yes" Return="asyncNoWait" />
     <InstallUISequence>
+      <Custom Action="PrepareRunningUpgrade" After="CostFinalize"
+              Condition="UILevel = 5 AND WIX_UPGRADE_DETECTED AND NOT Installed AND NOT REMOVE AND NOT REINSTALL AND NOT MsiRunningElevated AND NOT SnipitStructureFixture" />
       <Custom Action="LaunchSnipitAfterInstall" OnExit="success"
               Condition='UILevel = 5 AND NOT Installed AND NOT REMOVE AND NOT REINSTALL AND NOT MsiRunningElevated AND NOT MsiSystemRebootPending AND NOT SnipitStructureFixture AND SNIPIT_LAUNCH_AFTER_INSTALL = "1"' />
     </InstallUISequence>
@@ -225,6 +233,8 @@
     <CustomAction Id="RejectSnipitTargetOverride"
                   Error="This MSI can use only the fixed Snipit-Installed folder in your Windows local app data." />
     <InstallExecuteSequence>
+      <Custom Action="RequireStoppedUpgrade" After="RejectSnipitTargetOverride"
+              Condition="WIX_UPGRADE_DETECTED AND NOT Installed AND NOT REMOVE AND NOT REINSTALL AND NOT SnipitStructureFixture" />
       <Custom Action="RejectSnipitTargetOverride" After="SetSnipitExpectedRoot"
               Condition="NOT LocalAppDataFolder OR NOT SnipitMsiRoot OR SnipitMsiRoot ~&lt;&gt; SnipitExpectedRoot" />
       <Custom Action="PrepareSnipitRemoval" After="InstallInitialize"

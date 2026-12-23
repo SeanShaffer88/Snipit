@@ -52,7 +52,7 @@ internal sealed class SettingsWindow : Window
         _delay.ItemsSource = DelayCycle.Steps;
         _launcherStyle.ItemsSource = new[] { "Radial menu (at pointer)", "Classic capture bar" };
         _launcherStyle.SelectedIndex = LauncherActions.SanitizeStyle(prefs.CaptureLauncherStyle) == LauncherActions.Bar ? 1 : 0;
-        _launcherStyle.ToolTip = "Choose the appearance of Show capture launcher. Print Screen and Quick Mode keep their current behaviour.";
+        _launcherStyle.ToolTip = "Choose the launcher used by Capture and Print Screen. Quick Mode still captures immediately.";
         _matte.ItemsSource = new[] { "Transparent", "Black", "White" };
         _effect.ItemsSource = AutoEffects.All;
         _ocrEngine.ItemsSource = new[] { "Windows OCR", "LensText" };
@@ -203,7 +203,7 @@ internal sealed class SettingsWindow : Window
         var hotkeys = new StackPanel();
         hotkeys.Children.Add(new TextBlock
         {
-            Text = "Print Screen opens the capture toolbox. Turn on Quick Mode in the tray menu to capture immediately.",
+            Text = "Print Screen opens the selected capture launcher. Turn on Quick Mode in the tray menu to capture immediately.",
             Foreground = highContrast ? SystemColors.WindowTextBrush : SettingsChrome.Muted, Tag = "keep",
             TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 12),
         });

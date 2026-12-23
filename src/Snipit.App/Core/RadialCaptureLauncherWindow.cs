@@ -44,7 +44,7 @@ internal sealed class RadialCaptureLauncherWindow : Window
         Canvas.SetLeft(disc, 1); Canvas.SetTop(disc, 1); canvas.Children.Add(disc);
 
         // Center first in the keyboard order. It is the normal toolbox, not an instant still.
-        AddShape(canvas, LauncherActions.Primary[0], new EllipseGeometry(Center, 43, 43), Center, true);
+        AddShape(canvas, LauncherActions.Center, new EllipseGeometry(Center, 43, 43), Center, true);
         for (int n = 0; n < LauncherActions.Wedges.Count; n++)
         {
             double angle = -90 + n * 72;

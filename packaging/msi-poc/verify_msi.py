@@ -120,6 +120,7 @@ def verify(msi, inventory, expected_version):
         tables = {r[0] for r in select(db, "_Tables", "Name")}
         prop = dict(select(db, "Property", "Property", "Value"))
         action = select(db, "CustomAction", "Action", "Type", "Source", "Target")
+        binary = select(db, "Binary", "Name") if "Binary" in tables else []
         seq = {name: (condition, int(no)) for name, condition, no in select(
             db, "InstallExecuteSequence", "Action", "Condition", "Sequence")}
         ui = {name: (condition, int(no)) for name, condition, no in select(
@@ -157,6 +158,8 @@ def verify(msi, inventory, expected_version):
     # no InScript or NoImpersonate flag. It must not wait on the tray process.
     require(sorted(action) == sorted([
         ["PrepareSnipitRemoval", "1042", "SnipitExe", "--prepare-msi-removal"],
+        ["PrepareRunningUpgrade", "1", "SnipitUpgradeGate", "PrepareRunningUpgrade"],
+        ["RequireStoppedUpgrade", "1", "SnipitUpgradeGate", "RequireStoppedUpgrade"],
         ["LaunchSnipitAfterInstall", "210", "SnipitExe", "--post-install"],
         ["SetSnipitExpectedRoot", "51", "SnipitExpectedRoot", "[LocalAppDataFolder]Snipit-Installed\\"],
         ["RejectSnipitTargetOverride", "19", "", "This MSI can use only the fixed Snipit-Installed folder in your Windows local app data."],
@@ -170,6 +173,18 @@ def verify(msi, inventory, expected_version):
             "LaunchSnipitAfterInstall" not in seq and
             all("LaunchSnipitAfterInstall" not in rows for rows in other_sequences.values()),
             "Optional startup must be limited to full-UI success; no execute, failure or maintenance launch.")
+    preclose_condition = ("UILevel = 5 AND WIX_UPGRADE_DETECTED AND NOT Installed AND NOT REMOVE "
+                          "AND NOT REINSTALL AND NOT MsiRunningElevated AND NOT SnipitStructureFixture")
+    guard_condition = ("WIX_UPGRADE_DETECTED AND NOT Installed AND NOT REMOVE AND NOT REINSTALL "
+                       "AND NOT SnipitStructureFixture")
+    require(binary == [["SnipitUpgradeGate"]] and
+            ui.get("PrepareRunningUpgrade", (None, 0))[0] == preclose_condition and
+            ui["LaunchConditions"][1] < ui["CostFinalize"][1] < ui["PrepareRunningUpgrade"][1] < ui["ExecuteAction"][1] and
+            seq.get("RequireStoppedUpgrade", (None, 0))[0] == guard_condition and
+            seq["RejectSnipitTargetOverride"][1] < seq["RequireStoppedUpgrade"][1] < seq["InstallValidate"][1] and
+            "PrepareRunningUpgrade" not in seq and "RequireStoppedUpgrade" not in ui and
+            all(not ({"PrepareRunningUpgrade", "RequireStoppedUpgrade"} & rows) for rows in other_sequences.values()),
+            "Running upgrade gate must close only after full-UI validation and independently check before file validation.")
     require(
         seq["CostFinalize"][1] < seq["SetSnipitExpectedRoot"][1]
         < seq["RejectSnipitTargetOverride"][1] < seq["InstallValidate"][1],
@@ -252,7 +267,9 @@ def verify(msi, inventory, expected_version):
             "remove_existing_products_sequence": seq["RemoveExistingProducts"][1],
             "install_finalize_sequence": seq["InstallFinalize"][1],
             "verified_file_table_rows": len(rows), "fixture_install_blocked": inventory["structure_fixture"],
-            "launch_custom_action_type": 210, "launch_ui_success_sequence": -1}
+            "launch_custom_action_type": 210, "launch_ui_success_sequence": -1,
+            "running_upgrade_ui_sequence": ui["PrepareRunningUpgrade"][1],
+            "running_upgrade_execute_guard_sequence": seq["RequireStoppedUpgrade"][1]}
 
 
 OWNERSHIP_TABLES = {
@@ -333,6 +350,8 @@ if __name__ == "__main__":
     parser.add_argument("--product-version", required=True)
     parser.add_argument("--extracted-files", type=Path,
                         help="The File directory from read-only WiX decompile -x")
+    parser.add_argument("--upgrade-gate", type=Path,
+                        help="Expected embedded native gate DLL; requires --extracted-files")
     parser.add_argument("--prior-msi", type=Path)
     parser.add_argument("--prior-sha256")
     args = parser.parse_args()
@@ -346,6 +365,16 @@ if __name__ == "__main__":
         proof["authored_upgrade"] = verifying_upgrade(args.msi, args.prior_msi, args.prior_sha256.lower())
     if args.extracted_files:
         proof["verified_cabinet_files"] = verify_readback(args.extracted_files, inventory["files"])
+    if args.upgrade_gate:
+        require(args.extracted_files is not None, "Embedded binary readback needs the extracted File directory.")
+        embedded = args.extracted_files.parent / "Binary" / "SnipitUpgradeGate"
+        require(embedded.is_file() and not embedded.is_symlink(), "Expected native gate stream missing.")
+        with embedded.open("rb") as stream:
+            embedded_hash = hashlib.file_digest(stream, "sha256").hexdigest()
+        with args.upgrade_gate.open("rb") as stream:
+            compiled_hash = hashlib.file_digest(stream, "sha256").hexdigest()
+        require(embedded_hash == compiled_hash, "MSI native gate bytes do not match the compiled DLL.")
+        proof["embedded_upgrade_gate_sha256"] = embedded_hash
     with args.msi.open("rb") as stream:
         proof["msi_sha256"] = hashlib.file_digest(stream, "sha256").hexdigest()
     print(json.dumps(proof, indent=2))

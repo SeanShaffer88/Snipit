@@ -83,8 +83,10 @@ internal sealed partial class AppHost
 
         _commands.Register(new CommandDef(CommandIds.ShowLauncher, "Show capture launcher", cap,
             "Open the radial capture menu at the pointer or the classic capture bar, as set in Settings."), ShowCaptureLauncher);
-        _commands.Register(new CommandDef(CommandIds.CaptureToolbox, "Capture…", cap,
-            "Open the capture toolbox."), CaptureSessionAsync);
+        _commands.Register(new CommandDef(CommandIds.CaptureOpen, "Capture…", cap,
+            "Open the capture launcher selected in Settings."), ShowCaptureLauncher);
+        _commands.Register(new CommandDef(CommandIds.CaptureToolbox, "Advanced capture toolbox", cap,
+            "Open additional capture modes."), CaptureSessionAsync);
         _commands.Register(new CommandDef(CommandIds.CaptureRegion, "Capture region", cap,
             "Drag a rectangle to capture a region."), CaptureRegionAsync);
         _commands.Register(new CommandDef(CommandIds.CaptureWindow, "Capture window", cap,
@@ -114,7 +116,7 @@ internal sealed partial class AppHost
         _commands.Register(new CommandDef(CommandIds.CapturePresetRegion, "Capture preset region", cap,
             "Capture the preset region set in Settings."), CapturePresetAsync);
         _commands.Register(new CommandDef(CommandIds.CapturePrintScreen, "Print Screen", cap,
-            "The Print Screen hotkey: cancel the open session, capture instantly in Quick Mode, or open the toolbox."), RunPrintScreenCommand);
+            "The Print Screen hotkey: close the launcher or cancel the active capture, capture instantly in Quick Mode, or open the selected launcher."), RunPrintScreenCommand);
 
         _commands.Register(new CommandDef(CommandIds.RecordScreen, "Record screen…", rec,
             "Record a monitor (or the last capture region) to an MP4 video."), () => ShowRecorder());
