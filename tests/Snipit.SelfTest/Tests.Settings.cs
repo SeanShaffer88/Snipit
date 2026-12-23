@@ -141,6 +141,59 @@ static partial class Tests
         Tests.Area("OutputNaming");
         Check(OutputNaming.FileName(new DateTime(2026, 11, 12, 9, 8, 7, 6), "png") == "20261112-090807-006.png", "timestamp name");
         Check(OutputNaming.ResolveFolder("", @"C:\Users\x\Pictures") == @"C:\Users\x\Pictures" && OutputNaming.ResolveFolder("  ", @"C:\Users\x\Pictures") == @"C:\Users\x\Pictures" && OutputNaming.ResolveFolder("D:\\shots", "x") == "D:\\shots", "output folder resolution: unset = Pictures, set wins");
+        Tests.Area("PortableCaptureOutput");
+        string oldData = Path.Combine(Path.GetTempPath(), "Original package", "Data");
+        string movedData = Path.Combine(Path.GetTempPath(), "Moved package", "Data");
+        string nested = Path.Combine("Custom captures", "2026");
+        var portablePrefs = new Preferences { OutputFolder = Path.Combine(oldData, nested) };
+        Check(PortableCaptureOutput.RebaseAndRemember(portablePrefs, oldData)
+            && portablePrefs.PortableOutput?.Relative == nested, "legacy local absolute path is recorded in place");
+        portablePrefs = portablePrefs.Clone();
+        Check(PortableCaptureOutput.RebaseAndRemember(portablePrefs, movedData)
+            && portablePrefs.OutputFolder == Path.Combine(movedData, nested), "stored output follows relocated Data even if original still exists");
+        Check(!PortableCaptureOutput.RebaseAndRemember(portablePrefs, movedData), "normalization is idempotent");
+        string thirdData = Path.Combine(Path.GetTempPath(), "Third package", "Data");
+        Check(PortableCaptureOutput.RebaseAndRemember(portablePrefs, thirdData)
+            && portablePrefs.OutputFolder == Path.Combine(thirdData, nested), "second relocation follows the current package");
+        portablePrefs.OutputFolder = Path.Combine(oldData + "-external", nested);
+        PortableCaptureOutput.Remember(portablePrefs, thirdData);
+        Check(portablePrefs.PortableOutput is null && !PortableCaptureOutput.RebaseAndRemember(portablePrefs, movedData),
+            "external folder, including same-prefix sibling, stays absolute");
+        var changedByHand = new Preferences { OutputFolder = Path.Combine(oldData, nested) };
+        PortableCaptureOutput.Remember(changedByHand, oldData);
+        changedByHand.OutputFolder = Path.Combine(oldData + "-external", nested);
+        Check(PortableCaptureOutput.RebaseAndRemember(changedByHand, movedData)
+            && changedByHand.OutputFolder == Path.Combine(oldData + "-external", nested)
+            && changedByHand.PortableOutput is null, "manual change cannot reuse marker");
+        var legacyMoved = new Preferences { OutputFolder = Path.Combine(oldData, nested) };
+        Check(!PortableCaptureOutput.RebaseAndRemember(legacyMoved, movedData)
+            && legacyMoved.OutputFolder == Path.Combine(oldData, nested), "no guessing when migration occurs after move");
+        var rootPrefs = new Preferences { OutputFolder = oldData };
+        PortableCaptureOutput.Remember(rootPrefs, oldData);
+        Check(rootPrefs.PortableOutput?.Relative == "."
+            && PortableCaptureOutput.RebaseAndRemember(rootPrefs, movedData)
+            && rootPrefs.OutputFolder == movedData, "Data directory itself follows package");
+        foreach (string unsafeRelative in new[] { "../outside", "C:/outside", "safe/../outside", "safe:stream", "foo." })
+        {
+            var unsafePrefs = new Preferences { OutputFolder = Path.Combine(oldData, nested),
+                PortableOutput = new PortableCaptureOutput(Path.Combine(oldData, nested), unsafeRelative, oldData) };
+            PortableCaptureOutput.RebaseAndRemember(unsafePrefs, movedData);
+            Check(unsafePrefs.OutputFolder == Path.Combine(oldData, nested) && unsafePrefs.PortableOutput is null,
+                "invalid marker rejected: " + unsafeRelative);
+        }
+        var forgedMarker = new Preferences { OutputFolder = Path.Combine(oldData, nested),
+            PortableOutput = new PortableCaptureOutput(Path.Combine(oldData, nested), ".", oldData) };
+        PortableCaptureOutput.RebaseAndRemember(forgedMarker, movedData);
+        Check(forgedMarker.OutputFolder == Path.Combine(oldData, nested) && forgedMarker.PortableOutput is null,
+            "marker must describe exact original Data-relative path");
+        var installedPrefs = new Preferences { OutputFolder = oldData };
+        PortableCaptureOutput.Remember(installedPrefs, oldData);
+        Check(!PortableCaptureOutput.RebaseAndRemember(installedPrefs, null) && installedPrefs.OutputFolder == oldData,
+            "installed copy does not relocate");
+        var defaultPrefs = new Preferences();
+        Check(!PortableCaptureOutput.RebaseAndRemember(defaultPrefs, movedData) && defaultPrefs.OutputFolder == "",
+            "unset output retains Pictures default");
+
         var fixtureTime = new DateTime(2026, 11, 12, 9, 8, 7, 6);
         string root = Path.Combine("fixtures", "captures"), dated = Path.Combine(root, "2026", "11");
         Check(OutputNaming.Automatic(root, "", "", "recording-20261112-090807.mp4", fixtureTime, _ => false)

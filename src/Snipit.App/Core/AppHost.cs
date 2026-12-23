@@ -69,7 +69,7 @@ internal sealed partial class AppHost : IDisposable
 
     public AppHost()
     {
-        _prefs = PrefsStore.Load(AppPaths.PrefsPath, out string? warn);
+        _prefs = AppPaths.LoadPreferences(out string? warn, out bool portableChanged);
         if (WorkflowTrust.IsTampered(_prefs, TrustKey.Get()))
         {
             _prefs.WorkflowsLocked = true;
@@ -115,6 +115,7 @@ internal sealed partial class AppHost : IDisposable
                 _prefs.PrintScreenPriorRecorded = true;
                 SavePrefs();
             }
+            else if (portableChanged) SavePrefs(); // remember the current package before it can be relocated
             PrintScreenKey.Write(0);   // assert every start: the switch may have been flipped back outside Snipit
         }
         catch (Exception ex) { Log.Error("Could not apply the Print Screen override", ex); }

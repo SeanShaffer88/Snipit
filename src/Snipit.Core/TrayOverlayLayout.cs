@@ -67,7 +67,7 @@ public static class TrayOverlayLayout
         new(CommandIds.CaptureRepeatLast, "Repeat last", "\uE72C", "Capture", Tooltip: "Capture the same rectangle as last time."),
         new(CommandIds.CapturePresetRegion, "Preset area", "\uE7C4", "Capture", Tooltip: "Capture the saved preset rectangle."),
         new(CommandIds.CaptureText, "Copy text", "\uE8D2", "Capture", Tooltip: "Pick a region and copy the text recognised in it."),
-        new(CommandIds.CaptureScrolling, "Scrolling", "\uE74A", "Capture", Tooltip: "Capture a scrolling window or page as one tall image."),
+        new(CommandIds.CaptureScrolling, "Scrolling", "\uE74A", "Capture", Quick: true, Tooltip: "Capture a scrolling window or page as one tall image."),
         new(CommandIds.CaptureColor, "Colour", "\uE790", "Capture", Tooltip: "Pick a colour from the screen and copy its code."),
 
         // Record

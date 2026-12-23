@@ -78,7 +78,7 @@ public static class Program
         if (Has("--library-test"))
         {
             if (args.Length != 1) return Print("Use --library-test by itself.", 2);
-            var prefs = PrefsStore.ReadOnly(AppPaths.PrefsPath);
+            var prefs = AppPaths.ReadPreferences();
             var proofApp = new Application();
             return proofApp.Run(new CaptureLibraryWindow(CaptureLibrary.Local(), Exporter.OutputFolder(prefs), _ => { }, () => { }));
         }
@@ -192,7 +192,7 @@ public static class Program
     {
         try
         {
-            var prefs = PrefsStore.ReadOnly(AppPaths.PrefsPath);
+            var prefs = AppPaths.ReadPreferences();
             var app = new Application();
             return app.Run(new ScheduledStillWindow(() => prefs, () => true, ConfigureCliOcr));
         }
@@ -206,7 +206,7 @@ public static class Program
         {
             using var uia = new UiaWorker();
             var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
-            var prefs = PrefsStore.ReadOnly(AppPaths.PrefsPath);
+            var prefs = AppPaths.ReadPreferences();
             RectPx? measured = null;
             string? error = null;
             var router = new ModeRouter(prefs, uia, (_, detail, _) => error = detail, () => { });
@@ -230,7 +230,7 @@ public static class Program
     {
         try
         {
-            var prefs = PrefsStore.ReadOnly(AppPaths.PrefsPath);
+            var prefs = AppPaths.ReadPreferences();
             var items = CaptureLibrary.Local().List(Exporter.OutputFolder(prefs));
             return Print(System.Text.Json.JsonSerializer.Serialize(new { captures = items.Select(entry => new
                 { path = entry.Path, savedAt = entry.SavedAt, type = entry.Kind.ToString().ToLowerInvariant(), tags = entry.Tags }) }), 0);
@@ -326,7 +326,7 @@ public static class Program
             var monitors = MonitorEnumerator.Refresh(log: false);
             if (VirtualDesktop.ResolveTarget(target, monitors, cx, cy) is not { IsEmpty: false } rect)
                 return Print(monitorArg > 0 ? $"Monitor {monitorArg} not found; nothing was captured." : "No monitors found.", 2);
-            var prefs = PrefsStore.Load(AppPaths.PrefsPath, out _);
+            var prefs = AppPaths.LoadPreferences(out _);
             var cap = CaptureEngine.Capture(rect, monitors, prefs.MatteArgb);
             ConfigureCliOcr(prefs);
             var (image, text, note) = Task.Run(() => ModeRouter.ApplyCapturePostProcessAsync(
@@ -362,7 +362,7 @@ public static class Program
 
         try
         {
-            var prefs = PrefsStore.Load(AppPaths.PrefsPath, out _);
+            var prefs = AppPaths.LoadPreferences(out _);
             ConfigureCliOcr(prefs);
             var monitors = MonitorEnumerator.Refresh(log: false);
             var rect = new RectPx(x, y, w, h).Intersect(VirtualDesktop.Union(monitors));
@@ -435,7 +435,7 @@ public static class Program
         }
         try
         {
-            var prefs = PrefsStore.Load(AppPaths.PrefsPath, out _);
+            var prefs = AppPaths.LoadPreferences(out _);
             var monitors = MonitorEnumerator.Refresh();
             var monitor = mon > 0 ? VirtualDesktop.ByIndex(monitors, mon)
                 : monitors.FirstOrDefault(m => m.IsPrimary) ?? (monitors.Count > 0 ? monitors[0] : null);
@@ -501,7 +501,7 @@ public static class Program
         if (Value("--monitor") is { } mv && (!int.TryParse(mv, out mon) || mon is < 1 or > 9)) return Print("--monitor must be 1 to 9.", 2);
         try
         {
-            var prefs = PrefsStore.Load(AppPaths.PrefsPath, out _);
+            var prefs = AppPaths.LoadPreferences(out _);
             ConfigureCliOcr(prefs);
             bool automatic = Value("--out") is null;
             var requested = CliArgs.Has(args, "--all") ? FullScreenTarget.All : mon > 0 ? FullScreenTarget.Monitor(mon) : FullScreenTarget.Current;
@@ -556,7 +556,7 @@ public static class Program
     /// <summary>Loads settings for a CLI run; flags the lock when the launch-relevant settings changed outside the app.</summary>
     private static Preferences LoadPrefsChecked()
     {
-        var prefs = PrefsStore.Load(AppPaths.PrefsPath, out _);
+        var prefs = AppPaths.LoadPreferences(out _);
         if (WorkflowTrust.IsTampered(prefs, TrustKey.Get())) { prefs.WorkflowsLocked = true; Log.Warn("Workflow settings changed outside Snipit; program-launching steps are blocked."); }
         return prefs;
     }
@@ -568,7 +568,7 @@ public static class Program
         // give the key back to Windows first.
         try
         {
-            var prefs = PrefsStore.Load(AppPaths.PrefsPath, out _);
+            var prefs = AppPaths.LoadPreferences(out _);
             if (prefs.PrintScreenPriorRecorded) PrintScreenKey.Write(PrintScreenKey.Prior(prefs.PrintScreenSnippingPrior));
         }
         catch (Exception ex) { Log.Error("Print Screen restore during --clean failed", ex); }

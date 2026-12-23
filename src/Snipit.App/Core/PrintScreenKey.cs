@@ -49,9 +49,9 @@ internal static class PrintScreenKey
     {
         try
         {
-            var prefs = PrefsStore.Load(AppPaths.PrefsPath, out _);
+            var prefs = AppPaths.LoadPreferences(out _);
             if (!Restore(prefs)) return false;
-            PrefsStore.Save(AppPaths.PrefsPath, prefs);
+            AppPaths.SavePreferences(prefs);
             Log.Info("Print Screen switch restored from the settings file");
             return true;
         }

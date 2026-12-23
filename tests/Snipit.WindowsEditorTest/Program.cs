@@ -17,6 +17,16 @@ internal static partial class Program
     [STAThread]
     private static void Main(string[] args)
     {
+        if (args is ["--scrolling-target", var bar])
+        {
+            RunScrollingTarget(bar == "bar");
+            return;
+        }
+        if (args is ["--scrolling-visible"])
+        {
+            Environment.ExitCode = TestScrollingVisible();
+            return;
+        }
         if (args is [var mode, var input, var silent, var ffmpeg, var folder] && mode is "--recording-review" or "--recording-review-visible")
         {
             Environment.ExitCode = TestRecordingReview(input, silent, ffmpeg, folder, mode == "--recording-review-visible");
@@ -526,7 +536,7 @@ internal static partial class Program
         try
         {
             var buttons = LauncherButtons((DependencyObject)launcher.Content).ToArray();
-            Require(buttons.Length == 6, "The ordinary launcher must expose exactly one new button.");
+            Require(buttons.Length == 7, "The launcher must expose the direct scrolling-capture action.");
             Button menu = buttons.Single(b => AutomationProperties.GetName(b) == "Capture a menu");
             Require(buttons[1] == menu && menu.Focusable && System.Windows.Input.KeyboardNavigation.GetIsTabStop(menu),
                 "The named menu capture button must be the next keyboard stop after Capture.");
@@ -536,6 +546,14 @@ internal static partial class Program
             ((IInvokeProvider)peer.GetPattern(PatternInterface.Invoke)!).Invoke();
             Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
             Require(commands.SequenceEqual([CommandIds.CaptureMenu]), "Automation must invoke only the menu capture command.");
+            Button scrolling = buttons.Single(b => AutomationProperties.GetName(b) == "Scrolling capture");
+            Require(buttons[2] == scrolling && scrolling.Focusable && System.Windows.Input.KeyboardNavigation.GetIsTabStop(scrolling),
+                "Scrolling capture follows menu capture in keyboard order.");
+            var scrollPeer = new ButtonAutomationPeer(scrolling);
+            Require(scrollPeer.GetPattern(PatternInterface.Invoke) is IInvokeProvider, "Scrolling capture exposes Windows automation.");
+            ((IInvokeProvider)scrollPeer.GetPattern(PatternInterface.Invoke)!).Invoke();
+            Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+            Require(commands.SequenceEqual([CommandIds.CaptureMenu, CommandIds.CaptureScrolling]), "Scrolling launch uses the existing command.");
         }
         finally { launcher.Close(); }
 

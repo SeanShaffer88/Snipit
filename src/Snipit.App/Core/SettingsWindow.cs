@@ -57,7 +57,7 @@ internal sealed class SettingsWindow : Window
         _ocrEngine.ToolTip = "The engine that reads text in Text mode and in Copy text after capture. Windows OCR ships with Windows. LensText is optional: put lenstext.dll and its tessdata folder in the LensText folder. If LensText cannot start, Windows OCR reads the capture and the result says so.";
         _lensFolder.Text = prefs.LensTextFolder; _lensFolder.ToolTip = "The folder that holds lenstext.dll and its tessdata folder. Empty = look in the lenstext folder beside Snipit, then beside Snipit itself.";
 
-        _folder.Text = prefs.OutputFolder; _folder.ToolTip = "Where captures are saved. Empty = your Pictures folder.";
+        _folder.Text = prefs.OutputFolder; _folder.ToolTip = "Where captures are saved. Empty = your Pictures folder. A folder inside portable Data follows the package when moved.";
         _filePattern.Text = prefs.CaptureNamePattern;
         _filePattern.ToolTip = "Leave empty to keep the usual names. Try Shot-{date}-{n}. Snipit adds the file extension.";
         _folderPattern.Text = prefs.CaptureFolderPattern;

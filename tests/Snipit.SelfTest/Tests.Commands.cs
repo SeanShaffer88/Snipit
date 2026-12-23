@@ -53,15 +53,15 @@ static partial class Tests
             // The two surfaces are decoupled: the overlay carries the long tail, the menu the short one.
             Check(TrayOverlayLayout.QuickTiles().Select(t => t.Id).SequenceEqual(new[]
                   {
-                      CommandIds.CaptureToolbox, CommandIds.CaptureAllScreens, CommandIds.RecordScreen, CommandIds.AppSettings,
+                      CommandIds.CaptureToolbox, CommandIds.CaptureAllScreens, CommandIds.CaptureScrolling, CommandIds.RecordScreen, CommandIds.AppSettings,
                   }), "menu: only the quick actions stay there");
             Check(ids.Where(id => TrayOverlayLayout.StaysInTrayMenu(id)).All(id =>
                       TrayOverlayLayout.HasTile(id) || id is CommandIds.ShowLauncher or CommandIds.CapturePrintScreen
                          or CommandIds.CaptureQuickModeToggle or CommandIds.LibraryRecent or CommandIds.RecordStop
                          or CommandIds.MeasureArea or CommandIds.ScheduleStill or CommandIds.LibraryNewWhiteboard or CommandIds.AppExit),
                   "menu: what stays is the quick set plus the nine menu-only entries");
-            Check(ids.Where(id => TrayOverlayLayout.StaysInTrayMenu(id)).Count() == 13,
-                  "menu: thirteen rows left in the menu");
+            Check(ids.Where(id => TrayOverlayLayout.StaysInTrayMenu(id)).Count() == 14,
+                  "menu: fourteen quick and menu-only rows");
 
             // Exit is the menu's own last row: reachable with the tray alone, and not a panel tile.
             Check(!TrayOverlayLayout.HasTile(CommandIds.AppExit), "overlay: Exit is not a tile");
@@ -78,7 +78,7 @@ static partial class Tests
                   "overlay: the panel opener and the hotkey are not tiles");
             Check(!TrayOverlayLayout.HasTile(CommandIds.CaptureMenu) && !TrayOverlayLayout.StaysInTrayMenu(CommandIds.CaptureMenu),
                   "menu capture stays in the launcher without adding a tray action");
-            Check(TrayOverlayLayout.Tiles.Count(t => t.Quick) == 4, "overlay: four tiles are also in the menu");
+            Check(TrayOverlayLayout.Tiles.Count(t => t.Quick) == 5, "overlay: five tiles are also in the menu");
             // Geometry: a tile's footprint includes its margin, the card includes its padding and
             // border. Getting any of these wrong is what made the shipped panel report one more
             // column than it could draw and size the body shorter than the cards.
