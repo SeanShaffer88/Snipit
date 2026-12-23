@@ -125,8 +125,12 @@ function Duplicate([Diagnostics.Process]$app,[int]$before){
 }
 function CloseApp([Diagnostics.Process]$app){
     Must ($app.Path -ieq $exe -and [SnipitLaunchProbe]::OrdinaryUser($app.Id,$user.User.Value,[Diagnostics.Process]::GetCurrentProcess().SessionId)) 'Not the exact synthetic app'
+    # Keep the exact process handle alive while the app exits; reacquiring by PID
+    # after the object has exited can lose the real exit code on Windows.
+    $null=$app.Handle
     Must ([SnipitLaunchProbe]::CloseWindows($app.Id) -gt 0) 'No app windows took a graceful close request'
-    Must ($app.WaitForExit(30000) -and $app.ExitCode -eq 0) 'App failed graceful exit; no forced termination'
+    Must ($app.WaitForExit(30000)) 'App did not exit gracefully; no forced termination'
+    Must ($app.ExitCode -eq 0) 'App exited with a nonzero or unavailable exit code'
     $app.Dispose(); NoApp
 }
 function NoLaunch([int]$before){Start-Sleep -Seconds 3; NoApp; Must ((CountLaunches) -eq $before) 'Unexpected launch recorded'}
