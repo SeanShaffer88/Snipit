@@ -30,53 +30,79 @@ internal sealed partial class AppHost
     private void UpdateHotkeyStatus()
     {
         // Persistent tray hint, rather than recurring notifications.
-        _tray.Text = _hotkeys.Session.Delivery switch
+        _tray.Text = _hotkeys.HasIssue ? "Snipit - shortcut issue (Settings / Hotkeys)" : _hotkeys.Session.Delivery switch
         {
-            HotkeyDelivery.RegistrationFailed or HotkeyDelivery.TimedOut => "Snipit - shortcut issue (Settings / Hotkeys)",
             HotkeyDelivery.HandedBack => "Snipit - shortcut released (Settings / Hotkeys)",
             _ => "Snipit",
         };
     }
 
-    private void TakePrintScreen()
-    {
-        if (!_prefs.PrintScreenPriorRecorded)
-        {
-            _prefs.PrintScreenSnippingPrior = PrintScreenKey.Read() ?? -1;
-            _prefs.PrintScreenPriorRecorded = true;
-            SavePrefs();
-        }
-        PrintScreenKey.Write(0);
-    }
+    private void TakePrintScreen() =>
+        PrintScreenRecovery.Prepare(_prefs, PrintScreenKey.Read, PrintScreenKey.Write, TrySavePrefs);
 
     private string? RetryHotkey() => ChangeShortcut(_prefs.LauncherHotkey);
 
     private string? ChangeShortcut(string name)
     {
         var choice = CaptureHotkey.Parse(name);
-        bool wasPrintScreen = _prefs.LauncherHotkey == CaptureHotkey.Default;
+        if (_hotkeys.Session.CleanupId.HasValue) return _hotkeys.Session.Status;
+        _hotkeys.SetOverrideWarning(null);
         bool printing = choice.Name == CaptureHotkey.Default;
-        int? error = _hotkeys.Register(choice);
-        if (error.HasValue)
-        {
-            string reason = error == 1409 ? "already registered" : $"unavailable (error {error})";
-            return $"{choice.Name} is {reason}. Kept the previous shortcut choice. Use tray Capture or select another shortcut.";
-        }
+        bool stagePrintScreen = printing && (_hotkeys.Session.ActiveId is null ||
+            _hotkeys.Session.Choice.Name != CaptureHotkey.Default);
         try
         {
-            if (printing && (!_prefs.PrintScreenPriorRecorded || !wasPrintScreen)) TakePrintScreen();
-            else if (!printing && PrintScreenKey.Restore(_prefs)) SavePrefs();
+            // The original default-startup order also applies to retry and alternate->default.
+            // Windows may reserve Print Screen until the saved override is staged.
+            if (stagePrintScreen) TakePrintScreen();
         }
         catch (Exception ex)
         {
-            Log.Error("Could not reconcile the Print Screen override", ex);
-            return "The shortcut registered, but Snipit could not update its existing Windows Print Screen override. See the log.";
+            Log.Error("Could not prepare the Print Screen override", ex);
+            string warning = "Could not prepare Print Screen safely. The previous shortcut choice was kept.";
+            if (!RestorePrintScreenOverride()) warning += " Windows recovery is incomplete; see the log.";
+            _hotkeys.SetOverrideWarning(warning);
+            return warning;
+        }
+
+        int? error = _hotkeys.Register(choice);
+        if (error.HasValue)
+        {
+            string warning = error == -2 ? _hotkeys.Session.Status :
+                $"{choice.Name} is {(error == 1409 ? "already registered" : $"unavailable (error {error})")}. Kept the previous shortcut choice. Use tray Capture or select another shortcut.";
+            if (stagePrintScreen && !RestorePrintScreenOverride())
+            {
+                warning += " Windows recovery is incomplete; see the log.";
+                _hotkeys.SetOverrideWarning(warning);
+            }
+            return warning;
+        }
+        if (!printing && !RestorePrintScreenOverride())
+        {
+            const string warning = "The alternate shortcut registered, but Windows Print Screen recovery is incomplete. See the log.";
+            _hotkeys.SetOverrideWarning(warning);
+            return warning;
         }
         return null;
     }
 
+    private bool RestorePrintScreenOverride()
+    {
+        try { return !PrintScreenKey.Restore(_prefs) || TrySavePrefs(); }
+        catch (Exception ex)
+        {
+            Log.Error("Could not restore the Print Screen override", ex);
+            return false;
+        }
+    }
+
     private void GivePrintScreenBack()
     {
+        if (_hotkeys.Session.CleanupId.HasValue)
+        {
+            Notify("Snipit", _hotkeys.Session.Status, null);
+            return;
+        }
         // An alternate shortcut does not own Print Screen, and stays active.
         if (_hotkeys.Session.Choice.Name == CaptureHotkey.Default && !_hotkeys.Release())
         {
@@ -85,7 +111,12 @@ internal sealed partial class AppHost
         }
         try
         {
-            if (PrintScreenKey.Restore(_prefs)) SavePrefs();
+            if (!RestorePrintScreenOverride())
+            {
+                _hotkeys.SetOverrideWarning("Windows Print Screen recovery is incomplete. See the log.");
+                return;
+            }
+            _hotkeys.SetOverrideWarning(null);
             Notify("Snipit", "Print Screen is back with Windows.", null);
         }
         catch (Exception ex)
@@ -155,18 +186,24 @@ internal sealed partial class AppHost
         WorkflowTrust.Approve(_prefs, TrustKey.Get());   // the user just reviewed and saved these settings
         ApplyOcrSettings(_prefs);
         _router.Prefs = _prefs;
-        SavePrefs();
+        if (!TrySavePrefs())
+            return (shortcutWarning is null ? "" : shortcutWarning + " ") +
+                "Settings could not be saved to disk; changes may not survive restart.";
         return shortcutWarning;
     }
 
-    private void SavePrefs()
+    private void SavePrefs() => TrySavePrefs();
+
+    private bool TrySavePrefs()
     {
         try
         {
             if (!_prefs.WorkflowsLocked) WorkflowTrust.Approve(_prefs, TrustKey.Get());   // while locked the old hash stays, so the file keeps reading as changed
             AppPaths.SavePreferences(_prefs);
+            return true;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Error("Could not save settings", ex); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        { Log.Error("Could not save settings", ex); return false; }
     }
 
     private void Notify(string title, string text, string? path)

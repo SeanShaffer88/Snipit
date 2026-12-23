@@ -32,14 +32,7 @@ internal static class PrintScreenKey
     /// Gives the key back using the recorded state in <paramref name="prefs"/> and clears that record.
     /// Returns false (and touches nothing) when no override is recorded. The caller saves prefs.
     /// </summary>
-    public static bool Restore(Preferences prefs)
-    {
-        if (!prefs.PrintScreenPriorRecorded) return false;
-        Write(Prior(prefs.PrintScreenSnippingPrior));
-        prefs.PrintScreenPriorRecorded = false;
-        prefs.PrintScreenSnippingPrior = -1;
-        return true;
-    }
+    public static bool Restore(Preferences prefs) => PrintScreenRecovery.Restore(prefs, Write);
 
     /// <summary>
     /// Crash / kill / logoff path: reads the settings file itself, restores, saves. Safe to call any

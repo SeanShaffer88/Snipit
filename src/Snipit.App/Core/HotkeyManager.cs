@@ -11,6 +11,15 @@ internal sealed class HotkeyManager : IDisposable
     private readonly HwndSource _source;
     private readonly DispatcherTimer _timer;
     public HotkeySession Session { get; } = new();
+    public string? OverrideWarning { get; private set; }
+    public bool HasIssue => OverrideWarning is not null || Session.Delivery is
+        HotkeyDelivery.RegistrationFailed or HotkeyDelivery.TimedOut or HotkeyDelivery.CleanupRequired;
+
+    public void SetOverrideWarning(string? warning)
+    {
+        OverrideWarning = warning;
+        Publish();
+    }
     public event Action? HotkeyPressed;
     public event Action? StatusChanged;
     public event Action? DisplayChanged;
@@ -83,7 +92,7 @@ internal sealed class HotkeyManager : IDisposable
         {
             handled = true;
             uint chord = unchecked((uint)lParam.ToInt64());
-            if (Session.ActiveId != wParam.ToInt32() ||
+            if (Session.CleanupId.HasValue || Session.ActiveId != wParam.ToInt32() ||
                 (chord & 0xffff & ~NativeMethods.MOD_NOREPEAT) != Session.Choice.Modifiers ||
                 (chord >> 16) != Session.Choice.VirtualKey) return IntPtr.Zero;
             if (Session.Receive(Environment.TickCount64)) Publish();
@@ -100,7 +109,9 @@ internal sealed class HotkeyManager : IDisposable
     public void Dispose()
     {
         _timer.Stop();
-        Session.HandBack(UnregisterNative);
+        // Try each known registration independently even if the other release fails.
+        if (Session.CleanupId is int extra) UnregisterNative(extra);
+        if (Session.ActiveId is int active) UnregisterNative(active);
         _source.RemoveHook(WndProc);
         _source.Dispose();
     }

@@ -101,25 +101,12 @@ internal sealed partial class AppHost : IDisposable
         _showWait = ThreadPool.RegisterWaitForSingleObject(_showSignal, (_, _) =>
             Application.Current?.Dispatcher.InvokeAsync(() => { if (!_upgradeClosing) { RestoreTrayIcon(); ShowSettings(); } }),
             null, Timeout.Infinite, executeOnlyOnce: false);
-        // Existing Windows Print Screen override is used only for the default shortcut.
-        // With an alternate shortcut, recover any outstanding recorded override.
-        try
-        {
-            if (_prefs.LauncherHotkey == CaptureHotkey.Default) TakePrintScreen();
-            else if (PrintScreenKey.Restore(_prefs)) SavePrefs();
-            if (portableChanged) SavePrefs();
-        }
-        catch (Exception ex) { Log.Error("Could not reconcile the Print Screen override", ex); }
-
         _hotkeys.HotkeyPressed += () => _commands.Run(CommandIds.CapturePrintScreen);
         _hotkeys.StatusChanged += UpdateHotkeyStatus;
-        int? registrationError = _hotkeys.Register(CaptureHotkey.Parse(_prefs.LauncherHotkey));
-        if (registrationError.HasValue && _prefs.LauncherHotkey == CaptureHotkey.Default)
-        {
-            // Do not leave the system shortcut disabled when Snipit failed to claim it.
-            try { if (PrintScreenKey.Restore(_prefs)) SavePrefs(); }
-            catch (Exception ex) { Log.Error("Could not restore Print Screen after registration failed", ex); }
-        }
+        // Use precisely the same staging and rollback path for startup, retry and Settings.
+        string? shortcutWarning = ChangeShortcut(_prefs.LauncherHotkey);
+        if (shortcutWarning is not null) Log.Warn(shortcutWarning);
+        if (portableChanged) SavePrefs();
         // Standard MSI upgrades ask this hidden window for a busy-checked,
         // cooperative close; an ambiguous or busy app remains running.
         _closeSignal = ShutdownSignal.TryCreate(() => Application.Current?.Dispatcher.BeginInvoke(() =>

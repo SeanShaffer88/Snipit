@@ -33,11 +33,11 @@ internal sealed partial class AppHost
     {
         m.Items.Clear();
         bool first = true;
-        if (_hotkeys.Session.Delivery is HotkeyDelivery.RegistrationFailed or HotkeyDelivery.TimedOut)
+        if (_hotkeys.HasIssue)
         {
             var help = new WinForms.ToolStripMenuItem("Shortcut issue - open Hotkeys")
             {
-                ToolTipText = _hotkeys.Session.Status,
+                ToolTipText = _hotkeys.OverrideWarning ?? _hotkeys.Session.Status,
             };
             help.Click += (_, _) => ShowSettings(hotkeys: true);
             m.Items.Add(help);

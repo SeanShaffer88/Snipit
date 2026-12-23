@@ -325,10 +325,10 @@ internal sealed class SettingsWindow : Window
     private void RefreshHotkeys()
     {
         var session = _hotkeys.Session;
-        _hotkeyStatus.Text = session.Status;
-        _testHotkey.IsEnabled = session.ActiveId.HasValue;
+        _hotkeyStatus.Text = _hotkeys.OverrideWarning is { } warning ? session.Status + "\n" + warning : session.Status;
+        _testHotkey.IsEnabled = session.ActiveId.HasValue && !session.CleanupId.HasValue;
         _testHotkey.Content = session.Delivery == HotkeyDelivery.Testing ? "Cancel shortcut test" : "Test current shortcut";
-        _registerHotkey.IsEnabled = !session.ActiveId.HasValue;
+        _registerHotkey.IsEnabled = (!session.ActiveId.HasValue || _hotkeys.OverrideWarning is not null) && !session.CleanupId.HasValue;
         _hotkeyAdvice.Text = "Registration alone does not prove the key reaches Snipit. Test it here if it does not open the menu.";
         if (session.Delivery is HotkeyDelivery.RegistrationFailed or HotkeyDelivery.TimedOut)
         {
@@ -481,13 +481,13 @@ internal sealed class SettingsWindow : Window
             && StartAtLogin.SetEnabled(startAtLogin) is { } startupWarning)
         {
             problems.Add(startupWarning);
-            SetError("Settings saved, with notes: " + string.Join(" ", problems));
+            SetError(string.Join(" ", problems));
             return;
         }
         if (warning is not null)
         {
-            // Other settings were saved; leave the error visible even with notifications off.
-            SetError("Settings saved, with notes: " + string.Join(" ", problems));
+            // Leave the error visible even with notifications off.
+            SetError(string.Join(" ", problems));
             return;
         }
         if (problems.Count > 0)

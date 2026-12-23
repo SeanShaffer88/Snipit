@@ -21,7 +21,7 @@ public sealed record CaptureHotkey(string Name, uint Modifiers, uint VirtualKey)
         Choices.FirstOrDefault(c => c.Name == value) ?? Choices[0];
 }
 
-public enum HotkeyDelivery { NotAttempted, RegistrationFailed, Untested, Testing, Received, TimedOut, HandedBack }
+public enum HotkeyDelivery { NotAttempted, RegistrationFailed, Untested, Testing, Received, TimedOut, HandedBack, CleanupRequired }
 
 /// <summary>Pure state machine. Registration errors are distinct from a missing delivery;
 /// the latter cannot establish whether the key was pressed or identify another app.</summary>
@@ -33,11 +33,13 @@ public sealed class HotkeySession
     public HotkeyDelivery Delivery { get; private set; }
     public int? RegistrationError { get; private set; }
     public int? ActiveId { get; private set; }
+    public int? CleanupId { get; private set; }
 
     // Reserve two IDs so the old binding remains registered until a replacement succeeds.
     // Failed replacements do not update the active choice or test result.
     public int? Bind(CaptureHotkey choice, Func<int, CaptureHotkey, int?> register, Func<int, bool> unregister)
     {
+        if (CleanupId.HasValue) return -2;
         if (ActiveId.HasValue && Choice == choice) return null;
         int id = ActiveId == 1 ? 2 : 1;
         int? error = register(id, choice);
@@ -53,8 +55,14 @@ public sealed class HotkeySession
         }
         if (ActiveId is int previous && !unregister(previous))
         {
-            // Keep the previous binding; ignore any stray notification from the rejected ID.
-            unregister(id);
+            // If rollback also fails, both registrations may still be held. Do not
+            // dispatch either or report that a single binding was preserved.
+            if (!unregister(id))
+            {
+                CleanupId = id;
+                Delivery = HotkeyDelivery.CleanupRequired;
+                return -2;
+            }
             return -1;
         }
         ActiveId = id;
@@ -66,7 +74,7 @@ public sealed class HotkeySession
 
     public bool BeginTest(long now)
     {
-        if (!ActiveId.HasValue || Delivery == HotkeyDelivery.Testing) return false;
+        if (CleanupId.HasValue || !ActiveId.HasValue || Delivery == HotkeyDelivery.Testing) return false;
         _deadline = now + TestDurationMs;
         Delivery = HotkeyDelivery.Testing;
         return true;
@@ -96,6 +104,12 @@ public sealed class HotkeySession
     public bool HandBack(Func<int, bool> unregister)
     {
         CancelTest();
+        if (CleanupId is int extra)
+        {
+            if (!unregister(extra)) return false;
+            CleanupId = null;
+            Delivery = HotkeyDelivery.Untested;
+        }
         if (ActiveId is int id && !unregister(id)) return false;
         ActiveId = null;
         RegistrationError = null;
@@ -112,9 +126,44 @@ public sealed class HotkeySession
         HotkeyDelivery.Testing => $"Press {Choice.Name} now (8 seconds). No capture will be taken.",
         HotkeyDelivery.Received => $"{Choice.Name} reached Snipit in the test.",
         HotkeyDelivery.TimedOut => $"Snipit did not receive {Choice.Name}. If you pressed it, Windows or another app may be intercepting it. Try again or choose another shortcut.",
+        HotkeyDelivery.CleanupRequired => "Windows could not release the rejected shortcut. Both keys may still be reserved. Restart Snipit to release them; use tray Capture until then.",
         HotkeyDelivery.HandedBack => "Shortcut released for this session. Use tray Capture or register it again.",
         _ => "Shortcut registration has not been attempted.",
     };
+}
+
+/// <summary>Transactional recovery record for Snipit's existing Windows Print Screen override.</summary>
+public static class PrintScreenRecovery
+{
+    public static void Prepare(Preferences prefs, Func<int?> read, Action<int?> write, Func<bool> persist)
+    {
+        if (!prefs.PrintScreenPriorRecorded)
+        {
+            prefs.PrintScreenSnippingPrior = read() ?? -1;
+            prefs.PrintScreenPriorRecorded = true;
+            try
+            {
+                if (!persist()) throw new IOException("Could not persist the Print Screen recovery record.");
+            }
+            catch
+            {
+                prefs.PrintScreenPriorRecorded = false;
+                prefs.PrintScreenSnippingPrior = -1;
+                throw;
+            }
+        }
+        write(0);
+    }
+
+    // The record remains intact if restoring the actual Windows value throws.
+    public static bool Restore(Preferences prefs, Action<int?> write)
+    {
+        if (!prefs.PrintScreenPriorRecorded) return false;
+        write(prefs.PrintScreenSnippingPrior < 0 ? null : prefs.PrintScreenSnippingPrior);
+        prefs.PrintScreenPriorRecorded = false;
+        prefs.PrintScreenSnippingPrior = -1;
+        return true;
+    }
 }
 
 internal sealed class CaptureHotkeyConverter : JsonConverter<string>

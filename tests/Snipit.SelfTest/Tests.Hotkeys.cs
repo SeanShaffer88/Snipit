@@ -31,6 +31,33 @@ static partial class Tests
         }
         finally { File.Delete(prefsPath); }
 
+        foreach (int? prior in new int?[] { null, 0, 1 })
+        {
+            var prefs = new Preferences();
+            int? value = prior;
+            bool recorded = false;
+            PrintScreenRecovery.Prepare(prefs, () => value, v => { Check(recorded, "override write follows durable record"); value = v; },
+                () => { recorded = prefs.PrintScreenPriorRecorded && prefs.PrintScreenSnippingPrior == (prior ?? -1); return recorded; });
+            Check(value == 0 && prefs.PrintScreenPriorRecorded, $"stage Print Screen from {prior?.ToString() ?? "absent"}");
+            Check(PrintScreenRecovery.Restore(prefs, v => value = v) && value == prior && !prefs.PrintScreenPriorRecorded,
+                "failed registration can restore exact prior value");
+        }
+        var failedPrefs = new Preferences();
+        bool written = false;
+        try { PrintScreenRecovery.Prepare(failedPrefs, () => 1, _ => written = true, () => false); }
+        catch (IOException) { }
+        Check(!written && !failedPrefs.PrintScreenPriorRecorded, "persistence failure cannot disable Windows shortcut");
+        // A synthetic Windows owner blocks default registration until the override is off.
+        var retrySession = new HotkeySession();
+        var retryPrefs = new Preferences();
+        int? windowsSwitch = 1;
+        int? RegisterDefault(int id, CaptureHotkey key) =>
+            key == defaultKey && windowsSwitch != 0 ? 1409 : null;
+        Check(retrySession.Bind(alternate, RegisterDefault, _ => true) is null, "alternate can bind with Windows Print Screen enabled");
+        Check(retrySession.Bind(defaultKey, RegisterDefault, _ => true) == 1409, "registration before stage cannot reclaim default");
+        PrintScreenRecovery.Prepare(retryPrefs, () => windowsSwitch, v => windowsSwitch = v, () => true);
+        Check(retrySession.Bind(defaultKey, RegisterDefault, _ => true) is null, "staged override permits switching back to default");
+
         var session = new HotkeySession();
         var held = new Dictionary<int, CaptureHotkey>();
         bool blocked = false;
@@ -71,5 +98,11 @@ static partial class Tests
         rejectRelease = false;
         Check(session.HandBack(Release), "hand-back succeeds after retry");
         Check(held.Count == 0 && session.ActiveId is null && session.Delivery == HotkeyDelivery.HandedBack && !session.Receive(21001), "hand-back cancels test and removes binding");
+        Check(session.Bind(defaultKey, Register, Release) is null, "register after hand-back");
+        Check(session.Bind(alternate, Register, _ => false) == -2 && session.CleanupId.HasValue &&
+            session.Delivery == HotkeyDelivery.CleanupRequired && held.Count == 2, "double release failure explicitly records two possibly held keys");
+        Check(!session.BeginTest(22000) && session.Bind(alternate, Register, Release) == -2 && held.Count == 2,
+            "no rebind or test while cleanup required");
+        Check(session.HandBack(Release) && held.Count == 0 && session.CleanupId is null, "cleanup can release both known keys");
     }
 }
