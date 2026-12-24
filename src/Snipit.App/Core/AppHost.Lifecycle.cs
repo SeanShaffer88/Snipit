@@ -40,9 +40,9 @@ internal sealed partial class AppHost
     private void TakePrintScreen() =>
         PrintScreenRecovery.Prepare(_prefs, PrintScreenKey.Read, PrintScreenKey.Write, TrySavePrefs);
 
-    private string? RetryHotkey() => ChangeShortcut(_prefs.LauncherHotkey);
+    private string? RetryHotkey() => ChangeShortcut(_prefs.LauncherHotkey, retry: true);
 
-    private string? ChangeShortcut(string name)
+    private string? ChangeShortcut(string name, bool retry = false)
     {
         var choice = CaptureHotkey.Parse(name);
         if (_hotkeys.Session.CleanupId.HasValue) return _hotkeys.Session.Status;
@@ -59,18 +59,25 @@ internal sealed partial class AppHost
         catch (Exception ex)
         {
             Log.Error("Could not prepare the Print Screen override", ex);
-            string warning = "Could not prepare Print Screen safely. The previous shortcut choice was kept.";
+            string warning = "Could not prepare Print Screen safely. " + (_hotkeys.Session.ActiveId.HasValue
+                ? "The previous shortcut is still registered." : "No capture shortcut is registered. Use tray Capture or select another shortcut.");
             if (!RestorePrintScreenOverride()) warning += " Windows recovery is incomplete; see the log.";
             _hotkeys.SetOverrideWarning(warning);
             return warning;
         }
 
-        int? error = _hotkeys.Register(choice);
+        int? error = retry ? _hotkeys.Retry(choice) : _hotkeys.Register(choice);
         if (error.HasValue)
         {
             string warning = error == -2 ? _hotkeys.Session.Status :
-                $"{choice.Name} is {(error == 1409 ? "already registered" : $"unavailable (error {error})")}. Kept the previous shortcut choice. Use tray Capture or select another shortcut.";
-            if (stagePrintScreen && !RestorePrintScreenOverride())
+                $"{choice.Name} is {(error == 1409 ? "already registered" : $"unavailable (error {error})")}. " +
+                (_hotkeys.Session.ActiveId.HasValue ? "The previous shortcut is still registered." : "No capture shortcut is registered.") +
+                " Use tray Capture or select another shortcut.";
+            // A same-choice retry may have released the only default registration.
+            // Restore our durable Windows override only when release is confirmed,
+            // never while an uncertain default ID might still be owned.
+            bool restore = stagePrintScreen || (retry && printing && _hotkeys.Session.ActiveId is null);
+            if (restore && !_hotkeys.Session.CleanupId.HasValue && !RestorePrintScreenOverride())
             {
                 warning += " Windows recovery is incomplete; see the log.";
                 _hotkeys.SetOverrideWarning(warning);

@@ -53,7 +53,7 @@ internal sealed class SettingsWindow : Window
         _testHotkey.ToolTip = "Tests only the currently registered shortcut, without taking a screenshot.";
         _finishHotkeyTest.ToolTip = "Dismiss the diagnostic result and resume normal capture shortcut behavior.";
         _finishHotkeyTest.Click += (_, _) => _hotkeys.CancelTest();
-        _registerHotkey.ToolTip = "Try registering the saved shortcut again, without changing other settings.";
+        _registerHotkey.ToolTip = "Release and register the saved shortcut again, without changing other settings.";
         AutomationProperties.SetLiveSetting(_hotkeyStatus, AutomationLiveSetting.Polite);
         _testHotkey.Click += (_, _) =>
         {
@@ -336,13 +336,17 @@ internal sealed class SettingsWindow : Window
         bool resultActive = session.DiagnosticActive && session.Delivery != HotkeyDelivery.Testing;
         _finishHotkeyTest.Visibility = resultActive ? Visibility.Visible : Visibility.Collapsed;
         if (resultActive) _hotkeyStatus.Text += "\nTest result active. The capture shortcut is paused until you finish the test or leave this page.";
-        _registerHotkey.IsEnabled = (!session.ActiveId.HasValue || _hotkeys.OverrideWarning is not null) && !session.CleanupId.HasValue;
+        _registerHotkey.IsEnabled = session.Delivery != HotkeyDelivery.Testing && !session.CleanupId.HasValue &&
+            (!session.ActiveId.HasValue || session.Delivery == HotkeyDelivery.TimedOut || _hotkeys.OverrideWarning is not null);
         _hotkeyAdvice.Text = "Registration alone does not prove the key reaches Snipit. Test it here if it does not open the menu.";
+        if (session.Delivery == HotkeyDelivery.HandedBack && session.Choice.Name == CaptureHotkey.Default)
+            _hotkeyAdvice.Text = "To return Print Screen to Snipit, open Windows Settings > Accessibility > Keyboard and turn the Print Screen screen-snipping switch off. Return here, select Retry current shortcut, then test again.";
         if (session.Delivery is HotkeyDelivery.RegistrationFailed or HotkeyDelivery.TimedOut)
         {
             _hotkeyAdvice.Text = "Snipit cannot identify the blocking app. Check any other capture utility's shortcut settings.";
             if (session.Choice.Name == CaptureHotkey.Default)
             {
+                _hotkeyAdvice.Text += "\nFor Print Screen: first use Give Print Screen back in the Snipit tray menu to restore Snipit's saved Windows setting. Then open Windows Settings > Accessibility > Keyboard and turn the Print Screen screen-snipping switch off. Return here and select Retry current shortcut, then test again. If Windows still intercepts it, choose an alternate shortcut or use tray Capture.";
                 // A matching name in this session is a hint only, not an identity or ownership check.
                 if (CurrentSessionTopbar())
                     _hotkeyAdvice.Text += " A process named topbar is running in this session.";

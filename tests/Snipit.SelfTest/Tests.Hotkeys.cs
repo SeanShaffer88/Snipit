@@ -121,5 +121,80 @@ static partial class Tests
         Check(!session.BeginTest(22000) && session.Bind(alternate, Register, Release) == -2 && held.Count == 2,
             "no rebind or test while cleanup required");
         Check(session.HandBack(Release) && held.Count == 0 && session.CleanupId is null, "cleanup can release both known keys");
+
+        Check(HotkeySession.ReleaseConfirmed(true, 0) && HotkeySession.ReleaseConfirmed(false, 1419) &&
+            !HotkeySession.ReleaseConfirmed(false, 0) && !HotkeySession.ReleaseConfirmed(false, 5) &&
+            !HotkeySession.ReleaseConfirmed(false, 1409), "only successful release or exact 1419 confirms owned ID gone");
+
+        var actualRetry = new HotkeySession();
+        var simulatedNative = new Dictionary<int, CaptureHotkey>();
+        var calls = new List<string>();
+        bool rejectRegistration = false;
+        int? NativeRegister(int id, CaptureHotkey key)
+        {
+            calls.Add($"register:{id}:{key.Name}");
+            if (rejectRegistration || simulatedNative.Count != 0) return 1409;
+            simulatedNative.Add(id, key);
+            return null;
+        }
+        bool NativeRelease(int id)
+        {
+            calls.Add($"release:{id}");
+            return HotkeySession.ReleaseConfirmed(simulatedNative.Remove(id), 1419);
+        }
+        actualRetry.Bind(defaultKey, NativeRegister, NativeRelease);
+        actualRetry.BeginTest(0);
+        actualRetry.Tick(HotkeySession.TestDurationMs);
+        int initialId = actualRetry.ActiveId!.Value;
+        calls.Clear();
+        Check(actualRetry.Bind(defaultKey, NativeRegister, NativeRelease) is null && calls.Count == 0,
+            "ordinary unchanged Bind makes no native calls");
+        actualRetry.BeginTest(9000);
+        Check(actualRetry.Retry(defaultKey, NativeRegister, NativeRelease) == -1 && calls.Count == 0 &&
+            actualRetry.DiagnosticActive, "retry during active test is refused without clearing capture suppression");
+        actualRetry.Tick(9000 + HotkeySession.TestDurationMs);
+        Check(actualRetry.Retry(defaultKey, NativeRegister, NativeRelease) is null &&
+            calls.SequenceEqual(new[] { $"release:{initialId}", $"register:{3-initialId}:{defaultKey.Name}" }) &&
+            actualRetry.ActiveId == 3-initialId && actualRetry.Choice == defaultKey &&
+            actualRetry.Delivery == HotkeyDelivery.Untested && simulatedNative.Count == 1,
+            "explicit timeout retry releases same chord before registering a different ID");
+        Check(actualRetry.DiagnosticActive && actualRetry.Receive(17001) &&
+            actualRetry.Delivery == HotkeyDelivery.Untested, "late retry result remains consumed without reporting successful test");
+        Check(actualRetry.BeginTest(17002) && actualRetry.Receive(17003) &&
+            actualRetry.Delivery == HotkeyDelivery.Received, "fresh test proves new delivery alone");
+        // Simulate the acknowledged ID disappearing from the OS, then a failed
+        // registration after release. The selected preference is not an active ID.
+        simulatedNative.Remove(actualRetry.ActiveId!.Value);
+        rejectRegistration = true;
+        Check(actualRetry.Retry(defaultKey, NativeRegister, NativeRelease) == 1409 &&
+            actualRetry.ActiveId is null && actualRetry.CleanupId is null && actualRetry.Choice == defaultKey &&
+            actualRetry.Delivery == HotkeyDelivery.RegistrationFailed && actualRetry.DiagnosticActive,
+            "1419 confirms disappeared ID, failed retry has no stale active registration");
+        var ownedRecovery = new Preferences();
+        int? previousWindows = 1;
+        PrintScreenRecovery.Prepare(ownedRecovery, () => previousWindows, v => previousWindows = v, () => true);
+        Check(actualRetry.ActiveId is null && actualRetry.CleanupId is null &&
+            PrintScreenRecovery.Restore(ownedRecovery, v => previousWindows = v) &&
+            previousWindows == 1 && !ownedRecovery.PrintScreenPriorRecorded,
+            "confirmed lost registration permits restoring exact previous Windows value");
+        rejectRegistration = false;
+        Check(actualRetry.Retry(defaultKey, NativeRegister, NativeRelease) is null &&
+            actualRetry.DiagnosticActive && actualRetry.Receive(17004), "no-active retry also preserves diagnostic suppression");
+        Check(actualRetry.HandBack(NativeRelease), "hand-back clears new default before alternate");
+        Check(actualRetry.Bind(alternate, NativeRegister, NativeRelease) is null, "alternate remains selectable");
+        actualRetry.BeginTest(20000);
+        actualRetry.Tick(28000);
+        Check(actualRetry.Retry(alternate, NativeRegister, NativeRelease) is null &&
+            actualRetry.Choice == alternate && simulatedNative.Values.Single() == alternate &&
+            actualRetry.DiagnosticActive, "retry retains selected alternate and suppression");
+        int uncertain = actualRetry.ActiveId!.Value;
+        calls.Clear();
+        Check(actualRetry.Retry(alternate, NativeRegister, _ => HotkeySession.ReleaseConfirmed(false, 5)) == -2 &&
+            calls.Count == 0 && actualRetry.ActiveId is null && actualRetry.CleanupId == uncertain &&
+            actualRetry.Delivery == HotkeyDelivery.CleanupRequired && !actualRetry.BeginTest(28001),
+            "unknown unregister failure stops dispatch, tracks uncertain ID, requires cleanup");
+        Check(actualRetry.Retry(alternate, NativeRegister, NativeRelease) == -2 &&
+            actualRetry.HandBack(NativeRelease) && simulatedNative.Count == 0 &&
+            actualRetry.CleanupId is null, "no retry until uncertain registration cleaned up");
     }
 }

@@ -76,6 +76,49 @@ public sealed class HotkeySession
         return null;
     }
 
+    // Explicit retry of an already registered chord must release it first: Windows
+    // cannot reliably register the same chord under a second ID. A normal Save still
+    // uses Bind, which keeps an unchanged active selection without native calls.
+    public int? Retry(CaptureHotkey choice, Func<int, CaptureHotkey, int?> register, Func<int, bool> unregister)
+    {
+        if (CleanupId.HasValue) return -2;
+        bool diagnostic = DiagnosticActive;
+        if (Delivery == HotkeyDelivery.Testing) return -1;
+        if (ActiveId is not int previous || Choice != choice)
+        {
+            int? result = Bind(choice, register, unregister);
+            DiagnosticActive = diagnostic;
+            return result;
+        }
+
+        if (!unregister(previous))
+        {
+            // Ownership is uncertain. Stop dispatch entirely; explicitly retain the
+            // ID for final cleanup, rather than claiming it is an active shortcut.
+            CleanupId = previous;
+            ActiveId = null;
+            Delivery = HotkeyDelivery.CleanupRequired;
+            return -2;
+        }
+        ActiveId = null;
+        // An older queued message for the previous ID cannot match this registration.
+        int id = previous == 1 ? 2 : 1;
+        int? error = register(id, choice);
+        RegistrationError = error;
+        if (error.HasValue)
+        {
+            Delivery = HotkeyDelivery.RegistrationFailed;
+            return error;
+        }
+        ActiveId = id;
+        Delivery = HotkeyDelivery.Untested;
+        return null;
+    }
+
+    // ERROR_HOTKEY_NOT_REGISTERED means this specific owned ID is already gone.
+    // Every other failure keeps the ownership uncertain.
+    public static bool ReleaseConfirmed(bool succeeded, int error) => succeeded || error == 1419;
+
     public bool BeginTest(long now)
     {
         if (CleanupId.HasValue || !ActiveId.HasValue || Delivery == HotkeyDelivery.Testing) return false;
@@ -133,7 +176,7 @@ public sealed class HotkeySession
         HotkeyDelivery.Testing => $"Press {Choice.Name} now (8 seconds). No capture will be taken.",
         HotkeyDelivery.Received => $"{Choice.Name} reached Snipit in the test.",
         HotkeyDelivery.TimedOut => $"Snipit did not receive {Choice.Name}. If you pressed it, Windows or another app may be intercepting it. Try again or choose another shortcut.",
-        HotkeyDelivery.CleanupRequired => "Windows could not release the rejected shortcut. Both keys may still be reserved. Restart Snipit to release them; use tray Capture until then.",
+        HotkeyDelivery.CleanupRequired => "Windows could not confirm shortcut release. One or both keys may still be reserved. Restart Snipit to release them; use tray Capture until then.",
         HotkeyDelivery.HandedBack => "Shortcut released for this session. Use tray Capture or register it again.",
         _ => "Shortcut registration has not been attempted.",
     };

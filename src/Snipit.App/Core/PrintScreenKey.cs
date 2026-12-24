@@ -6,8 +6,9 @@ namespace Snipit;
 /// <summary>
 /// The Windows switch that gives the Print Screen key to Snipping Tool:
 /// HKCU\Control Panel\Keyboard, DWORD PrintScreenKeyForSnippingEnabled
-/// (1 = Snipping Tool gets the key, 0 = the key is free for apps to register
-/// as a hotkey). Read returns null when the value does not exist.
+/// (1 = Snipping Tool preference enabled, 0 = disabled). A registry write
+/// does not prove the Windows shell has applied the preference or delivers
+/// the chord. Read returns null when the value does not exist.
 /// </summary>
 internal static class PrintScreenKey
 {

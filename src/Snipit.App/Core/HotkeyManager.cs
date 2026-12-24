@@ -53,7 +53,22 @@ internal sealed class HotkeyManager : IDisposable
         return System.Runtime.InteropServices.Marshal.GetLastWin32Error();
     }
 
-    private bool UnregisterNative(int id) => NativeMethods.UnregisterHotKey(_source.Handle, id);
+    public int? Retry(CaptureHotkey choice)
+    {
+        int? error = Session.Retry(choice, RegisterNative, UnregisterNative);
+        if (error.HasValue) Log.Warn($"RetryHotkey({choice.Name}) failed, error {error}");
+        Publish();
+        return error;
+    }
+
+    private bool UnregisterNative(int id)
+    {
+        if (NativeMethods.UnregisterHotKey(_source.Handle, id)) return true;
+        int error = System.Runtime.InteropServices.Marshal.GetLastWin32Error();
+        if (HotkeySession.ReleaseConfirmed(false, error)) return true;
+        Log.Warn($"UnregisterHotKey failed for owned ID {id}, error {error}");
+        return false;
+    }
 
     public bool Release()
     {
