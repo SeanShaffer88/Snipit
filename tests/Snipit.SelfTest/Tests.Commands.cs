@@ -156,29 +156,29 @@ static partial class Tests
             && RadialLayout.Sanitize(Array.Empty<string>()).SequenceEqual(RadialLayout.DefaultIds()),
             "radial: missing and empty layouts use the new default");
         var oldOrder = RadialLayout.Assign(RadialLayout.DefaultIds(), 2, CommandIds.CaptureColor);
-        for (int count = 5; count <= 7; count++)
+        for (int outerCount = 5; outerCount <= 7; outerCount++)
         {
-            var expanded = RadialLayout.Sanitize(oldOrder, count);
-            Check(expanded.Length == count + 1 && expanded.Take(6).SequenceEqual(oldOrder)
-                && expanded.Distinct().Count() == count + 1 && RadialLayout.PositionsFor(count).Count == count + 1,
-                $"radial {count}: expansion is unique, ordered, and preserves existing action IDs");
+            var expanded = RadialLayout.Sanitize(oldOrder, outerCount);
+            Check(expanded.Length == outerCount + 1 && expanded.Take(6).SequenceEqual(oldOrder)
+                && expanded.Distinct().Count() == outerCount + 1 && RadialLayout.PositionsFor(outerCount).Count == outerCount + 1,
+                $"radial {outerCount}: expansion is unique, ordered, and preserves existing action IDs");
             Check(RadialLayout.Sanitize(expanded, 5).SequenceEqual(oldOrder),
-                $"radial {count}: reduction preserves the original first six positions");
-            var rotated = RadialLayout.Assign(expanded, count, expanded[0], count);
-            Check(rotated[0] == expanded[count] && rotated[count] == expanded[0] && rotated.Distinct().Count() == count + 1,
-                $"radial {count}: assigning center to last wedge swaps unique IDs");
+                $"radial {outerCount}: reduction preserves the original first six positions");
+            var rotated = RadialLayout.Assign(expanded, outerCount, expanded[0], outerCount);
+            Check(rotated[0] == expanded[outerCount] && rotated[outerCount] == expanded[0] && rotated.Distinct().Count() == outerCount + 1,
+                $"radial {outerCount}: assigning center to last wedge swaps unique IDs");
             var repairedExpanded = RadialLayout.Sanitize(new[] { CommandIds.CaptureText, "", CommandIds.AppExit,
-                CommandIds.CaptureText, "", "", CommandIds.CaptureMenu, "" }, count);
-            Check(repairedExpanded[0] == CommandIds.CaptureText && repairedExpanded.Distinct().Count() == count + 1
+                CommandIds.CaptureText, "", "", CommandIds.CaptureMenu, "" }, outerCount);
+            Check(repairedExpanded[0] == CommandIds.CaptureText && repairedExpanded.Distinct().Count() == outerCount + 1
                 && repairedExpanded.All(id => RadialLayout.Tools.Any(a => a.Id == id)),
-                $"radial {count}: malformed mixed settings repair only allowed actions");
-            var m = RadialMetrics.For(count);
+                $"radial {outerCount}: malformed mixed settings repair only allowed actions");
+            var m = RadialMetrics.For(outerCount);
             // The icon and two-line label occupy a conservative 52-DIP-high box.
             // Its four corners always stay inside their actual sector and outside the center.
             bool labelFits = true;
-            for (int i = 0; i < count; i++)
+            for (int i = 0; i < outerCount; i++)
             {
-                double a = RadialLayout.Angle(i, count) * Math.PI / 180;
+                double a = RadialLayout.Angle(i, outerCount) * Math.PI / 180;
                 foreach (double x in new[] { -m.OuterLabelWidth / 2, m.OuterLabelWidth / 2 })
                 foreach (double y in new[] { -26d, 26d })
                 {
@@ -186,12 +186,12 @@ static partial class Tests
                     double tangent = -x * Math.Sin(a) + y * Math.Cos(a);
                     double radius = Math.Sqrt(radial * radial + tangent * tangent);
                     labelFits &= radius < m.Outer && radius > m.Inner &&
-                        Math.Abs(Math.Atan2(tangent, radial) * 180 / Math.PI) < 180d / count - 0.4;
+                        Math.Abs(Math.Atan2(tangent, radial) * 180 / Math.PI) < 180d / outerCount - 0.4;
                 }
             }
-            Check(labelFits, $"radial {count}: all label bounds fit inside their sectors");
+            Check(labelFits, $"radial {outerCount}: all label bounds fit inside their sectors");
             Check(m.FitsRing(new RectPx(-1920, 0, 1920, 1080), 2) && !m.FitsRing(new RectPx(-400, 0, 400, 260), 2),
-                $"radial {count}: adequate DPI work area uses ring, tiny one uses accessible list");
+                $"radial {outerCount}: adequate DPI work area uses ring, tiny one uses accessible list");
         }
         Check(RadialLayout.OuterCount(99) == 5 && RadialLayout.OuterCount(-1) == 5,
             "radial: invalid outer count cannot silently opt in to expansion");
