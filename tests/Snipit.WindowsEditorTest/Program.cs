@@ -637,10 +637,22 @@ internal static partial class Program
         var host = new Window { Content = editor };
         try
         {
-            TesselTheme.Apply(host);
-            Render(editor, "radial-settings.png", 480, 510);
+            TesselTheme.ApplySettings(host, new SettingsChrome(LauncherAppearance.Dark, LauncherAppearance.Blue));
+            Render(editor, "radial-settings.png", 480, 720);
         }
         finally { host.Close(); }
+
+        foreach (int count in new[] { 6, 7 })
+        {
+            var metrics = RadialMetrics.For(count);
+            foreach (string theme in new[] { LauncherAppearance.Dark, LauncherAppearance.Light })
+            {
+                var ring = new RadialCaptureLauncherWindow(screen, 512, 384, _ => { }, _ => { },
+                    RadialLayout.DefaultIds(count), count, theme, LauncherAppearance.Violet);
+                try { Render((FrameworkElement)ring.Content, $"radial-{count}-{theme.ToLowerInvariant()}.png", (int)metrics.Diameter, (int)metrics.SurfaceHeight); }
+                finally { ring.Close(); }
+            }
+        }
 
         void Render(FrameworkElement visual, string name, int width, int height)
         {
@@ -697,11 +709,14 @@ internal static partial class Program
         finally { launcher.Close(); }
 
         TestRadialThemedLabels();
+        TestExpandedRadial(screen);
+        TestOriginCommandDispatch();
 
         // The Settings editor uses real WPF controls and a private layout copy. Exercise
         // a center/sector swap, replace a slot, invoke the customized launcher, then reset.
         var editor = new RadialLayoutEditor(RadialLayout.DefaultIds());
-        var choices = Descendants(editor).OfType<ComboBox>().ToArray();
+        var countChoice = Descendants(editor).OfType<ComboBox>().Single(c => AutomationProperties.GetName(c) == "Outer tools");
+        var choices = Descendants(editor).OfType<ComboBox>().Where(c => c.Visibility == Visibility.Visible && c != countChoice).ToArray();
         Require(choices.Length == RadialLayout.SlotCount, "Settings exposes six real position selectors.");
         Require(choices.Select(AutomationProperties.GetName).SequenceEqual(RadialLayout.Positions.Select(p => p + " radial tool")),
             "Every position has an accessible name and clockwise order.");
@@ -736,6 +751,17 @@ internal static partial class Program
         Require(editor.ToolIds.SequenceEqual(RadialLayout.DefaultIds()), "Accessible reset restores the exact default layout.");
         Require(custom[0] == CommandIds.CaptureText && custom[2] == CommandIds.RecordAudioOptions,
             "The editor cannot mutate an earlier settings snapshot.");
+        countChoice.SelectedItem = 7;
+        var expandedChoices = Descendants(editor).OfType<ComboBox>().Where(c => c.Visibility == Visibility.Visible && c != countChoice).ToArray();
+        Require(expandedChoices.Length == 8 && editor.OuterCount == 7 &&
+            expandedChoices.Select(AutomationProperties.GetName).SequenceEqual(RadialLayout.PositionsFor(7).Select(p => p + " radial tool")),
+            "Settings expansion exposes exactly eight labeled selectors (center and seven outer tools).");
+        expandedChoices[7].SelectedValue = CommandIds.CaptureText;
+        Require(editor.ToolIds[7] == CommandIds.CaptureText && editor.ToolIds.Distinct().Count() == 8,
+            "An extra wedge can swap with a pre-existing tool.");
+        var expandedIds = editor.ToolIds;
+        countChoice.SelectedItem = 5;
+        Require(editor.ToolIds.SequenceEqual(expandedIds.Take(6)), "Reducing retains the first six configured positions.");
 
         static IEnumerable<DependencyObject> Descendants(DependencyObject parent)
         {
@@ -788,6 +814,105 @@ internal static partial class Program
         }
     }
 
+    private static void TestOriginCommandDispatch()
+    {
+        var contexts = new List<CaptureLauncherOrigin>();
+        var pending = new TaskCompletionSource<bool>();
+        var host = new CommandHost((_, _, _) => throw new InvalidOperationException("Unexpected notification"));
+        host.Register(new CommandDef("test.capture", "Test", "Capture", "Synthetic command only"), origin =>
+        {
+            contexts.Add(origin);
+            return pending.Task;
+        });
+        var radial = new CaptureLauncherOrigin(LauncherActions.Radial, -700, 250);
+        host.Run("test.capture", radial);
+        Require(host.IsExecuting && contexts.SequenceEqual([radial]), "Contextual command captures the immutable launcher origin.");
+        pending.SetResult(true);
+        Require(SpinWait.SpinUntil(() => !host.IsExecuting, 1000), "Completed contextual command releases the in-flight upgrade guard.");
+        host.Run("test.capture");
+        Require(contexts.Count == 2 && !contexts[1].CanReturn && SpinWait.SpinUntil(() => !host.IsExecuting, 1000),
+            "Later direct command receives no stale origin and leaves upgrade guard idle.");
+        var classic = new CaptureLauncherOrigin(LauncherActions.Bar, 800, 120);
+        pending = new TaskCompletionSource<bool>();
+        host.Run("test.capture", classic);
+        pending.SetCanceled();
+        Require(SpinWait.SpinUntil(() => !host.IsExecuting, 1000) && contexts.Last() == classic, "Canceled contextual command releases the guard.");
+    }
+
+    private static void TestExpandedRadial(MonitorInfo actualScreen)
+    {
+        var screen = actualScreen with { Dpi = 96 };
+        foreach (int count in new[] { 6, 7 })
+        {
+            var metrics = RadialMetrics.For(count);
+            var commands = new List<string>();
+            var ids = RadialLayout.DefaultIds(count);
+            var window = new RadialCaptureLauncherWindow(screen, screen.Bounds.X + screen.Bounds.Width / 2,
+                screen.Bounds.Y + screen.Bounds.Height / 2, action => action(), commands.Add,
+                ids, count, LauncherAppearance.Light, LauncherAppearance.Violet);
+            try
+            {
+                var view = (FrameworkElement)window.Content;
+                Require(view is Viewbox, "The expanded ring fits this normal-size test work area.");
+                view.Measure(new Size(metrics.Diameter, metrics.SurfaceHeight));
+                view.Arrange(new Rect(0, 0, metrics.Diameter, metrics.SurfaceHeight));
+                view.UpdateLayout();
+                var buttons = LauncherButtons(view).ToArray();
+                Require(buttons.Length == count + 2, "Expanded ring contains center, every wedge, and fixed Settings.");
+                var samples = new[] { new Point(metrics.Center, metrics.Center) }.Concat(Enumerable.Range(0, count).Select(i =>
+                {
+                    double a = RadialLayout.Angle(i, count) * Math.PI / 180;
+                    return new Point(metrics.Center + metrics.LabelRadius * Math.Cos(a), metrics.Center + metrics.LabelRadius * Math.Sin(a));
+                })).Append(new Point(metrics.Center, metrics.SettingsTop + 16)).ToArray();
+                for (int i = 0; i < samples.Length; i++)
+                {
+                    var hit = VisualTreeHelper.HitTest(view, samples[i])?.VisualHit;
+                    while (hit is not null and not Button) hit = VisualTreeHelper.GetParent(hit) as Visual;
+                    Require(ReferenceEquals(hit, buttons[i]), $"Expanded sector {i} owns its actual hit region.");
+                    var peer = new ButtonAutomationPeer(buttons[i]);
+                    Require(peer.GetPattern(PatternInterface.Invoke) is IInvokeProvider && buttons[i].Focusable,
+                        "Expanded sector exposes Invoke and keyboard focus.");
+                    ((IInvokeProvider)peer.GetPattern(PatternInterface.Invoke)!).Invoke();
+                    Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+                }
+                Require(commands.SequenceEqual(ids.Append(CommandIds.AppSettings)), "Expanded ring dispatch is exact.");
+            }
+            finally { window.Close(); }
+        }
+
+        // A scaled-down work area must expose the same controls as a list rather than a tiny ring.
+        var compactScreen = actualScreen with { Dpi = (uint)Math.Max(384, Math.Ceiling(actualScreen.Bounds.Width / 200d * 96)) };
+        var compact = new RadialCaptureLauncherWindow(compactScreen, actualScreen.Bounds.X, actualScreen.Bounds.Y,
+            action => action(), _ => { }, RadialLayout.DefaultIds(7), 7);
+        try
+        {
+            Require(compact.Content is Border, "Tiny/high-DPI work area switches to compact list.");
+            var buttons = LauncherButtons((DependencyObject)compact.Content).ToArray();
+            Require(buttons.Select(AutomationProperties.GetName).SequenceEqual(
+                RadialLayout.Actions(null, 7).Select(a => a.Label).Append("Settings")),
+                "Fallback keeps every action, label, and fixed Settings in order.");
+        }
+        finally { compact.Close(); }
+
+        if (SystemParameters.HighContrast) return; // OS palette is intentionally authoritative.
+        foreach (string theme in new[] { LauncherAppearance.Dark, LauncherAppearance.Light })
+        foreach (string accent in LauncherAppearance.Accents)
+        {
+            var p = new CompanionPalette(theme, accent);
+            string Hex(Brush brush)
+            {
+                var c = ((SolidColorBrush)brush).Color;
+                return $"#{c.R:X2}{c.G:X2}{c.B:X2}";
+            }
+            Require(WcagContrast.Ratio(Hex(p.Text), Hex(p.Surface)) >= 4.5 &&
+                WcagContrast.Ratio(Hex(p.Muted), Hex(p.Raised)) >= 4.5 &&
+                WcagContrast.Ratio(Hex(p.SelectionText), Hex(p.Selection)) >= 4.5 &&
+                WcagContrast.Ratio(Hex(p.Edge), Hex(p.Raised)) >= 3 &&
+                WcagContrast.Ratio(Hex(p.Focus), Hex(p.Raised)) >= 3,
+                $"{theme}/{accent} actual text, selection and focus colors meet contrast thresholds.");
+        }
+    }
+
     private static void TestRadialThemedLabels()
     {
         var editor = new RadialLayoutEditor(RadialLayout.DefaultIds());
@@ -797,8 +922,9 @@ internal static partial class Program
             // Use the actual Settings theme rather than WPF's stock ComboBox.
             // The previous test checked SelectedValue and accessibility only,
             // while the themed collapsed presenter rendered LauncherAction.ToString().
-            TesselTheme.Apply(host);
-            var choices = WalkLogical(editor).OfType<ComboBox>().ToArray();
+            TesselTheme.ApplySettings(host, new SettingsChrome(LauncherAppearance.Dark, LauncherAppearance.Blue));
+            var choices = WalkLogical(editor).OfType<ComboBox>().Where(c => c.Visibility == Visibility.Visible &&
+                AutomationProperties.GetName(c).EndsWith(" radial tool", StringComparison.Ordinal)).ToArray();
             Require(choices.Length == RadialLayout.SlotCount, "The themed page contains six selectors.");
             Layout();
             for (int i = 0; i < choices.Length; i++)
@@ -848,8 +974,8 @@ internal static partial class Program
 
             void Layout()
             {
-                editor.Measure(new Size(480, 600));
-                editor.Arrange(new Rect(0, 0, 480, 600));
+                editor.Measure(new Size(480, 720));
+                editor.Arrange(new Rect(0, 0, 480, 720));
                 editor.UpdateLayout();
                 foreach (var combo in choices) combo.ApplyTemplate();
                 Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);

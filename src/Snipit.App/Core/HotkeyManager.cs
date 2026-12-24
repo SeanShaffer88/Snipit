@@ -86,6 +86,24 @@ internal sealed class HotkeyManager : IDisposable
         }
     }
 
+    public void InterruptTest()
+    {
+        if (Session.DiagnosticActive && Session.Delivery == HotkeyDelivery.Testing)
+        {
+            Session.InterruptTest(Environment.TickCount64);
+            Publish();
+        }
+    }
+
+    public void CancelByUser()
+    {
+        if (Session.DiagnosticActive && Session.Delivery == HotkeyDelivery.Testing)
+        {
+            Session.CancelByUser();
+            Publish();
+        }
+    }
+
     public void CancelTest()
     {
         if (Session.DiagnosticActive)

@@ -41,9 +41,9 @@ internal sealed class ModeRouter
 
     // ---- full session (hotkey 1 / tray) --------------------------------------------------------
 
-    public async Task RunSessionAsync(bool scroll = false, bool text = false, Action<RectPx>? measured = null, bool menuCapture = false, PickMode initialMode = PickMode.Menu)
+    public async Task<bool> RunSessionAsync(bool scroll = false, bool text = false, Action<RectPx>? measured = null, bool menuCapture = false, PickMode initialMode = PickMode.Menu, CaptureLauncherOrigin origin = default)
     {
-        if (IsBusy) return;
+        if (IsBusy) return false;
         _sm.TryTransition(AppState.ModeMenu);
         using var cts = new CancellationTokenSource();
         _sessionCts = cts;
@@ -62,6 +62,7 @@ internal sealed class ModeRouter
             if (Environment.TickCount64 - hook.LastInputTick > 60_000) { Log.Warn("Watchdog: no input for 60 s, cancelling session"); cts.Cancel(); }
         };
 
+        bool requestedReturn = false;
         try
         {
             overlays.Show();
@@ -70,10 +71,12 @@ internal sealed class ModeRouter
 
             PickResult? result = null;
             var mode = scroll ? PickMode.Element : text ? PickMode.Text : (measured is not null || menuCapture) ? PickMode.Region : initialMode;
+            bool enteredToolbox = mode == PickMode.Menu;
+            bool finishedPicking = false;
             bool viaMouse = false;   // the switch that armed the next picker came from a bar click
             if (scroll) _sm.TryTransition(AppState.ElementPicking);
             else if (mode != PickMode.Menu) _sm.TryTransition(AppStateMachine.ForMode(mode));
-            while (result is null)
+            while (result is null && !finishedPicking)
             {
                 PickerBase picker = mode switch
                 {
@@ -92,7 +95,14 @@ internal sealed class ModeRouter
                 switch (outcome.Kind)
                 {
                     case PickKind.Cancel:
-                        if (mode == PickMode.Menu || measured is not null || menuCapture || cts.IsCancellationRequested) return;
+                        var route = CaptureCancelRouting.Picker(origin, enteredToolbox, mode == PickMode.Menu,
+                            measured is not null || menuCapture, cts.IsCancellationRequested);
+                        if (route != PickerCancelRoute.Toolbox)
+                        {
+                            requestedReturn = route == PickerCancelRoute.Origin;
+                            finishedPicking = true;
+                            break;
+                        }
                         ctx.ScrollCapture = false;
                         ctx.ScrollTarget = null;
                         mode = PickMode.Menu;                       // Esc in a picker → mode menu (§3A, §3D.3)
@@ -115,26 +125,30 @@ internal sealed class ModeRouter
                 }
             }
 
-            if (measured is not null)
+            if (result is not null && measured is not null && !cts.IsCancellationRequested)
             {
                 // Measurements use physical picker coordinates only. Do not remember a last
                 // capture or route through an image snapshot, clipboard, OCR or exporter.
                 hook.Dispose();
                 await overlays.CloseAndAwaitAsync();
                 measured(result.Rect);
-                return;
             }
-            _sm.TryTransition(AppState.Captured);
-            if (mode == PickMode.Text) { await FinishTextAsync(result, overlays, hook); return; }
-            await FinishCaptureAsync(result, ctx, overlays, hook, cts);
+            else if (result is not null && !cts.IsCancellationRequested)
+            {
+                _sm.TryTransition(AppState.Captured);
+                if (mode == PickMode.Text) await FinishTextAsync(result, overlays, hook);
+                else requestedReturn = await FinishCaptureAsync(result, ctx, overlays, hook, cts, origin);
+            }
         }
         catch (OperationCanceledException) when (cts.IsCancellationRequested)
         {
             // Cancelled by the user (Print Screen again, panic Esc, watchdog): not a failure.
+            requestedReturn = false;
             Log.Info("Capture session cancelled");
         }
         catch (Exception ex)
         {
+            requestedReturn = false;
             Log.Error("Capture session failed", ex);
             _notify("Snipit", "Capture failed: " + ex.Message, null);
         }
@@ -146,17 +160,21 @@ internal sealed class ModeRouter
             _sm.ForceIdle();
             _sessionCts = null;
         }
+        // Origin return occurs only after the overlay and hook are fully gone and the
+        // router is idle. A whole-session cancellation during teardown wins.
+        return requestedReturn && !cts.IsCancellationRequested;
     }
 
     /// <summary>Colour picker: pick a pixel anywhere on screen and copy its colour text to the clipboard.</summary>
-    public async Task RunColorPickAsync()
+    public async Task<bool> RunColorPickAsync(CaptureLauncherOrigin origin = default)
     {
-        if (IsBusy) return;
+        if (IsBusy) return false;
         _sm.TryTransition(AppState.ModeMenu);
         DispatcherTimer? dog = null;
         OverlayHost? overlays = null;
         var cts = new CancellationTokenSource();
         _sessionCts = cts;
+        bool requestedReturn = false;
         try
         {
             var monitors = MonitorEnumerator.Refresh();
@@ -177,6 +195,7 @@ internal sealed class ModeRouter
             hook.Start();
             dog.Start();
             var outcome = await picker.RunAsync(cts.Token);
+            requestedReturn = outcome.Kind == PickKind.Cancel && origin.CanReturn && !cts.IsCancellationRequested;
             if (outcome.Kind == PickKind.Picked && picker.Chosen is { } text)
             {
                 if (ClipboardWriter.SetText(text)) _notify("Colour copied", text, null);
@@ -187,10 +206,12 @@ internal sealed class ModeRouter
         catch (OperationCanceledException) when (cts.IsCancellationRequested)
         {
             // Cancelled by the user (Print Screen again): not a failure.
+            requestedReturn = false;
             Log.Info("Colour picker cancelled");
         }
         catch (Exception ex)
         {
+            requestedReturn = false;
             Log.Error("Colour picker failed", ex);
             _notify("Snipit", "Colour picker failed: " + ex.Message, null);
         }
@@ -200,11 +221,13 @@ internal sealed class ModeRouter
             if (overlays is not null) await overlays.CloseAndAwaitAsync();
             _sm.ForceIdle();
             _sessionCts = null;
+            requestedReturn &= !cts.IsCancellationRequested;
             cts.Dispose();
         }
+        return requestedReturn;
     }
 
-    private async Task FinishCaptureAsync(PickResult result, PickerContext ctx, OverlayHost overlays, InputHook hook, CancellationTokenSource cts)
+    private async Task<bool> FinishCaptureAsync(PickResult result, PickerContext ctx, OverlayHost overlays, InputHook hook, CancellationTokenSource cts, CaptureLauncherOrigin origin)
     {
         var ct = cts.Token;
         int delay = ctx.DelaySeconds;
@@ -213,7 +236,7 @@ internal sealed class ModeRouter
             overlays.HideAll();
             var cursor = MonitorEnumerator.CursorPos();
             var where = VirtualDesktop.MonitorAt(MonitorEnumerator.Current, cursor.X, cursor.Y) ?? MonitorEnumerator.Current[0];
-            if (!await DelayTimer.RunAsync(delay, hook, where, ct)) { Log.Info("Countdown cancelled"); return; }
+            if (!await DelayTimer.RunAsync(delay, hook, where, ct)) { Log.Info("Countdown cancelled"); return CaptureCancelRouting.Countdown(origin, ct.IsCancellationRequested); }
         }
 
         // Display layout may have changed during the countdown; recompute and continue (§3D.6).
@@ -222,10 +245,10 @@ internal sealed class ModeRouter
             ? result.Rect
             : result.Resolve(monitors) ?? (monitors.FirstOrDefault(m => m.IsPrimary) ?? monitors[0]).Bounds; // target vanished → primary
         rect = rect.Intersect(VirtualDesktop.Union(monitors));
-        if (rect.IsEmpty) { _notify("Snipit", "Nothing to capture: the target is no longer on screen.", null); return; }
+        if (rect.IsEmpty) { _notify("Snipit", "Nothing to capture: the target is no longer on screen.", null); return false; }
 
         await overlays.HideForCaptureAsync();
-        if (ct.IsCancellationRequested) return;
+        if (ct.IsCancellationRequested) return false;
         CaptureResult cap;
         string? scrollNote = null;
         if (ctx.ScrollCapture)
@@ -233,7 +256,7 @@ internal sealed class ModeRouter
             if (ctx.ScrollTarget is not { } scrollEl)
             {
                 _notify("Scrolling capture", "The scroll target is no longer available. No image was saved.", null);
-                return;
+                return false;
             }
             // The picker has released its input handlers. A normal Esc now cancels
             // the in-flight capture without sending Escape into the target application.
@@ -264,6 +287,7 @@ internal sealed class ModeRouter
         // (a past capture from the tray history).
         ct.ThrowIfCancellationRequested();
         await ExportCaptureAsync(cap, scrollNote);
+        return false;
     }
 
     private async Task ExportCaptureAsync(CaptureResult cap, string? scrollNote = null)
@@ -474,9 +498,9 @@ internal sealed class ModeRouter
 
     // ---- instant full screen (hotkey 2, §3D.A) ----------------------------------------------------
 
-    public async Task RunInstantFullScreenAsync(FullScreenTarget? overrideTarget = null, int? overrideDelay = null)
+    public async Task<bool> RunInstantFullScreenAsync(FullScreenTarget? overrideTarget = null, int? overrideDelay = null, CaptureLauncherOrigin origin = default)
     {
-        if (IsBusy) return;
+        if (IsBusy) return false;
         var monitors = MonitorEnumerator.Current;
         var (cx, cy) = MonitorEnumerator.CursorPos();
         var target = overrideTarget ?? FullScreenTarget.Parse(Prefs.FullScreenTarget);
@@ -484,9 +508,9 @@ internal sealed class ModeRouter
         if (target.Kind == FullScreenKind.CurrentMonitor && VirtualDesktop.MonitorAt(monitors, cx, cy) is { } cur)
             target = FullScreenTarget.Monitor(cur.Index);
 
-        await RunInstantAsync(ms => VirtualDesktop.ResolveTarget(target, ms, 0, 0)
+        return await RunInstantAsync(ms => VirtualDesktop.ResolveTarget(target, ms, 0, 0)
                                     ?? (ms.FirstOrDefault(m => m.IsPrimary) ?? ms[0]).Bounds,
-                              overrideDelay ?? Prefs.DefaultDelaySeconds, "Instant full-screen capture");
+                              overrideDelay ?? Prefs.DefaultDelaySeconds, "Instant full-screen capture", origin);
     }
 
     /// <summary>Capture monitor N (1-based) straight to clipboard + file; refuses if it is not connected.</summary>
@@ -548,32 +572,32 @@ internal sealed class ModeRouter
     }
 
     /// <summary>Capture the preset region (Settings) in one shot.</summary>
-    public async Task RunPresetAsync()
+    public async Task<bool> RunPresetAsync(CaptureLauncherOrigin origin = default)
     {
-        if (IsBusy) return;
+        if (IsBusy) return false;
         if (Prefs.PresetRect is not { Length: 4 } r)
         {
             _notify("Snipit", "No preset region yet. Set one in Settings — it can take your last capture region.", null);
-            return;
+            return false;
         }
         var rect = new RectPx(r[0], r[1], r[2], r[3]);
-        await RunInstantAsync(_ => rect, Prefs.DefaultDelaySeconds, "Preset-region capture");
+        return await RunInstantAsync(_ => rect, Prefs.DefaultDelaySeconds, "Preset-region capture", origin);
     }
 
     /// <summary>Capture the same screen rectangle as the previous capture.</summary>
-    public async Task RunRepeatLastAsync()
+    public async Task<bool> RunRepeatLastAsync(CaptureLauncherOrigin origin = default)
     {
-        if (IsBusy) return;
+        if (IsBusy) return false;
         if (LastRect is not { } last)
         {
             _notify("Snipit", "Nothing to repeat yet. Take a capture first.", null);
-            return;
+            return false;
         }
-        await RunInstantAsync(_ => last, Prefs.DefaultDelaySeconds, "Repeat-last capture");
+        return await RunInstantAsync(_ => last, Prefs.DefaultDelaySeconds, "Repeat-last capture", origin);
     }
 
     /// <summary>Shared one-shot pipeline: countdown → resolve → capture → clipboard → file → toast.</summary>
-    private async Task RunInstantAsync(Func<IReadOnlyList<MonitorInfo>, RectPx?> resolve, int delay, string label)
+    private async Task<bool> RunInstantAsync(Func<IReadOnlyList<MonitorInfo>, RectPx?> resolve, int delay, string label, CaptureLauncherOrigin origin = default)
     {
         _sm.TryTransition(AppState.FullScreenInstant);
         var cts = new CancellationTokenSource();
@@ -587,18 +611,19 @@ internal sealed class ModeRouter
                 using var hook = new InputHook();
                 hook.Start();
                 var where = VirtualDesktop.MonitorAt(monitors, cx, cy) ?? monitors[0];
-                if (!await DelayTimer.RunAsync(delay, hook, where, cts.Token)) return;
+                if (!await DelayTimer.RunAsync(delay, hook, where, cts.Token)) return CaptureCancelRouting.Countdown(origin, cts.IsCancellationRequested);
             }
 
             monitors = MonitorEnumerator.Refresh();
             if (resolve(monitors) is not { } raw)
             {
                 _notify("Snipit", "The capture target is gone.", null);
-                return;
+                return false;
             }
             RectPx rect = raw.Intersect(VirtualDesktop.Union(monitors));
-            if (rect.IsEmpty) { _notify("Snipit", "The capture target is off screen.", null); return; }
+            if (rect.IsEmpty) { _notify("Snipit", "The capture target is off screen.", null); return false; }
 
+            if (cts.IsCancellationRequested) return false;
             var cap = CaptureEngine.Capture(rect, monitors, Prefs.MatteArgb);
             RememberRect(rect);
             await ExportCaptureAsync(cap);
@@ -614,6 +639,7 @@ internal sealed class ModeRouter
             cts.Dispose();
             _sm.ForceIdle();
         }
+        return false;
     }
 
     private void NotifyClipboardFailure(ImageClipboardResult clipboard, string path)

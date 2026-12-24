@@ -107,6 +107,26 @@ static partial class Tests
         Check(invalidLayoutWarning is null && invalidLayout.ImageFormat == "jpg" && invalidLayout.RadialToolIds[0] == CommandIds.CaptureText
             && invalidLayout.RadialToolIds[3] == CommandIds.RecordAudioOptions && invalidLayout.RadialToolIds.Distinct().Count() == RadialLayout.SlotCount,
             "radial: malformed slots preserve valid unique positions and other settings");
+        // A 0.48 layout does not opt in, even when a corrupted file contains extra array items.
+        var expanded = RadialLayout.Sanitize(migrated.RadialToolIds, 7);
+        var themed = new Preferences { RadialOuterCount = 7, RadialToolIds = expanded,
+            LauncherTheme = LauncherAppearance.Light, LauncherAccent = LauncherAppearance.Violet, ImageFormat = "jpg" };
+        PrefsStore.Save(oldFile, themed);
+        var themedBack = PrefsStore.Load(oldFile, out var expandedWarning);
+        Check(expandedWarning is null && themedBack.RadialOuterCount == 7 && themedBack.RadialToolIds.SequenceEqual(expanded)
+            && themedBack.LauncherTheme == LauncherAppearance.Light && themedBack.LauncherAccent == LauncherAppearance.Violet,
+            "expanded radial and appearance round-trip through the generated serializer");
+        Check(themedBack.Clone().RadialToolIds.SequenceEqual(expanded) && themedBack.Clone().RadialOuterCount == 7,
+            "expanded settings clone retains each extra slot");
+        foreach (string bad in new[] { "null", "true", "99", "-2", "{}", "[6]", "\"7\"" })
+        {
+            File.WriteAllText(oldFile, $"{{\"SchemaVersion\":1,\"ImageFormat\":\"jpg\",\"RadialOuterCount\":{bad},\"LauncherTheme\":{bad},\"LauncherAccent\":{bad},\"RadialToolIds\":[\"{string.Join("\",\"", expanded)}\"]}}");
+            var recovered = PrefsStore.Load(oldFile, out var recoverWarning);
+            Check(recoverWarning is null && recovered.ImageFormat == "jpg" && recovered.RadialOuterCount == 5
+                && recovered.RadialToolIds.SequenceEqual(expanded.Take(6)) && recovered.LauncherTheme == LauncherAppearance.Dark
+                && recovered.LauncherAccent == LauncherAppearance.Blue,
+                $"invalid expansion/appearance fields preserve other preferences: {bad}");
+        }
         Check(new Preferences { CaptureLauncherStyle = "unknown" }.Sanitize().CaptureLauncherStyle == LauncherActions.Radial,
             "invalid launcher style falls back to radial");
         migrated.CaptureLauncherStyle = LauncherActions.Bar;

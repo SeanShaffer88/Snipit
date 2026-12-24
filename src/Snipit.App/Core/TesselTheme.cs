@@ -79,6 +79,47 @@ internal static class TesselTheme
         Name(window);
     }
 
+    /// <summary>Settings uses the same keyboard-capable control structure with its own per-window palette.
+    /// Other editor/recording surfaces retain the original TesselGUI style.</summary>
+    public static void ApplySettings(Window window, SettingsChrome chrome)
+    {
+        if (SystemParameters.HighContrast) { Apply(window); return; }
+        window.Background = chrome.Background;
+        window.Foreground = chrome.Ink;
+        window.FontFamily = new FontFamily("Segoe UI");
+        window.FontSize = 13;
+        string Tokens(string xaml) => xaml.Replace("#E6E3E1", chrome.Ink.ToString())
+            .Replace("#1F1F22", chrome.Panel.ToString()).Replace("#43434A", chrome.Edge.ToString())
+            .Replace("#6E6B70", chrome.Disabled.ToString()).Replace("#E8939F", chrome.Accent.ToString());
+        var comboTemplate = LoadTemplate(Tokens(ComboXaml));
+        var comboItems = MakeComboItemStyle(chrome.Ink, chrome.Hover, chrome.Pressed);
+        var checkTemplate = LoadTemplate(Tokens(CheckXaml));
+        foreach (var d in Descendants(window))
+        {
+            switch (d)
+            {
+                case FrameworkElement k when k.Tag is "keep": break;
+                case TextBlock t: t.Foreground = chrome.Ink; break;
+                case TextBox t:
+                    t.Background = chrome.Panel; t.Foreground = chrome.Ink; t.BorderBrush = chrome.Edge;
+                    t.BorderThickness = new Thickness(1); t.CaretBrush = chrome.Ink;
+                    t.SelectionBrush = chrome.Selected; t.SelectionTextBrush = chrome.ActionInk;
+                    t.SelectionOpacity = 0.6; t.Padding = new Thickness(6, 3, 6, 3);
+                    t.GotKeyboardFocus += (_, _) => t.BorderBrush = chrome.Accent;
+                    t.LostKeyboardFocus += (_, _) => t.BorderBrush = chrome.Edge;
+                    break;
+                case ComboBox c:
+                    c.Template = comboTemplate; c.ItemContainerStyle = comboItems;
+                    c.Background = chrome.Panel; c.Foreground = chrome.Ink; c.BorderBrush = chrome.Edge;
+                    c.BorderThickness = new Thickness(1); break;
+                case CheckBox c: c.Template = checkTemplate; c.Foreground = chrome.Ink; break;
+                case Slider slider: slider.Foreground = chrome.Muted; break;
+                case Button b: b.Style = b.IsDefault ? chrome.PrimaryButtonStyle : chrome.ButtonStyle; break;
+            }
+        }
+        Name(window);
+    }
+
     /// <summary>
     /// Gives screen readers names: a text label sitting in the same grid row, to the left of an input,
     /// becomes that input's LabeledBy; a string tooltip becomes its help text. Existing names win.
@@ -266,7 +307,9 @@ internal static class TesselTheme
     private static Style? _comboItemStyle;
     private static Style ComboItemStyle => _comboItemStyle ??= MakeComboItemStyle();
 
-    private static Style MakeComboItemStyle()
+    private static Style MakeComboItemStyle() => MakeComboItemStyle(Foreground, Selected, AccentDeep);
+
+    private static Style MakeComboItemStyle(Brush foreground, Brush hover, Brush selected)
     {
         var border = new FrameworkElementFactory(typeof(Border));
         border.SetBinding(Border.BackgroundProperty, new Binding("Background") { RelativeSource = RelativeSource.TemplatedParent });
@@ -275,13 +318,13 @@ internal static class TesselTheme
         border.AppendChild(content);
         var s = new Style(typeof(ComboBoxItem));
         s.Setters.Add(new Setter(Control.TemplateProperty, new ControlTemplate(typeof(ComboBoxItem)) { VisualTree = border }));
-        s.Setters.Add(new Setter(Control.ForegroundProperty, Foreground));
+        s.Setters.Add(new Setter(Control.ForegroundProperty, foreground));
         s.Setters.Add(new Setter(Control.BackgroundProperty, Brushes.Transparent));
         var hot = new Trigger { Property = ComboBoxItem.IsHighlightedProperty, Value = true };
-        hot.Setters.Add(new Setter(Control.BackgroundProperty, Selected));
+        hot.Setters.Add(new Setter(Control.BackgroundProperty, hover));
         s.Triggers.Add(hot);
         var sel = new Trigger { Property = ComboBoxItem.IsSelectedProperty, Value = true };
-        sel.Setters.Add(new Setter(Control.BackgroundProperty, AccentDeep));
+        sel.Setters.Add(new Setter(Control.BackgroundProperty, selected));
         s.Triggers.Add(sel);
         return s;
     }

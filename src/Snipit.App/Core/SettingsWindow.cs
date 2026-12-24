@@ -33,6 +33,9 @@ internal sealed class SettingsWindow : Window
     private readonly ComboBox _format = new(), _target = new(), _delay = new(), _matte = new(), _effect = new(), _launcherStyle = new();
     private readonly ComboBox _ocrEngine = new();
     private readonly RadialLayoutEditor _radialEditor;
+    private readonly SettingsChrome _chrome;
+    private readonly ComboBox _theme = new(), _accent = new();
+    private readonly ContentControl _appearancePreview = new() { Margin = new Thickness(0, 12, 0, 0), IsHitTestVisible = false, Focusable = false };
     private readonly TextBox _lensFolder = new();
     private readonly CheckBox _startAtLogin = new() { Content = "Start at login" };
     private readonly bool? _initialStartAtLogin;
@@ -46,6 +49,7 @@ internal sealed class SettingsWindow : Window
     public SettingsWindow(Preferences prefs, Func<Preferences, string?> apply, HotkeyManager hotkeys, Func<string?> retryHotkey, Action<string>? warn = null)
     {
         _prefs = prefs; _apply = apply; _warn = warn;
+        _chrome = new(prefs.LauncherTheme, prefs.LauncherAccent);
         _hotkeys = hotkeys; _retryHotkey = retryHotkey;
         _hotkeyChoice.ItemsSource = CaptureHotkey.Choices.Select(c => c.Name).ToArray();
         _hotkeyChoice.SelectedItem = CaptureHotkey.Parse(prefs.LauncherHotkey).Name;
@@ -57,7 +61,7 @@ internal sealed class SettingsWindow : Window
         AutomationProperties.SetLiveSetting(_hotkeyStatus, AutomationLiveSetting.Polite);
         _testHotkey.Click += (_, _) =>
         {
-            if (_hotkeys.Session.Delivery == HotkeyDelivery.Testing) _hotkeys.CancelTest();
+            if (_hotkeys.Session.Delivery == HotkeyDelivery.Testing) _hotkeys.CancelByUser();
             else if (IsActive) _hotkeys.BeginTest();
         };
         _registerHotkey.Click += (_, _) =>
@@ -67,7 +71,7 @@ internal sealed class SettingsWindow : Window
             RefreshHotkeys();
         };
         _hotkeys.StatusChanged += RefreshHotkeys;
-        Deactivated += (_, _) => _hotkeys.CancelTest();
+        Deactivated += (_, _) => _hotkeys.InterruptTest();
         Closed += (_, _) => { _hotkeys.StatusChanged -= RefreshHotkeys; _hotkeys.CancelTest(); };
         RefreshHotkeys();
         Title = "Snipit settings";
@@ -87,7 +91,18 @@ internal sealed class SettingsWindow : Window
         _launcherStyle.ItemsSource = new[] { "Radial menu (at pointer)", "Classic capture bar" };
         _launcherStyle.SelectedIndex = LauncherActions.SanitizeStyle(prefs.CaptureLauncherStyle) == LauncherActions.Bar ? 1 : 0;
         _launcherStyle.ToolTip = "Choose the launcher used by Capture and Print Screen. Customize the tools in the Radial menu section. Quick Mode still captures immediately.";
-        _radialEditor = new RadialLayoutEditor(prefs.RadialToolIds);
+        _radialEditor = new RadialLayoutEditor(prefs.RadialToolIds, prefs.RadialOuterCount, prefs.LauncherTheme, prefs.LauncherAccent);
+        _theme.ItemsSource = LauncherAppearance.Themes;
+        AutomationProperties.SetName(_theme, "Theme");
+        _theme.SelectedItem = LauncherAppearance.Theme(prefs.LauncherTheme);
+        _theme.ToolTip = "Dark, Light, or use the Windows app appearance when opening a Snipit launcher or Settings.";
+        _accent.ItemsSource = LauncherAppearance.Accents;
+        AutomationProperties.SetName(_accent, "Accent color");
+        _accent.SelectedItem = LauncherAppearance.Accent(prefs.LauncherAccent);
+        _accent.ToolTip = "Choose a readable accent for launcher selections and Settings. High Contrast always uses Windows colors.";
+        _theme.SelectionChanged += (_, _) => RefreshAppearancePreview();
+        _accent.SelectionChanged += (_, _) => RefreshAppearancePreview();
+        RefreshAppearancePreview();
         _matte.ItemsSource = new[] { "Transparent", "Black", "White" };
         _effect.ItemsSource = AutoEffects.All;
         _ocrEngine.ItemsSource = new[] { "Windows OCR", "LensText" };
@@ -149,36 +164,39 @@ internal sealed class SettingsWindow : Window
         _dim.Value = prefs.DimmerOpacity * 100; _dim.ToolTip = "How dark the screen gets while picking.";
 
         Content = BuildLayout(startupWarning is null ? startupHelp : null);
-        TesselTheme.Apply(this);
-        if (!SystemParameters.HighContrast)
+        TesselTheme.ApplySettings(this, _chrome);
+        RefreshAppearancePreview();
+    }
+
+    private void RefreshAppearancePreview()
+    {
+        string theme = LauncherAppearance.Theme(_theme.SelectedItem as string);
+        string accent = LauncherAppearance.Accent(_accent.SelectedItem as string);
+        var palette = new CompanionPalette(theme, accent);
+        _radialEditor.PreviewAppearance(theme, accent);
+        var stack = new StackPanel();
+        stack.Children.Add(new TextBlock { Text = "Snipit  ·  Preview", FontSize = 15,
+            FontWeight = FontWeights.SemiBold, Foreground = palette.Text, Tag = "keep", Margin = new Thickness(0, 0, 0, 8) });
+        stack.Children.Add(new Border
         {
-            Background = SettingsChrome.Background;
-            Foreground = SettingsChrome.Ink;
-            foreach (var textBox in new[] { _folder, _filePattern, _folderPattern, _fixW, _fixH, _interval, _extEditor, _ffmpeg, _lensFolder })
-            {
-                textBox.Background = SettingsChrome.Panel;
-                textBox.Foreground = SettingsChrome.Ink;
-                textBox.BorderBrush = SettingsChrome.Edge;
-                textBox.SelectionBrush = SettingsChrome.Selected;
-                textBox.GotKeyboardFocus += (_, _) => textBox.BorderBrush = SettingsChrome.Accent;
-                textBox.LostKeyboardFocus += (_, _) => textBox.BorderBrush = SettingsChrome.Edge;
-            }
-            foreach (var combo in new[] { _format, _target, _delay, _matte, _effect, _wfCapture, _wfRecording, _ocrEngine, _launcherStyle, _hotkeyChoice })
-            {
-                combo.Background = SettingsChrome.Panel;
-                combo.Foreground = SettingsChrome.Ink;
-                combo.BorderBrush = SettingsChrome.Edge;
-            }
-            _useLast.Style = _wfManage.Style = _testHotkey.Style = _finishHotkeyTest.Style = _registerHotkey.Style = SettingsChrome.ButtonStyle;
-        }
+            Background = palette.Selection, CornerRadius = new CornerRadius(6), Padding = new Thickness(10, 7, 10, 7),
+            Child = new TextBlock { Text = "Capture", Foreground = palette.SelectionText, Tag = "keep" },
+        });
+        stack.Children.Add(new TextBlock { Text = "Region   •   Window   •   Text Capture",
+            Foreground = palette.Text, Tag = "keep", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(8, 9, 0, 4) });
+        _appearancePreview.Content = new Border
+        {
+            Background = palette.Surface, BorderBrush = palette.Edge, BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(10), Padding = new Thickness(12), Child = stack,
+        };
     }
 
     private Grid BuildLayout(string? startupHelp)
     {
         bool highContrast = SystemParameters.HighContrast;
-        Brush rail = highContrast ? SystemColors.WindowBrush : SettingsChrome.Rail;
-        Brush panel = highContrast ? SystemColors.WindowBrush : SettingsChrome.Panel;
-        Brush edge = highContrast ? SystemColors.WindowTextBrush : SettingsChrome.Edge;
+        Brush rail = highContrast ? SystemColors.WindowBrush : _chrome.Rail;
+        Brush panel = highContrast ? SystemColors.WindowBrush : _chrome.Panel;
+        Brush edge = highContrast ? SystemColors.WindowTextBrush : _chrome.Edge;
 
         var heading = new TextBlock { Text = "Settings", FontSize = 22, FontWeight = FontWeights.SemiBold };
         AutomationProperties.SetHeadingLevel(heading, AutomationHeadingLevel.Level1);
@@ -193,7 +211,7 @@ internal sealed class SettingsWindow : Window
         AutomationProperties.SetName(navigation, "Settings sections");
         ScrollViewer.SetHorizontalScrollBarVisibility(navigation, ScrollBarVisibility.Disabled);
         ScrollViewer.SetVerticalScrollBarVisibility(navigation, ScrollBarVisibility.Auto);
-        if (!highContrast) navigation.ItemContainerStyle = SettingsChrome.NavigationItemStyle;
+        if (!highContrast) navigation.ItemContainerStyle = _chrome.NavigationItemStyle;
 
         var pageHost = new Grid();
         var pages = new List<UIElement>();
@@ -219,7 +237,7 @@ internal sealed class SettingsWindow : Window
         {
             general.Children.Add(new TextBlock
             {
-                Text = startupHelp, Foreground = highContrast ? SystemColors.WindowTextBrush : SettingsChrome.Muted,
+                Text = startupHelp, Foreground = highContrast ? SystemColors.WindowTextBrush : _chrome.Muted,
                 Tag = "keep", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(24, 0, 0, 8),
             });
         }
@@ -241,7 +259,7 @@ internal sealed class SettingsWindow : Window
         hotkeys.Children.Add(new TextBlock
         {
             Text = "The shortcut opens your selected launcher. Quick Mode still captures immediately. Select a different shortcut and Save to apply it.",
-            Foreground = highContrast ? SystemColors.WindowTextBrush : SettingsChrome.Muted, Tag = "keep",
+            Foreground = highContrast ? SystemColors.WindowTextBrush : _chrome.Muted, Tag = "keep",
             TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 12),
         });
         hotkeys.Children.Add(FormRows(("Capture shortcut", _hotkeyChoice)));
@@ -260,6 +278,15 @@ internal sealed class SettingsWindow : Window
         AddPage("Output", FormRows(("Output folder", _folder), ("Image format", _format),
             ("File name pattern", _filePattern), ("Subfolder pattern", _folderPattern), ("FFmpeg override", _ffmpeg)));
         AddPage("Workflows", FormRows(("After capture", _wfCapture), ("After recording", _wfRecording), (null, _wfManage)));
+        var appearance = new StackPanel();
+        appearance.Children.Add(new TextBlock
+        {
+            Text = "Personalize the radial menu, classic capture bar, tray command palette and Settings. Preview your choices here; Save applies them the next time a surface opens. Editor and capture overlays retain their own colors. Windows High Contrast takes precedence.",
+            TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 10),
+        });
+        appearance.Children.Add(FormRows(("Theme", _theme), ("Accent color", _accent)));
+        appearance.Children.Add(_appearancePreview);
+        AddPage("Appearance", appearance);
 
         var scroll = new ScrollViewer
         {
@@ -292,8 +319,8 @@ internal sealed class SettingsWindow : Window
         if (!highContrast)
         {
             ok.Tag = cancel.Tag = "keep";
-            ok.Style = SettingsChrome.PrimaryButtonStyle;
-            cancel.Style = SettingsChrome.ButtonStyle;
+            ok.Style = _chrome.PrimaryButtonStyle;
+            cancel.Style = _chrome.ButtonStyle;
         }
         ok.Click += (_, _) => Commit();
         cancel.Click += (_, _) => Close();
@@ -303,7 +330,7 @@ internal sealed class SettingsWindow : Window
         buttons.Children.Add(ok);
         var footerContent = new StackPanel();
         _error.Margin = new Thickness(0, 0, 0, 8);
-        _error.Foreground = highContrast ? SystemColors.WindowTextBrush : SettingsChrome.Danger;
+        _error.Foreground = highContrast ? SystemColors.WindowTextBrush : _chrome.Danger;
         _error.Tag = "keep";
         footerContent.Children.Add(_error);
         footerContent.Children.Add(buttons);
@@ -337,8 +364,10 @@ internal sealed class SettingsWindow : Window
         _finishHotkeyTest.Visibility = resultActive ? Visibility.Visible : Visibility.Collapsed;
         if (resultActive) _hotkeyStatus.Text += "\nTest result active. The capture shortcut is paused until you finish the test or leave this page.";
         _registerHotkey.IsEnabled = session.Delivery != HotkeyDelivery.Testing && !session.CleanupId.HasValue &&
-            (!session.ActiveId.HasValue || session.Delivery == HotkeyDelivery.TimedOut || _hotkeys.OverrideWarning is not null);
+            (!session.ActiveId.HasValue || session.Delivery is HotkeyDelivery.TimedOut or HotkeyDelivery.Interrupted || _hotkeys.OverrideWarning is not null);
         _hotkeyAdvice.Text = "Registration alone does not prove the key reaches Snipit. Test it here if it does not open the menu.";
+        if (session.Delivery == HotkeyDelivery.Interrupted)
+            _hotkeyAdvice.Text = "Return to this window and test again, or finish the test to resume capture. If another capture tool opened when you pressed the shortcut, review its shortcut settings. Snipit does not monitor other keys or identify which app received them.";
         if (session.Delivery == HotkeyDelivery.HandedBack && session.Choice.Name == CaptureHotkey.Default)
             _hotkeyAdvice.Text = "To return Print Screen to Snipit, open Windows Settings > Accessibility > Keyboard and turn the Print Screen screen-snipping switch off. Return here, select Retry current shortcut, then test again.";
         if (session.Delivery is HotkeyDelivery.RegistrationFailed or HotkeyDelivery.TimedOut)
@@ -458,7 +487,10 @@ internal sealed class SettingsWindow : Window
         p.FullScreenTarget = _target.SelectedIndex == 1 ? "AllMonitors" : "CurrentMonitor";
         p.LauncherHotkey = _hotkeyChoice.SelectedItem as string ?? CaptureHotkey.Default;
         p.CaptureLauncherStyle = _launcherStyle.SelectedIndex == 1 ? LauncherActions.Bar : LauncherActions.Radial;
+        p.RadialOuterCount = _radialEditor.OuterCount;
         p.RadialToolIds = _radialEditor.ToolIds;
+        p.LauncherTheme = LauncherAppearance.Theme(_theme.SelectedItem as string);
+        p.LauncherAccent = LauncherAppearance.Accent(_accent.SelectedItem as string);
         p.DefaultDelaySeconds = (int)_delay.SelectedItem;
         p.MatteColor = (string)_matte.SelectedItem;
         p.ShowToasts = _toasts.IsChecked == true;
