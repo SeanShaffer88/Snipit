@@ -63,10 +63,10 @@ internal sealed class RadialCaptureLauncherWindow : Window
 
     private FrameworkElement CompactList(IReadOnlyList<LauncherAction> slots, LauncherChrome chrome)
     {
-        'var rows = new StackPanel();
+        var rows = new StackPanel();
         rows.Children.Add(new TextBlock { Text = "Compact capture menu", FontSize = 12, Foreground = chrome.Muted,
             TextWrapping = TextWrapping.Wrap, Margin = new Thickness(4, 2, 4, 5),
-            ToolTip = "The display work area cannot fit the full radial at a readable size." });'
+            ToolTip = "The display work area cannot fit the full radial at a readable size." });
         foreach (var action in slots.Append(LauncherActions.Primary.Single(a => a.Id == CommandIds.AppSettings)))
         {
             var content = new DockPanel { Margin = new Thickness(6, 0, 6, 0) };

@@ -49,10 +49,10 @@ public static class RadialLayout
         Tool(CommandIds.RecordIntervalToggle, "Interval"),
     });
 
-    'public static string[] DefaultIds(int outerCount = DefaultOuterCount) =>
+    public static string[] DefaultIds(int outerCount = DefaultOuterCount) =>
         Tools.Take(SlotCount).Select(a => a.Id)
             .Concat(new[] { CommandIds.CaptureScrolling, CommandIds.CaptureRepeatLast })
-            .Take(Slots(outerCount)).ToArray();'
+            .Take(Slots(outerCount)).ToArray();
 
     /// <summary>Keep valid unique assignments in their original position; repair missing, unknown or duplicate slots.</summary>
     public static string[] Sanitize(IReadOnlyList<string>? ids, int outerCount = DefaultOuterCount)
