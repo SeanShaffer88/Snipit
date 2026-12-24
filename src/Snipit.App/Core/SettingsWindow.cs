@@ -10,9 +10,18 @@ namespace Snipit;
 /// <summary>Every user-facing option (charter: toggles for everything, tooltip on every control).</summary>
 internal sealed class SettingsWindow : Window
 {
-    private readonly Preferences _prefs;
+    private Preferences _prefs;
     private readonly Func<Preferences, string?> _apply;
     private readonly Action<string>? _warn;
+    private readonly HotkeyManager _hotkeys;
+    private readonly Func<string?> _retryHotkey;
+    private readonly ComboBox _hotkeyChoice = new();
+    private readonly TextBlock _hotkeyStatus = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 8) };
+    private readonly TextBlock _hotkeyAdvice = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 8) };
+    private readonly Button _testHotkey = new() { Content = "Test current shortcut", Padding = new Thickness(8, 4, 8, 4) };
+    private readonly Button _finishHotkeyTest = new() { Content = "Finish test and resume capture", Padding = new Thickness(8, 4, 8, 4), Margin = new Thickness(0, 6, 0, 0), Visibility = Visibility.Collapsed };
+    private readonly Button _registerHotkey = new() { Content = "Retry current shortcut", Padding = new Thickness(8, 4, 8, 4), Margin = new Thickness(0, 6, 0, 0) };
+    private ListBox? _settingsNavigation;
     private readonly TextBox _folder = new(), _fixW = new(), _fixH = new(), _interval = new(), _extEditor = new(), _ffmpeg = new();
     private readonly TextBox _filePattern = new() { MaxLength = NamePattern.MaxLength }, _folderPattern = new() { MaxLength = NamePattern.MaxLength };
     private readonly TextBlock _presetInfo = new() { VerticalAlignment = VerticalAlignment.Center };
@@ -34,9 +43,33 @@ internal sealed class SettingsWindow : Window
     private readonly Slider _dim = new() { Minimum = 20, Maximum = 90, MaxWidth = 200, TickFrequency = 10, IsSnapToTickEnabled = false };
     private readonly TextBlock _error = new() { Foreground = TesselTheme.Danger, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0) };
 
-    public SettingsWindow(Preferences prefs, Func<Preferences, string?> apply, Action<string>? warn = null)
+    public SettingsWindow(Preferences prefs, Func<Preferences, string?> apply, HotkeyManager hotkeys, Func<string?> retryHotkey, Action<string>? warn = null)
     {
         _prefs = prefs; _apply = apply; _warn = warn;
+        _hotkeys = hotkeys; _retryHotkey = retryHotkey;
+        _hotkeyChoice.ItemsSource = CaptureHotkey.Choices.Select(c => c.Name).ToArray();
+        _hotkeyChoice.SelectedItem = CaptureHotkey.Parse(prefs.LauncherHotkey).Name;
+        _hotkeyChoice.ToolTip = "Select one capture shortcut, then Save. Print Screen is the default.";
+        _testHotkey.ToolTip = "Tests only the currently registered shortcut, without taking a screenshot.";
+        _finishHotkeyTest.ToolTip = "Dismiss the diagnostic result and resume normal capture shortcut behavior.";
+        _finishHotkeyTest.Click += (_, _) => _hotkeys.CancelTest();
+        _registerHotkey.ToolTip = "Release and register the saved shortcut again, without changing other settings.";
+        AutomationProperties.SetLiveSetting(_hotkeyStatus, AutomationLiveSetting.Polite);
+        _testHotkey.Click += (_, _) =>
+        {
+            if (_hotkeys.Session.Delivery == HotkeyDelivery.Testing) _hotkeys.CancelTest();
+            else if (IsActive) _hotkeys.BeginTest();
+        };
+        _registerHotkey.Click += (_, _) =>
+        {
+            string? warning = _retryHotkey();
+            SetError(warning);
+            RefreshHotkeys();
+        };
+        _hotkeys.StatusChanged += RefreshHotkeys;
+        Deactivated += (_, _) => _hotkeys.CancelTest();
+        Closed += (_, _) => { _hotkeys.StatusChanged -= RefreshHotkeys; _hotkeys.CancelTest(); };
+        RefreshHotkeys();
         Title = "Snipit settings";
         Rect workArea = SystemParameters.WorkArea;
         Width = Math.Min(640, workArea.Width);
@@ -130,13 +163,13 @@ internal sealed class SettingsWindow : Window
                 textBox.GotKeyboardFocus += (_, _) => textBox.BorderBrush = SettingsChrome.Accent;
                 textBox.LostKeyboardFocus += (_, _) => textBox.BorderBrush = SettingsChrome.Edge;
             }
-            foreach (var combo in new[] { _format, _target, _delay, _matte, _effect, _wfCapture, _wfRecording, _ocrEngine, _launcherStyle })
+            foreach (var combo in new[] { _format, _target, _delay, _matte, _effect, _wfCapture, _wfRecording, _ocrEngine, _launcherStyle, _hotkeyChoice })
             {
                 combo.Background = SettingsChrome.Panel;
                 combo.Foreground = SettingsChrome.Ink;
                 combo.BorderBrush = SettingsChrome.Edge;
             }
-            _useLast.Style = _wfManage.Style = SettingsChrome.ButtonStyle;
+            _useLast.Style = _wfManage.Style = _testHotkey.Style = _finishHotkeyTest.Style = _registerHotkey.Style = SettingsChrome.ButtonStyle;
         }
     }
 
@@ -156,6 +189,7 @@ internal sealed class SettingsWindow : Window
             BorderThickness = new Thickness(0), Background = rail, Padding = new Thickness(7, 10, 7, 10),
             HorizontalContentAlignment = HorizontalAlignment.Stretch,
         };
+        _settingsNavigation = navigation;
         AutomationProperties.SetName(navigation, "Settings sections");
         ScrollViewer.SetHorizontalScrollBarVisibility(navigation, ScrollBarVisibility.Disabled);
         ScrollViewer.SetVerticalScrollBarVisibility(navigation, ScrollBarVisibility.Auto);
@@ -206,9 +240,20 @@ internal sealed class SettingsWindow : Window
         var hotkeys = new StackPanel();
         hotkeys.Children.Add(new TextBlock
         {
-            Text = "Print Screen opens the selected capture launcher. Turn on Quick Mode in the tray menu to capture immediately.",
+            Text = "The shortcut opens your selected launcher. Quick Mode still captures immediately. Select a different shortcut and Save to apply it.",
             Foreground = highContrast ? SystemColors.WindowTextBrush : SettingsChrome.Muted, Tag = "keep",
             TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 12),
+        });
+        hotkeys.Children.Add(FormRows(("Capture shortcut", _hotkeyChoice)));
+        hotkeys.Children.Add(_hotkeyStatus);
+        hotkeys.Children.Add(_testHotkey);
+        hotkeys.Children.Add(_finishHotkeyTest);
+        hotkeys.Children.Add(_registerHotkey);
+        hotkeys.Children.Add(_hotkeyAdvice);
+        hotkeys.Children.Add(new TextBlock
+        {
+            Text = "Capture is always available from the tray menu, even when the keyboard shortcut is unavailable.",
+            TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0),
         });
         AddPage("Hotkeys", hotkeys);
         AddPage("Editor", FormRows(("Auto effect", _effect), ("External editor", _extEditor)));
@@ -227,6 +272,7 @@ internal sealed class SettingsWindow : Window
         navigation.SelectionChanged += (_, _) =>
         {
             if (navigation.SelectedIndex < 0) return;
+            if (navigation.SelectedItem as string != "Hotkeys") _hotkeys.CancelTest();
             if (visiblePage is not null) visiblePage.Visibility = Visibility.Collapsed;
             visiblePage = pages[navigation.SelectedIndex];
             visiblePage.Visibility = Visibility.Visible;
@@ -273,6 +319,53 @@ internal sealed class SettingsWindow : Window
         root.Children.Add(body);
         root.Children.Add(footer);
         return root;
+    }
+
+    public void ShowHotkeys()
+    {
+        if (_settingsNavigation is not null) _settingsNavigation.SelectedItem = "Hotkeys";
+    }
+
+    private void RefreshHotkeys()
+    {
+        var session = _hotkeys.Session;
+        _hotkeyStatus.Text = _hotkeys.OverrideWarning is { } warning ? session.Status + "\n" + warning : session.Status;
+        _testHotkey.IsEnabled = session.ActiveId.HasValue && !session.CleanupId.HasValue;
+        _testHotkey.Content = session.Delivery == HotkeyDelivery.Testing ? "Cancel shortcut test" :
+            session.DiagnosticActive ? "Test again" : "Test current shortcut";
+        bool resultActive = session.DiagnosticActive && session.Delivery != HotkeyDelivery.Testing;
+        _finishHotkeyTest.Visibility = resultActive ? Visibility.Visible : Visibility.Collapsed;
+        if (resultActive) _hotkeyStatus.Text += "\nTest result active. The capture shortcut is paused until you finish the test or leave this page.";
+        _registerHotkey.IsEnabled = session.Delivery != HotkeyDelivery.Testing && !session.CleanupId.HasValue &&
+            (!session.ActiveId.HasValue || session.Delivery == HotkeyDelivery.TimedOut || _hotkeys.OverrideWarning is not null);
+        _hotkeyAdvice.Text = "Registration alone does not prove the key reaches Snipit. Test it here if it does not open the menu.";
+        if (session.Delivery == HotkeyDelivery.HandedBack && session.Choice.Name == CaptureHotkey.Default)
+            _hotkeyAdvice.Text = "To return Print Screen to Snipit, open Windows Settings > Accessibility > Keyboard and turn the Print Screen screen-snipping switch off. Return here, select Retry current shortcut, then test again.";
+        if (session.Delivery is HotkeyDelivery.RegistrationFailed or HotkeyDelivery.TimedOut)
+        {
+            _hotkeyAdvice.Text = "Snipit cannot identify the blocking app. Check any other capture utility's shortcut settings.";
+            if (session.Choice.Name == CaptureHotkey.Default)
+            {
+                _hotkeyAdvice.Text += "\nFor Print Screen: first use Give Print Screen back in the Snipit tray menu to restore Snipit's saved Windows setting. Then open Windows Settings > Accessibility > Keyboard and turn the Print Screen screen-snipping switch off. Return here and select Retry current shortcut, then test again. If Windows still intercepts it, choose an alternate shortcut or use tray Capture.";
+                // A matching name in this session is a hint only, not an identity or ownership check.
+                if (CurrentSessionTopbar())
+                    _hotkeyAdvice.Text += " A process named topbar is running in this session.";
+                _hotkeyAdvice.Text += " If you use WinRust, check Bar settings > Screenshots > Intercept Win+Shift+S / PrtSc. Snipit does not change those settings.";
+            }
+        }
+    }
+
+    private static bool CurrentSessionTopbar()
+    {
+        try
+        {
+            using var self = System.Diagnostics.Process.GetCurrentProcess();
+            var candidates = System.Diagnostics.Process.GetProcessesByName("topbar");
+            try { return candidates.Any(p => p.SessionId == self.SessionId); }
+            finally { foreach (var p in candidates) p.Dispose(); }
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception or NotSupportedException)
+        { return false; }
     }
 
     private static void AddToggle(Panel panel, CheckBox toggle)
@@ -363,6 +456,7 @@ internal sealed class SettingsWindow : Window
         p.CaptureWorkflow = SelectedWorkflow(_wfCapture);
         p.RecordingWorkflow = SelectedWorkflow(_wfRecording);
         p.FullScreenTarget = _target.SelectedIndex == 1 ? "AllMonitors" : "CurrentMonitor";
+        p.LauncherHotkey = _hotkeyChoice.SelectedItem as string ?? CaptureHotkey.Default;
         p.CaptureLauncherStyle = _launcherStyle.SelectedIndex == 1 ? LauncherActions.Bar : LauncherActions.Radial;
         p.RadialToolIds = _radialEditor.ToolIds;
         p.DefaultDelaySeconds = (int)_delay.SelectedItem;
@@ -386,13 +480,26 @@ internal sealed class SettingsWindow : Window
         { iv = _prefs.IntervalSeconds; problems.Add($"Interval must be {IntervalPlan.MinSeconds} to {IntervalPlan.MaxSeconds} seconds — kept {iv}."); }
         p.FixedWidth = fw; p.FixedHeight = fh; p.IntervalSeconds = iv;
         string? warning = _apply(p);
-        if (warning is not null) problems.Add(warning);
+        // The apply callback retains the old shortcut on conflict and saves other edits.
+        // If this dialog stays open, use the now-current copy for subsequent saves.
+        _prefs = p.Clone();
+        if (warning is not null)
+        {
+            problems.Add(warning);
+            _hotkeyChoice.SelectedItem = _prefs.LauncherHotkey;
+        }
         bool startAtLogin = _startAtLogin.IsChecked == true;
         if (_initialStartAtLogin is bool initial && startAtLogin != initial
             && StartAtLogin.SetEnabled(startAtLogin) is { } startupWarning)
         {
             problems.Add(startupWarning);
-            SetError("Settings saved, with notes: " + string.Join(" ", problems));
+            SetError(string.Join(" ", problems));
+            return;
+        }
+        if (warning is not null)
+        {
+            // Leave the error visible even with notifications off.
+            SetError(string.Join(" ", problems));
             return;
         }
         if (problems.Count > 0)

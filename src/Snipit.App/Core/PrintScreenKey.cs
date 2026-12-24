@@ -6,8 +6,9 @@ namespace Snipit;
 /// <summary>
 /// The Windows switch that gives the Print Screen key to Snipping Tool:
 /// HKCU\Control Panel\Keyboard, DWORD PrintScreenKeyForSnippingEnabled
-/// (1 = Snipping Tool gets the key, 0 = the key is free for apps to register
-/// as a hotkey). Read returns null when the value does not exist.
+/// (1 = Snipping Tool preference enabled, 0 = disabled). A registry write
+/// does not prove the Windows shell has applied the preference or delivers
+/// the chord. Read returns null when the value does not exist.
 /// </summary>
 internal static class PrintScreenKey
 {
@@ -32,14 +33,7 @@ internal static class PrintScreenKey
     /// Gives the key back using the recorded state in <paramref name="prefs"/> and clears that record.
     /// Returns false (and touches nothing) when no override is recorded. The caller saves prefs.
     /// </summary>
-    public static bool Restore(Preferences prefs)
-    {
-        if (!prefs.PrintScreenPriorRecorded) return false;
-        Write(Prior(prefs.PrintScreenSnippingPrior));
-        prefs.PrintScreenPriorRecorded = false;
-        prefs.PrintScreenSnippingPrior = -1;
-        return true;
-    }
+    public static bool Restore(Preferences prefs) => PrintScreenRecovery.Restore(prefs, Write);
 
     /// <summary>
     /// Crash / kill / logoff path: reads the settings file itself, restores, saves. Safe to call any

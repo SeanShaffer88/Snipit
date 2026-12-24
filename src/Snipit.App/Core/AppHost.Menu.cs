@@ -33,6 +33,16 @@ internal sealed partial class AppHost
     {
         m.Items.Clear();
         bool first = true;
+        if (_hotkeys.HasIssue)
+        {
+            var help = new WinForms.ToolStripMenuItem("Shortcut issue - open Hotkeys")
+            {
+                ToolTipText = _hotkeys.OverrideWarning ?? _hotkeys.Session.Status,
+            };
+            help.Click += (_, _) => ShowSettings(hotkeys: true);
+            m.Items.Add(help);
+            m.Items.Add(new WinForms.ToolStripSeparator());
+        }
         foreach (string category in _commands.Categories)
         {
             // The tray menu is decoupled from the panel: it keeps only the quick actions (the
@@ -94,7 +104,7 @@ internal sealed partial class AppHost
         _commands.Register(new CommandDef(CommandIds.CaptureMenu, CaptureLauncherWindow.MenuCaptureLabel, cap,
             "Select an area. Open the menu during the countdown."), CaptureMenuAsync);
         _commands.Register(new CommandDef(CommandIds.CaptureQuickModeToggle, "Quick Mode", cap,
-            "Print Screen immediately captures the full-screen target set in Settings and copies and saves the image."),
+            "The capture shortcut immediately captures the full-screen target set in Settings and copies and saves the image."),
             ToggleQuickMode, isToggle: true, isChecked: () => _prefs.QuickMode);
         _commands.Register(new CommandDef(CommandIds.CaptureText, "Copy text from screen…", cap,
             "Drag a box around on-screen text: Snipit reads it with the built-in OCR and opens it for selecting and copying."), CaptureTextAsync);
@@ -115,8 +125,8 @@ internal sealed partial class AppHost
             "Capture the same screen rectangle as the previous capture."), CaptureRepeatLastAsync);
         _commands.Register(new CommandDef(CommandIds.CapturePresetRegion, "Capture preset region", cap,
             "Capture the preset region set in Settings."), CapturePresetAsync);
-        _commands.Register(new CommandDef(CommandIds.CapturePrintScreen, "Print Screen", cap,
-            "The Print Screen hotkey: close the launcher or cancel the active capture, capture instantly in Quick Mode, or open the selected launcher."), RunPrintScreenCommand);
+        _commands.Register(new CommandDef(CommandIds.CapturePrintScreen, "Capture shortcut", cap,
+            "The configured hotkey: close the launcher or cancel the active capture, capture instantly in Quick Mode, or open the selected launcher."), RunPrintScreenCommand);
 
         _commands.Register(new CommandDef(CommandIds.RecordScreen, "Record screen…", rec,
             "Record a monitor (or the last capture region) to an MP4 video."), () => ShowRecorder());
@@ -153,7 +163,7 @@ internal sealed partial class AppHost
         _commands.Register(new CommandDef(CommandIds.AppHideTray, "Hide tray icon", app,
             "Hide the tray icon. Run Snipit again (for example from the Start menu) to bring it back."), HideTrayIcon);
         _commands.Register(new CommandDef(CommandIds.AppPrintScreenBack, "Give Print Screen back", app,
-            "Hand the Print Screen key back to Windows now (Snipping Tool). Snipit takes it again the next time it starts."), GivePrintScreenBack);
+            "Hand Print Screen back to Windows now. A configured alternate shortcut remains active."), GivePrintScreenBack);
         _commands.Register(new CommandDef(CommandIds.AppExit, "Exit", app,
             "Quit Snipit. Print Screen goes back to what it did before."),
             () => Application.Current.Shutdown());

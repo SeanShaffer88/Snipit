@@ -101,31 +101,12 @@ internal sealed partial class AppHost : IDisposable
         _showWait = ThreadPool.RegisterWaitForSingleObject(_showSignal, (_, _) =>
             Application.Current?.Dispatcher.InvokeAsync(() => { if (!_upgradeClosing) { RestoreTrayIcon(); ShowSettings(); } }),
             null, Timeout.Infinite, executeOnlyOnce: false);
-        // Print Screen is Snipit's only global hotkey, unconditionally (owner
-        // direction, 2026-11-13 — no other hotkeys, no setting, no conflict errors):
-        // the Windows "Print Screen opens Snipping Tool" switch is turned off for
-        // as long as Snipit runs, and Dispose restores it on exit. The switch's
-        // original state is recorded once and kept across runs, so a crash cannot
-        // make a later start mistake the leftover override for the original state.
-        try
-        {
-            if (!_prefs.PrintScreenPriorRecorded)
-            {
-                _prefs.PrintScreenSnippingPrior = PrintScreenKey.Read() ?? -1;
-                _prefs.PrintScreenPriorRecorded = true;
-                SavePrefs();
-            }
-            else if (portableChanged) SavePrefs(); // remember the current package before it can be relocated
-            PrintScreenKey.Write(0);   // assert every start: the switch may have been flipped back outside Snipit
-        }
-        catch (Exception ex) { Log.Error("Could not apply the Print Screen override", ex); }
-
-        _hotkeys.HotkeyPressed += id =>
-        {
-            if (id != HotkeyManager.IdMenu) return;
-            _commands.Run(CommandIds.CapturePrintScreen);
-        };
-        _hotkeys.RegisterPrintScreen();
+        _hotkeys.HotkeyPressed += () => _commands.Run(CommandIds.CapturePrintScreen);
+        _hotkeys.StatusChanged += UpdateHotkeyStatus;
+        // Use precisely the same staging and rollback path for startup, retry and Settings.
+        string? shortcutWarning = ChangeShortcut(_prefs.LauncherHotkey);
+        if (shortcutWarning is not null) Log.Warn(shortcutWarning);
+        if (portableChanged) SavePrefs();
         // Standard MSI upgrades ask this hidden window for a busy-checked,
         // cooperative close; an ambiguous or busy app remains running.
         _closeSignal = ShutdownSignal.TryCreate(() => Application.Current?.Dispatcher.BeginInvoke(() =>

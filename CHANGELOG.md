@@ -4,6 +4,18 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [S
 
 ## [Unreleased]
 
+## [0.48.0]
+
+### Added
+
+- **Settings > Hotkeys** shows whether Windows registered the capture shortcut. If registration fails, a persistent tray hint points to actionable guidance; Capture remains available from the tray.
+- Test the current shortcut for up to eight seconds without taking a screenshot. The result pauses the shortcut until dismissed or the Hotkeys page loses focus. A timeout does not prove another app intercepted the key. WinRust troubleshooting is advisory; Snipit does not change third-party settings.
+- Keep Print Screen as the default or select Ctrl+Shift+F8, F9, F10 or F11. If Windows refuses the selected replacement, keep the previous shortcut choice rather than silently replacing it.
+
+### Fixed
+
+- Record the original Windows Print Screen setting before taking the default shortcut, and restore it when changing to an alternative, handing back the key, or failing to register Print Screen. If Windows cannot release a rejected shortcut, report that restart is required rather than claiming successful cleanup.
+
 ## [0.47.0]
 
 ### Added

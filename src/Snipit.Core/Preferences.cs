@@ -20,6 +20,8 @@ public sealed class Preferences
     public int IntervalSeconds { get; set; } = 5;
     public string FullScreenTarget { get; set; } = "CurrentMonitor";
     public bool QuickMode { get; set; }
+    [JsonConverter(typeof(CaptureHotkeyConverter))]
+    public string LauncherHotkey { get; set; } = CaptureHotkey.Default;
     /// <summary>On-demand launcher appearance; existing preferences default to radial.</summary>
     public string CaptureLauncherStyle { get; set; } = LauncherActions.Radial;
     /// <summary>Center and five outer tools clockwise from the top. Stable command ids, never arbitrary commands.</summary>
@@ -94,7 +96,7 @@ public sealed class Preferences
     public string CaptureWorkflow { get; set; } = "";
     /// <summary>Workflow auto-run after a recording is saved; empty = none.</summary>
     public string RecordingWorkflow { get; set; } = "";
-    /// <summary>The Windows "Print Screen opens Snipping Tool" value recorded the first time Snipit applied its Print Screen override: -1 = the value did not exist, 0/1 = its DWORD. Written back by --clean. The override itself is unconditional (owner direction, 2026-11-13): Print Screen is Snipit's only global hotkey and there is no setting for it.</summary>
+    /// <summary>The Windows "Print Screen opens Snipping Tool" value recorded the first time Snipit applied its Print Screen override: -1 = the value did not exist, 0/1 = its DWORD. Written back by --clean. The override applies only while Snipit uses Print Screen as its configured launcher shortcut.</summary>
     public int PrintScreenSnippingPrior { get; set; } = -1;
     /// <summary>True once PrintScreenSnippingPrior holds a real recorded value (the override has been applied at least once).</summary>
     public bool PrintScreenPriorRecorded { get; set; }
@@ -135,6 +137,7 @@ public sealed class Preferences
         IntervalSeconds = IntervalPlan.SanitizeSeconds(IntervalSeconds);
         FullScreenTarget = Snipit.Core.FullScreenTarget.Parse(FullScreenTarget).Format();
         if (FullScreenTarget.StartsWith("Monitor:", StringComparison.Ordinal)) FullScreenTarget = "CurrentMonitor";
+        LauncherHotkey = CaptureHotkey.Parse(LauncherHotkey).Name;
         CaptureLauncherStyle = LauncherActions.SanitizeStyle(CaptureLauncherStyle);
         RadialToolIds = RadialLayout.Sanitize(RadialToolIds);
         DefaultDelaySeconds = DelayCycle.Sanitize(DefaultDelaySeconds);
