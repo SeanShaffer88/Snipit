@@ -1,6 +1,24 @@
-# Snipit
+<p align="center"><img src="assets/icon.png" width="96" alt="Snipit icon"></p>
 
-Capture a window, area, or individual control on Windows. Edit captures, record your screen, or copy text locally.
+<h1 align="center">Snipit</h1>
+<p align="center"><strong>Capture, annotate, record and copy text locally.</strong></p>
+<p align="center">An offline Windows capture tool with a customizable radial launcher, an editor and a capture library.</p>
+
+<div align="center">
+
+[English](README.md) · [Español](docs/i18n/README.es.md) · [Français](docs/i18n/README.fr.md) · [Deutsch](docs/i18n/README.de.md) · [Italiano](docs/i18n/README.it.md) · [Português (Brasil)](docs/i18n/README.pt-BR.md) · [Polski](docs/i18n/README.pl.md) · [日本語](docs/i18n/README.ja.md) · [简体中文](docs/i18n/README.zh-Hans.md)
+
+[![Release](https://img.shields.io/github/v/release/SeanShaffer88/Snipit?label=release)](https://github.com/SeanShaffer88/Snipit/releases/latest) · [![CI](https://github.com/SeanShaffer88/Snipit/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/SeanShaffer88/Snipit/actions/workflows/ci.yml) · [![Windows](https://img.shields.io/badge/Windows-11%20x64-blue)](#start-here) · [![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+
+[Setup MSI](https://github.com/SeanShaffer88/Snipit/releases/download/v0.48.0/Snipit-v0.48.0-x64-Setup.msi) · [PortableApps](https://github.com/SeanShaffer88/Snipit/releases/download/v0.48.0/SnipitPortable_0.48.0.paf.exe) · [SHA-256](https://github.com/SeanShaffer88/Snipit/releases/download/v0.48.0/SHA256SUMS.txt) · [Release notes](https://github.com/SeanShaffer88/Snipit/releases/tag/v0.48.0)
+
+[Quick start](#start-here) · [Troubleshooting](#help-and-reference) · [Changelog](CHANGELOG.md)
+
+</div>
+
+**Current stable release: 0.48.0.** Settings now shows shortcut registration and provides an eight-second test without capture. A timeout does not prove another app intercepted the key; WinRust guidance is advisory and Snipit does not change third-party settings. Capture from the tray remains available. See the [release notes](https://github.com/SeanShaffer88/Snipit/releases/tag/v0.48.0).
+
+The linked localized quick guides are machine-assisted and await native-language review. The English README remains the detailed reference; translated documentation does not promise a localized application interface.
 
 **On this page:** [Start here](#start-here) · [Screenshots](#screenshots) · [Guide](#help-and-reference) · [Changelog](CHANGELOG.md)
 
@@ -21,7 +39,7 @@ Press **Print Screen** or choose **Capture** in the tray panel. Print Screen is 
 
 **In v0.42.0:** Use the Capture Library to find captures or reopen editable projects. The release also adds the screen ruler, a blank whiteboard, and one-time scheduled screenshots. Find saved projects under **Capture Library > Projects**.
 
-See the [changelog](CHANGELOG.md#unreleased) for changes that are not in the current download.
+See the [current release notes](https://github.com/SeanShaffer88/Snipit/releases/tag/v0.48.0) and the [Unreleased changelog](CHANGELOG.md#unreleased) for changes that are not in the current download.
 
 ## Move from an older EXE installation
 
@@ -52,7 +70,7 @@ PortableApps. Use the `.paf.exe` for a portable copy.
 
 ![Snipit editor showing a sample image and the capture details panel](docs/screenshots/snipit-0.41.1-windows.png)
 
-Snipit 0.41.1 on Windows, with a sample image.
+Historical native screenshot: Snipit 0.41.1 on Windows, with a sample image; not a screenshot of the 0.48.0 interface.
 
 ## Help and reference
 
