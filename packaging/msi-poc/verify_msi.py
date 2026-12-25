@@ -259,6 +259,8 @@ def verify(msi, inventory, expected_version):
             "The MSI has a private executable uninstaller.")
     require(("NOT SnipitStructureFixture" in conditions) == inventory["structure_fixture"],
             "The synthetic package is not tagged and blocked as expected.")
+    _, owned, _, _ = ownership(msi)
+    shortcut_remainder(owned, renamed=True)
     return {"custom_action_type": 1042, "action_sequence": before_removal,
             "remove_files_sequence": seq["RemoveFiles"][1],
             "legacy_registrations": 24, "protected_path_searches": 5,
@@ -298,6 +300,48 @@ def ownership(msi):
         close(db)
 
 
+# Exact, reviewed shortcut component migration. Distinct HKCU marker key paths
+# let the prior product remove its old links during late major upgrade.
+SHORTCUT_COMPONENTS = (
+    ("Start", "ProgramMenuFolder", "Snipit", "{CF71AE16-5B66-419A-945E-5A2497693DC4}",
+     "{F97ADA50-24E8-4492-9B56-37BF78FC5157}"),
+    ("Desktop", "DesktopFolder", "DesktopShortcut", "{D71CF10A-B4E1-4414-A39E-F7351FA64D04}",
+     "{7C424018-B3A9-49C4-A841-890C209B485D}"),
+)
+
+
+def shortcut_remainder(owned, *, renamed):
+    """Validate both exact owned links, then exclude only their reviewed rows."""
+    suffix = "Named" if renamed else ""
+    display = "Snipit" if renamed else "Snipit (Installed)"
+    remainder = {table: list(rows) for table, rows in owned.items()}
+    for name, directory, feature, legacy_guid, renamed_guid in SHORTCUT_COMPONENTS:
+        component = f"Snipit{name}Link{suffix}"
+        guid = renamed_guid if renamed else legacy_guid
+        rows = [r for r in owned["Component"] if r[0] == component]
+        require(len(rows) == 1 and rows[0][:5] == [component, guid, directory, "260", ""],
+                f"Unexpected shortcut component: {component}")
+        keypath = rows[0][5]
+        require(bool(keypath), f"Missing shortcut key path: {component}")
+        registry = [keypath, "1", r"Software\Snipit\WindowsInstaller", f"{name}Shortcut{suffix}", "#1", component]
+        require([r for r in owned["Registry"] if r[-1] == component] == [registry],
+                f"Unexpected shortcut marker: {component}")
+        feature_row = [feature, component]
+        require([r for r in owned["FeatureComponents"] if r[1] == component] == [feature_row],
+                f"Unexpected shortcut feature: {component}")
+        links = [r for r in owned["Shortcut"] if r[3] == component]
+        require(len(links) == 1 and links[0][:2] == [f"Snipit{name}", directory]
+                and links[0][2].split("|")[-1] == display
+                and links[0][4] == "[SnipitMsiRoot]Snipit.exe", f"Unexpected shortcut: {component}")
+        require(not any(r[1] == component for table in ("File", "RemoveFile") for r in owned[table]),
+                f"Unexpected additional shortcut-owned files: {component}")
+        for table, row in (("Component", rows[0]), ("Registry", registry),
+                           ("FeatureComponents", feature_row), ("Shortcut", links[0])):
+            remainder[table].remove(row)
+    require(not remainder["Shortcut"], "Unexpected additional MSI shortcuts.")
+    return remainder
+
+
 def version_tuple(version):
     require(re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version), f"Invalid MSI version: {version}")
     fields = tuple(map(int, version.split(".")))
@@ -335,12 +379,18 @@ def verifying_upgrade(candidate, prior, prior_digest):
             [code, "", product_version, "", "1", "", "WIX_UPGRADE_DETECTED"],
             [code, product_version, "", "", "2", "", "WIX_DOWNGRADE_DETECTED"],
         ]), "The package upgrade ranges or replacement flags changed.")
+    renamed = old != new
+    if renamed:
+        old_remainder = shortcut_remainder(old, renamed=False)
+        new_remainder = shortcut_remainder(new, renamed=True)
+    else:
+        old_remainder, new_remainder = old, new
     for table in OWNERSHIP_TABLES:
-        require(old[table] == new[table],
-                f"{table} ownership changed. Stop for a reviewed migration plan; do not assume rollback.")
+        require(old_remainder[table] == new_remainder[table],
+                f"{table} ownership changed outside the reviewed shortcut migration; do not assume rollback.")
     return {"prior_sha256": prior_digest, "prior_version": old_prop["ProductVersion"],
-            "candidate_version": new_prop["ProductVersion"], "stable_ownership_tables": len(OWNERSHIP_TABLES),
-            "native_rollback_qualified": False}
+            "candidate_version": new_prop["ProductVersion"], "compared_ownership_tables": len(OWNERSHIP_TABLES), "unchanged_ownership_tables": sum(old[t] == new[t] for t in OWNERSHIP_TABLES),
+            "reviewed_shortcut_rename": renamed, "native_rollback_qualified": False}
 
 
 if __name__ == "__main__":

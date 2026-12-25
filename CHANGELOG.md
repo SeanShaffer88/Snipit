@@ -16,6 +16,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [S
 - Press Esc while selecting a direct capture tool or waiting for its countdown to return to the originating radial menu or classic capture bar. The explicit advanced toolbox remains a separate step; global shortcut cancellation ends the entire capture.
 - Distinguish an interrupted shortcut test (Settings lost focus) and an explicitly canceled test from a timeout or received shortcut. Late notifications stay suppressed until the test is deliberately finished; the test takes no screenshot and does not identify any third-party interceptor.
 - Release the running-command guard after successful or canceled asynchronous commands so an idle app can upgrade normally.
+- Name the installed Start menu and optional desktop shortcut Snipit rather than Snipit (Installed). Upgrade migrates their MSI ownership without changing the destination or feature choice.
 
 ## [0.48.0]
 

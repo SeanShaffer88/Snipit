@@ -147,7 +147,11 @@ Supply --prior-msi and --prior-sha256 to the verifier to check the reviewed
 predecessor. The verifier compares seven ownership tables, including component
 GUIDs, key paths, file names, shortcuts, and removal entries. Stop if the
 layout changes. Review a migration design before admitting added, moved,
-or removed components. A passing static comparison does not show that repair
+or removed components. The only reviewed exception for 0.49.0 is the two
+old Snipit (Installed) links migrating to Snipit: each has a new component GUID
+and private HKCU marker, while feature IDs and target remain unchanged. The
+verifier compares all remaining ownership rows exactly. A passing static
+comparison does not show that repair
 or rollback works on Windows.
 
 The native proof package includes the app and its .NET runtime. It does not
@@ -174,7 +178,11 @@ recording or replace native tests for this successor.
   fail the new-install condition. Verify real guest path resolution,
   including a safe junction test to an unrelated sentinel directory.
 - In the upgrade test, check that the earlier and newer MSI have exact
-  read-back inventories and equal ownership tables. Test successful upgrade
+  read-back inventories and equal ownership tables except for the reviewed
+shortcut rename. On upgrade, verify exactly one Snipit.lnk in Start and, if
+selected, Desktop; old Snipit (Installed).lnk and old MSI markers are absent.
+Verify optional Desktop feature selection, repair, uninstall, and rollback.
+Test successful upgrade
   and an interrupted or failed upgrade. Check registration, file hashes,
   shortcuts, Print Screen state, and preserved data after rollback. Do not
   claim rollback if any check fails.
