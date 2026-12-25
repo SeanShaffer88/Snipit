@@ -1,13 +1,13 @@
 # Windows release checks
 
-## Snipit 0.48.0 candidate
+## Snipit 0.49.0 candidate
 
 - The manual **Release** workflow stages the MSI, PortableApps package,
-  SHA-256 checksums, and the 0.48.0 notes from the changelog. This workflow
+  SHA-256 checksums, and the 0.49.0 notes from the changelog. This workflow
   cannot publish.
 - Test the exact staged MSI and PortableApps package on Windows 11 x64.
   Keep the results separate. For the MSI, check a clean install, Windows
-  Settings uninstall, upgrade from 0.47.0, recording, and the old EXE refusal.
+  Settings uninstall, upgrade from 0.48.0, recording, and the old EXE refusal.
   Record a synthetic card with the actual Recorder, stop and reopen the review,
   export a selected range, open a still, and confirm the original stays intact.
   Run the synthetic clip and frame tests separately; neither replaces this path.
@@ -16,7 +16,7 @@
   user app, a second launch request leaves it alone, and quiet/basic/UI
   opt-out, repair, uninstall and interactive failure do not start Snipit.
   The launch happens on client UI success, not in the install transaction.
-  Also qualify default full-UI upgrade of the exact running idle 0.47.0 tray;
+  Also qualify default full-UI upgrade of the exact running idle 0.48.0 tray;
   verify its clean exit and the new ordinary-user startup once, with retained
   preferences and library. Busy editor/recording and quiet running upgrades
   must refuse safely and preserve the old process/data. Follow the [running
@@ -24,8 +24,8 @@
   Run the asymmetric [recording orientation test](../docs/RECORDING-REVIEW.md#real-recording-orientation-and-duration) on the exact installed build, for both cropped and whole-monitor captures, including a stationary desktop.
 - Verify the radial launcher and searchable tray palette with actual Windows tray input and pointer selection. Exercise actual Print Screen, both tray Capture entry points and keyboard Ctrl+1 with Radial and persisted Classic, second-press dismissal, active picker cancellation and unchanged Quick Mode. Check actual capture without launcher pixels and recording/audio settings without starting a recording. Follow the launcher scenarios in [the test plan](../docs/TEST-PLAN.md).
 - Qualify the new shortcut diagnostics with an actual native RegisterHotKey conflict fixture, explicit own-message receipt, timer boundary in Quick Mode, alternate binding conflict and persistence, and exact Windows Print Screen setting restoration (absent/0/1). Use the [capture shortcut qualification](../docs/capture-shortcut-qualification.md); the simulated state tests cannot replace actual Windows delivery.
-- Open Settings from the actual MSI-installed copy. Verify Start at login is available, opt-in creates the matching ordinary-user Run command, restart retains the setting, and disabling removes only the owned value. Exercise a synthetic conflicting value and portable copy without changing unrelated startup entries; turn off before final uninstall. Do not infer real Windows logon execution solely from registry readback.
-- Qualify the default Text Capture action against a synthetic local OCR image. Verify all six configurable positions (including long center labels), real dropdown selection, preview, duplicate swap, Save/reopen/relaunch, Cancel and reset; use Windows keyboard/pointer at 100%, 125% and 150% scaling and confirm the classic bar remains unchanged. Configure Audio explicitly and verify it opens recording settings without initiating recording.
+- Open Settings from the actual MSI-installed copy. Verify Start at login is available, opt-in creates the matching ordinary-user Run command, restart retains the setting, and disabling removes only the owned value. Exercise a synthetic conflicting value and portable copy without changing unrelated startup entries; turn off before final uninstall. Verify actual enabled and disabled behavior across Windows sign-in; do not infer real Windows logon execution solely from registry readback.
+- Qualify Text Capture against a synthetic local OCR image, then verify five, six and seven outer tools plus the independent center, preserving a customized six-position 0.48.0 profile through upgrade. Exercise real dropdowns, preview, duplicate swap, Save/reopen/relaunch, Cancel and reset; use actual Windows keyboard/pointer at 100%, 125%, 150% and 175% scaling (the owner-approved maximum for this release; actual higher-DPI behavior remains unqualified), small-work-area list fallback, and edge clamping. Verify matching appearance for all affected surfaces, Dark/Light/System and High Contrast, every accent, and Save/Cancel. Configure Audio and verify Recorder remains idle. Verify actual local Escape from each picker/countdown returns only to its originating radial/classic launcher, the advanced toolbox backs out a step, whole-session cancel does not reopen, active scrolling cancellation restores scroll position, and independent Recorder region cancellation returns to Recorder. See the detailed launcher scenarios in the test plan.
 - For the old EXE test, use the published v0.41.1 package. The MSI must
   refuse it without changing files or registration. The old uninstaller
   can remove other files in its program folder. Follow the

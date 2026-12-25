@@ -96,6 +96,9 @@ static partial class Tests
                 // The shortcut converter only stores known chords. Exercise a legal,
                 // non-default value here; invalid values are covered by Hotkeys().
                 object? v = prop.Name == nameof(Preferences.LauncherHotkey) ? "Ctrl+Shift+F10"
+                          : prop.Name == nameof(Preferences.RadialOuterCount) ? 7
+                          : prop.Name == nameof(Preferences.LauncherTheme) ? LauncherAppearance.Light
+                          : prop.Name == nameof(Preferences.LauncherAccent) ? LauncherAppearance.Violet
                           : prop.PropertyType == typeof(bool) ? !(bool)prop.GetValue(src)!
                           : prop.PropertyType == typeof(int) ? (object)((int)prop.GetValue(src)! + 7)
                           : prop.PropertyType == typeof(double) ? (object)0.5

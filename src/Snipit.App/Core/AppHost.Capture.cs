@@ -41,20 +41,30 @@ internal sealed partial class AppHost
         }
     }
 
-    private Task CaptureSessionAsync() => DispatchCaptureActionAsync(() => _router.RunSessionAsync());
+    private Task CaptureSessionAsync(CaptureLauncherOrigin origin) => DispatchPickerAsync(origin, () => _router.RunSessionAsync(origin: origin));
 
-    private Task CaptureRegionAsync() => DispatchCaptureActionAsync(() => _router.RunSessionAsync(initialMode: PickMode.Region));
+    private Task CaptureRegionAsync(CaptureLauncherOrigin origin) => DispatchPickerAsync(origin, () => _router.RunSessionAsync(initialMode: PickMode.Region, origin: origin));
 
-    private Task CaptureWindowAsync() => DispatchCaptureActionAsync(() => _router.RunSessionAsync(initialMode: PickMode.Window));
+    private Task CaptureWindowAsync(CaptureLauncherOrigin origin) => DispatchPickerAsync(origin, () => _router.RunSessionAsync(initialMode: PickMode.Window, origin: origin));
 
-    private Task CaptureMenuAsync() => DispatchCaptureActionAsync(() => _router.RunSessionAsync(menuCapture: true));
+    private Task CaptureMenuAsync(CaptureLauncherOrigin origin) => DispatchPickerAsync(origin, () => _router.RunSessionAsync(menuCapture: true, origin: origin));
 
-    private Task CaptureTextAsync() => DispatchCaptureActionAsync(() => _router.RunSessionAsync(text: true));
+    private Task CaptureTextAsync(CaptureLauncherOrigin origin) => DispatchPickerAsync(origin, () => _router.RunSessionAsync(text: true, origin: origin));
 
-    private Task CaptureScrollingAsync() => DispatchCaptureActionAsync(() => _router.RunSessionAsync(scroll: true));
+    private Task CaptureScrollingAsync(CaptureLauncherOrigin origin) => DispatchPickerAsync(origin, () => _router.RunSessionAsync(scroll: true, origin: origin));
 
-    private Task MeasureAreaAsync() => DispatchCaptureActionAsync(() => _router.RunSessionAsync(measured: rect =>
-        Notify("Area measured", $"{rect.Width} x {rect.Height} pixels.", null)));
+    private Task MeasureAreaAsync(CaptureLauncherOrigin origin) => DispatchPickerAsync(origin, () => _router.RunSessionAsync(measured: rect =>
+        Notify("Area measured", $"{rect.Width} x {rect.Height} pixels.", null), origin: origin));
+
+    private Task DispatchPickerAsync(CaptureLauncherOrigin origin, Func<Task<bool>> run) => DispatchCaptureActionAsync(async () =>
+    {
+        bool returnToOrigin = await run();
+        // Only the completed router may request the return, never cancellation of
+        // the global session, a successful capture, an error or another live surface.
+        if (returnToOrigin && origin.CanReturn && !_disposed && !_upgradeClosing && !_router.IsBusy &&
+            _captureLauncher is null && _trayOverlay is null)
+            ShowCaptureLauncher(origin);
+    });
 
     private ScheduledStillWindow? _scheduledStillWindow;
 
@@ -69,22 +79,25 @@ internal sealed partial class AppHost
         window.Show();
     }
 
-    private Task CaptureColorAsync() => DispatchCaptureActionAsync(() => _router.RunColorPickAsync());
+    private Task CaptureColorAsync(CaptureLauncherOrigin origin) => DispatchPickerAsync(origin, () => _router.RunColorPickAsync(origin));
 
-    private Task CaptureFullScreenAsync() => DispatchCaptureActionAsync(() => _router.RunInstantFullScreenAsync());
+    private Task CaptureFullScreenAsync(CaptureLauncherOrigin origin) => DispatchPickerAsync(origin, () => _router.RunInstantFullScreenAsync(origin: origin));
 
-    private Task CaptureAllScreensAsync() => DispatchCaptureActionAsync(() => _router.RunInstantFullScreenAsync(FullScreenTarget.All));
+    private Task CaptureAllScreensAsync(CaptureLauncherOrigin origin) => DispatchPickerAsync(origin, () => _router.RunInstantFullScreenAsync(FullScreenTarget.All, origin: origin));
 
-    private Task CaptureRepeatLastAsync() => DispatchCaptureActionAsync(() => _router.RunRepeatLastAsync());
+    private Task CaptureRepeatLastAsync(CaptureLauncherOrigin origin) => DispatchPickerAsync(origin, () => _router.RunRepeatLastAsync(origin));
 
-    private Task CapturePresetAsync() => DispatchCaptureActionAsync(() => _router.RunPresetAsync());
+    private Task CapturePresetAsync(CaptureLauncherOrigin origin) => DispatchPickerAsync(origin, () => _router.RunPresetAsync(origin));
 
     private Task ToggleIntervalCommandAsync() => DispatchCaptureActionAsync(ToggleIntervalAsync);
 
     private Task StopRecordingCommandAsync() => StopRecordingAsync(review: true);
 
-    private void ShowCaptureLauncher()
+    private void ShowCaptureLauncher() => ShowCaptureLauncher(default);
+
+    private void ShowCaptureLauncher(CaptureLauncherOrigin previous)
     {
+        if (_disposed || _upgradeClosing) return;
         if (_router.IsBusy || _recorder is not null || _interval is not null)
         {
             Notify("Snipit", "Finish the active capture before opening the launcher.", null);
@@ -93,11 +106,19 @@ internal sealed partial class AppHost
         if (_captureLauncher is not null) { _captureLauncher.Activate(); return; }
         var monitors = MonitorEnumerator.Refresh();
         var (x, y) = MonitorEnumerator.CursorPos();
+        // Returning uses the original physical pointer anchor. If its display
+        // disappeared, fall back to the current pointer and clamp as usual.
+        if (previous.CanReturn && monitors.Any(m => m.Bounds.Contains(previous.X, previous.Y)))
+            (x, y) = (previous.X, previous.Y);
         var monitor = VirtualDesktop.MonitorAt(monitors, x, y) ?? monitors.FirstOrDefault();
         if (monitor is null) return;
-        Window launcher = _prefs.CaptureLauncherStyle == LauncherActions.Bar
-            ? new CaptureLauncherWindow(monitor, DispatchCaptureAction, _commands.Run)
-            : new RadialCaptureLauncherWindow(monitor, x, y, DispatchCaptureAction, _commands.Run, _prefs.RadialToolIds);
+        string style = previous.CanReturn ? previous.Style! : LauncherActions.SanitizeStyle(_prefs.CaptureLauncherStyle);
+        var origin = new CaptureLauncherOrigin(style, x, y);
+        void RunFromLauncher(string id) => _commands.Run(id, origin);
+        Window launcher = style == LauncherActions.Bar
+            ? new CaptureLauncherWindow(monitor, DispatchCaptureAction, RunFromLauncher, _prefs.LauncherTheme, _prefs.LauncherAccent)
+            : new RadialCaptureLauncherWindow(monitor, x, y, DispatchCaptureAction, RunFromLauncher, _prefs.RadialToolIds,
+                _prefs.RadialOuterCount, _prefs.LauncherTheme, _prefs.LauncherAccent);
         _captureLauncher = launcher;
         launcher.Closed += (_, _) =>
         {

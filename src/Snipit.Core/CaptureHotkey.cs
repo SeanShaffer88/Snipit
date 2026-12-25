@@ -21,7 +21,7 @@ public sealed record CaptureHotkey(string Name, uint Modifiers, uint VirtualKey)
         Choices.FirstOrDefault(c => c.Name == value) ?? Choices[0];
 }
 
-public enum HotkeyDelivery { NotAttempted, RegistrationFailed, Untested, Testing, Received, TimedOut, HandedBack, CleanupRequired }
+public enum HotkeyDelivery { NotAttempted, RegistrationFailed, Untested, Testing, Received, TimedOut, HandedBack, CleanupRequired, Interrupted, Cancelled }
 
 /// <summary>Pure state machine. Registration errors are distinct from a missing delivery;
 /// the latter cannot establish whether the key was pressed or identify another app.</summary>
@@ -134,6 +134,22 @@ public sealed class HotkeySession
             Delivery = HotkeyDelivery.TimedOut;
     }
 
+    // Focus loss during the bounded test is different from timeout and does not
+    // prove that another application intercepted the key. Keep suppression until
+    // deliberate dismissal so a queued own WM_HOTKEY can never take a screenshot.
+    public void InterruptTest(long now)
+    {
+        if (!DiagnosticActive || Delivery != HotkeyDelivery.Testing) return;
+        Tick(now);
+        if (Delivery == HotkeyDelivery.Testing) Delivery = HotkeyDelivery.Interrupted;
+    }
+
+    public void CancelByUser()
+    {
+        if (DiagnosticActive && Delivery == HotkeyDelivery.Testing)
+            Delivery = HotkeyDelivery.Cancelled;
+    }
+
     public void CancelTest()
     {
         DiagnosticActive = false;
@@ -176,6 +192,8 @@ public sealed class HotkeySession
         HotkeyDelivery.Testing => $"Press {Choice.Name} now (8 seconds). No capture will be taken.",
         HotkeyDelivery.Received => $"{Choice.Name} reached Snipit in the test.",
         HotkeyDelivery.TimedOut => $"Snipit did not receive {Choice.Name}. If you pressed it, Windows or another app may be intercepting it. Try again or choose another shortcut.",
+        HotkeyDelivery.Interrupted => "The shortcut test was interrupted because Settings lost focus. This is not proof that another app intercepted the key. You can test again.",
+        HotkeyDelivery.Cancelled => "Shortcut test canceled. No capture was taken.",
         HotkeyDelivery.CleanupRequired => "Windows could not confirm shortcut release. One or both keys may still be reserved. Restart Snipit to release them; use tray Capture until then.",
         HotkeyDelivery.HandedBack => "Shortcut released for this session. Use tray Capture or register it again.",
         _ => "Shortcut registration has not been attempted.",

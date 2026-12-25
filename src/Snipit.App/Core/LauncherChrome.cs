@@ -10,21 +10,23 @@ using Snipit.Native;
 namespace Snipit;
 
 /// <summary>Shared native placement and styling for the two transient launch surfaces.</summary>
-internal static class LauncherChrome
+internal sealed class LauncherChrome
 {
-    internal static Brush BrushOf(string hex) => new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex));
-    private static bool Contrast => SystemParameters.HighContrast;
-    internal static Brush Surface => Contrast ? SystemColors.WindowBrush : BrushOf("#20242A");
-    internal static Brush Raised => Contrast ? SystemColors.WindowBrush : BrushOf("#292E35");
-    internal static Brush Text => Contrast ? SystemColors.WindowTextBrush : BrushOf("#F2F4F7");
-    internal static Brush Muted => Contrast ? SystemColors.WindowTextBrush : BrushOf("#B5BCC7");
-    internal static Brush Edge => Contrast ? SystemColors.WindowTextBrush : BrushOf("#3B424C");
-    internal static Brush Focus => Contrast ? SystemColors.HighlightBrush : BrushOf("#91C6FF");
-    internal static Brush Selection => Contrast ? SystemColors.HighlightBrush : BrushOf("#285789");
-    internal static Brush SelectionText => Contrast ? SystemColors.HighlightTextBrush : BrushOf("#FFFFFF");
-    internal static Brush Capture => Contrast ? SystemColors.HighlightBrush : BrushOf("#246DCA");
+    private readonly CompanionPalette _palette;
+    internal LauncherChrome(string? theme = null, string? accent = null) => _palette = new(theme, accent);
+    internal Brush Surface => _palette.Surface;
+    internal Brush Raised => _palette.Raised;
+    internal Brush Text => _palette.Text;
+    internal Brush Muted => _palette.Muted;
+    internal Brush Edge => _palette.Edge;
+    internal Brush Focus => _palette.Focus;
+    internal Brush Selection => _palette.Selection;
+    internal Brush SelectionText => _palette.SelectionText;
+    internal Brush Capture => _palette.Capture;
+    internal Brush Danger => _palette.Danger;
+    internal Brush Hover => _palette.Hover;
 
-    internal static FrameworkElement Icon(string glyph, double size, Brush? foreground = null)
+    internal FrameworkElement Icon(string glyph, double size, Brush? foreground = null)
     {
         var ink = foreground ?? Text;
         // Reuse the app's own dashed region and window-outline vectors. The
@@ -59,7 +61,7 @@ internal static class LauncherChrome
     }
 
     /// <summary>Small quiet custom scrollbar; Windows high contrast retains the native system control.</summary>
-    internal static Style PaletteScrollBarStyle() => (Style)System.Windows.Markup.XamlReader.Parse("""
+    internal Style PaletteScrollBarStyle() => (Style)System.Windows.Markup.XamlReader.Parse("""
         <Style xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" TargetType="{x:Type ScrollBar}">
           <Setter Property="Width" Value="8"/>
@@ -95,7 +97,7 @@ internal static class LauncherChrome
             </Setter.Value>
           </Setter>
         </Style>
-        """);
+        """.Replace("#20242A", Surface.ToString()).Replace("#535E6C", Edge.ToString()));
     internal static ControlTemplate ContentButtonTemplate()
     {
         // No transparent rectangular border: a wedge's area is the actual filled shape.
@@ -105,7 +107,7 @@ internal static class LauncherChrome
         return new ControlTemplate(typeof(Button)) { VisualTree = content };
     }
 
-    internal static Style RoundedButtonStyle()
+    internal Style RoundedButtonStyle()
     {
         var root = new FrameworkElementFactory(typeof(Border));
         root.SetValue(Border.CornerRadiusProperty, new CornerRadius(15));
