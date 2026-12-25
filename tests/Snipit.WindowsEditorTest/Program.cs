@@ -17,6 +17,12 @@ internal static partial class Program
     [STAThread]
     private static void Main(string[] args)
     {
+        if (args is ["--settings-layout"])
+        {
+            TestAdaptiveSettingsComponents();
+            Console.WriteLine("Offscreen adaptive Settings layout and local tab order passed.");
+            return;
+        }
         if (args is ["--capture-routing"])
         {
             TestRadialLauncherAndPalette();
@@ -76,6 +82,8 @@ internal static partial class Program
         Console.WriteLine("Offscreen MSI Print Screen recovery proofs passed.");
         TestMenuCapture();
         TestRadialLauncherAndPalette();
+        TestAdaptiveSettingsComponents();
+        Console.WriteLine("Offscreen adaptive Settings control arrangement and section selection passed.");
         Console.WriteLine("Offscreen radial visual hit ownership, command palette filtering and Windows automation passed.");
         Console.WriteLine("Offscreen menu-capture launcher and cancellation proofs passed.");
         Console.WriteLine("Offscreen editor privacy, editable project, drawing, Fill, and measurement proofs passed.");
