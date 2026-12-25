@@ -1,0 +1,8 @@
+name = "Snipit"
+description = "Offline screenshot and screen recording utility for Windows 11 x64."
+category = "Tools"
+version = "0.48.0"
+download = "https://github.com/SeanShaffer88/Snipit/releases/download/v0.48.0/Snipit-v0.48.0-winrust-store.zip"
+sha256 = "79e23fcf71472c888ca8d45a6e22dee3f709e335c25a2471c1a5aa995a6fdf70"
+icon = "assets/icon.ico"
+permissions = ["screen capture", "local file access", "global capture shortcut"]
