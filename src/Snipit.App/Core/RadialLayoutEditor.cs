@@ -29,6 +29,11 @@ internal sealed class RadialLayoutEditor : StackPanel
 
     public RadialLayoutEditor(IReadOnlyList<string>? ids, int outerCount = RadialLayout.DefaultOuterCount, string theme = LauncherAppearance.Dark, string accent = LauncherAppearance.Blue)
     {
+        // Keep numbered tab stops local to this editor, beginning at the count.
+        // Otherwise WPF sorts the assignment selectors before the unnumbered
+        // count, allowing Tab to jump directly from count to the Settings footer.
+        KeyboardNavigation.SetTabNavigation(this, KeyboardNavigationMode.Local);
+        KeyboardNavigation.SetTabIndex(_count, 0);
         _outerCount = RadialLayout.OuterCount(outerCount);
         _ids = RadialLayout.Sanitize(ids, _outerCount);
         _theme = theme; _accent = accent;

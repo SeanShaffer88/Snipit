@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Input;
 using Snipit;
 using Snipit.Core;
 
@@ -55,6 +56,25 @@ internal static partial class Program
             "LabelledBy, Name and HelpText survive both arrangements.");
 
         var radial = new RadialLayoutEditor(RadialLayout.DefaultIds());
+        var radialControls = LogicalChildren(radial).OfType<Control>()
+            .Where(c => c is ComboBox || AutomationProperties.GetName(c) == "Reset radial menu to defaults").ToArray();
+        Require(KeyboardNavigation.GetTabNavigation(radial) == KeyboardNavigationMode.Local,
+            "Radial assignments must not reorder the Settings-level navigation or footer.");
+        var countSelector = radialControls.OfType<ComboBox>().Single(c => AutomationProperties.GetName(c) == "Outer tools");
+        var resetSelector = radialControls.Single(c => AutomationProperties.GetName(c) == "Reset radial menu to defaults");
+        int[] tabOrder = radialControls.Select(KeyboardNavigation.GetTabIndex).ToArray();
+        Require(KeyboardNavigation.GetTabIndex(countSelector) == 0 &&
+            tabOrder.SequenceEqual(Enumerable.Range(0, RadialLayout.MaxSlotCount + 2)) &&
+            KeyboardNavigation.GetTabIndex(resetSelector) == RadialLayout.MaxSlotCount + 1,
+            "The count, every assignment, and Reset must have increasing local tab indices.");
+        countSelector.SelectedItem = 7;
+        Require(radialControls.Where(c => c.Visibility == Visibility.Visible).Select(KeyboardNavigation.GetTabIndex)
+            .SequenceEqual(Enumerable.Range(0, RadialLayout.MaxSlotCount + 2)),
+            "All seven outer assignments participate in local tab order.");
+        countSelector.SelectedItem = RadialLayout.DefaultOuterCount;
+        Require(radialControls.Where(c => c.Visibility == Visibility.Visible).Select(KeyboardNavigation.GetTabIndex)
+            .SequenceEqual(new[] { 0, 1, 2, 3, 4, 5, 6, RadialLayout.MaxSlotCount + 1 }),
+            "The five-tool layout excludes collapsed assignment controls.");
         var combo = LogicalChildren(radial).OfType<ComboBox>()
             .Single(c => AutomationProperties.GetName(c) == "Center radial tool");
         combo.SelectedValue = CommandIds.CaptureText;

@@ -17,6 +17,12 @@ internal static partial class Program
     [STAThread]
     private static void Main(string[] args)
     {
+        if (args is ["--settings-layout"])
+        {
+            TestAdaptiveSettingsComponents();
+            Console.WriteLine("Offscreen adaptive Settings layout and local tab order passed.");
+            return;
+        }
         if (args is ["--capture-routing"])
         {
             TestRadialLauncherAndPalette();
