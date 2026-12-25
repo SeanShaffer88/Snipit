@@ -18,9 +18,14 @@ internal sealed class RadialLayoutEditor : StackPanel
     private readonly ComboBox _count = new() { MinWidth = 120 };
     private readonly ComboBox[] _choices = new ComboBox[RadialLayout.MaxSlotCount];
     private readonly TextBlock[] _labels = new TextBlock[RadialLayout.MaxSlotCount];
-    private readonly Viewbox _preview = new() { Stretch = Stretch.Uniform, MaxWidth = 326, MaxHeight = 374, IsHitTestVisible = false };
+    private readonly Viewbox _preview = new() { Stretch = Stretch.Uniform,
+        MaxWidth = SettingsLayoutPolicy.RadialPreviewWidth, MaxHeight = 374, IsHitTestVisible = false, Focusable = false };
+    private readonly Grid _layout = new();
+    private readonly StackPanel _previewPanel = new(), _assignmentPanel = new();
+    private bool _allowPairing, _paired;
     internal string[] ToolIds => (string[])_ids.Clone();
     internal int OuterCount => _outerCount;
+    internal bool IsPaired => _paired;
 
     public RadialLayoutEditor(IReadOnlyList<string>? ids, int outerCount = RadialLayout.DefaultOuterCount, string theme = LauncherAppearance.Dark, string accent = LauncherAppearance.Blue)
     {
@@ -33,9 +38,8 @@ internal sealed class RadialLayoutEditor : StackPanel
             Text = "Choose five, six or seven outer tools. Assigning a tool already on the menu swaps its position. The center is independent; Settings stays below.",
             TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8),
         });
-        var countLabel = new TextBlock { Text = "Outer tools", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) };
-        var countRow = new DockPanel { Margin = new Thickness(0, 0, 0, 8) };
-        DockPanel.SetDock(countLabel, Dock.Left); countRow.Children.Add(countLabel);
+        var countLabel = new TextBlock { Text = "Outer tools" };
+        var countRow = new AdaptiveSettingsForm { Margin = new Thickness(0, 0, 0, 8) };
         _count.ItemsSource = Enumerable.Range(RadialLayout.DefaultOuterCount, RadialLayout.MaxOuterCount - RadialLayout.DefaultOuterCount + 1);
         AutomationProperties.SetName(_count, "Outer tools");
         AutomationProperties.SetLabeledBy(_count, countLabel);
@@ -48,21 +52,21 @@ internal sealed class RadialLayoutEditor : StackPanel
             _ids = RadialLayout.Sanitize(_ids, _outerCount);
             Refresh();
         };
-        countRow.Children.Add(_count); Children.Add(countRow);
-        Children.Add(new TextBlock
+        countRow.AddRow(countLabel, _count);
+        Children.Add(countRow);
+        _previewPanel.Children.Add(new TextBlock
         {
             Text = "Preview · clockwise from the top",
             FontSize = 12, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 3),
         });
         AutomationProperties.SetName(_preview, "Radial menu layout preview, not interactive");
-        Children.Add(_preview);
+        _previewPanel.Children.Add(_preview);
 
-        var form = new Grid { Margin = new Thickness(0, 6, 0, 0) };
-        form.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(108) });
-        form.ColumnDefinitions.Add(new ColumnDefinition());
+        var form = new AdaptiveSettingsForm { Margin = new Thickness(0, 6, 0, 0) };
+        // Keep labels stacked in the assignment pane: at the paired 268-DIP
+        // width the full selector is needed for readable tool labels.
         for (int i = 0; i < _choices.Length; i++)
         {
-            form.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             var label = new TextBlock { VerticalAlignment = VerticalAlignment.Center,
                 TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 5, 4) };
             var combo = new ComboBox
@@ -84,10 +88,9 @@ internal sealed class RadialLayoutEditor : StackPanel
                 Refresh();
             };
             _choices[i] = combo; _labels[i] = label;
-            Grid.SetRow(label, i); Grid.SetRow(combo, i); Grid.SetColumn(combo, 1);
-            form.Children.Add(label); form.Children.Add(combo);
+            form.AddRow(label, combo);
         }
-        Children.Add(form);
+        _assignmentPanel.Children.Add(form);
         var reset = new Button { Content = "Reset radial menu", HorizontalAlignment = HorizontalAlignment.Left,
             Margin = new Thickness(0, 10, 0, 0), Padding = new Thickness(8, 3, 8, 3), MinHeight = 28,
             ToolTip = "Restore five outer tools and the default assignments, including Text Capture. Changes apply only when you save." };
@@ -97,8 +100,43 @@ internal sealed class RadialLayoutEditor : StackPanel
         {
             _outerCount = RadialLayout.DefaultOuterCount; _ids = RadialLayout.DefaultIds(); Refresh();
         };
-        Children.Add(reset);
+        _assignmentPanel.Children.Add(reset);
+        _layout.ColumnDefinitions.Add(new ColumnDefinition());
+        _layout.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(0) });
+        _layout.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(0) });
+        _layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        _layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        _layout.Children.Add(_previewPanel);
+        _layout.Children.Add(_assignmentPanel);
+        Children.Add(_layout);
+        _layout.SizeChanged += (_, _) => UpdatePairing();
+        ArrangePairing(false);
         Refresh();
+    }
+
+    internal void SetPairingAllowed(bool allowed)
+    {
+        if (_allowPairing == allowed) return;
+        _allowPairing = allowed;
+        UpdatePairing();
+    }
+
+    private void UpdatePairing()
+    {
+        bool pair = _allowPairing && _layout.ActualWidth >= SettingsLayoutPolicy.PairedRadialThreshold;
+        if (_paired != pair) ArrangePairing(pair);
+    }
+
+    private void ArrangePairing(bool pair)
+    {
+        _paired = pair;
+        _layout.ColumnDefinitions[0].Width = pair ? new GridLength(SettingsLayoutPolicy.RadialPreviewWidth) : new GridLength(1, GridUnitType.Star);
+        _layout.ColumnDefinitions[1].Width = new GridLength(pair ? SettingsLayoutPolicy.Gap : 0);
+        _layout.ColumnDefinitions[2].Width = pair ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
+        _layout.RowDefinitions[1].Height = pair ? new GridLength(0) : GridLength.Auto;
+        Grid.SetRow(_assignmentPanel, pair ? 0 : 1);
+        Grid.SetColumn(_assignmentPanel, pair ? 2 : 0);
+        _previewPanel.VerticalAlignment = _assignmentPanel.VerticalAlignment = VerticalAlignment.Top;
     }
 
     internal void PreviewAppearance(string theme, string accent)

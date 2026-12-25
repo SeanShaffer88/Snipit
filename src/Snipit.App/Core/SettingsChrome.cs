@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Media;
@@ -34,6 +35,46 @@ internal sealed class SettingsChrome
     public Style NavigationItemStyle { get; }
     public Style ButtonStyle { get; }
     public Style PrimaryButtonStyle { get; }
+
+    internal GroupBox Card(string title, UIElement content)
+    {
+        bool highContrast = SystemParameters.HighContrast;
+        var heading = new TextBlock { Text = title, FontWeight = FontWeights.SemiBold, FontSize = 15,
+            TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) };
+        AutomationProperties.SetHeadingLevel(heading, AutomationHeadingLevel.Level3);
+        var card = new GroupBox
+        {
+            Header = heading, Content = content, Background = highContrast ? SystemColors.WindowBrush : Panel,
+            Foreground = highContrast ? SystemColors.WindowTextBrush : Ink,
+            BorderBrush = highContrast ? SystemColors.WindowTextBrush : Edge, BorderThickness = new Thickness(1),
+            Padding = new Thickness(Snipit.Core.SettingsLayoutPolicy.CardPadding), Margin = new Thickness(0, 0, 0, 12),
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+        };
+        // High Contrast keeps the stock group template, like other Settings
+        // controls. The OS can therefore own its text/border/background colors.
+        if (!highContrast) card.Template = MakeCardTemplate();
+        AutomationProperties.SetName(card, title);
+        return card;
+    }
+
+    private static ControlTemplate MakeCardTemplate()
+    {
+        var border = new FrameworkElementFactory(typeof(Border));
+        border.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(Control.BackgroundProperty));
+        border.SetValue(Border.BorderBrushProperty, new TemplateBindingExtension(Control.BorderBrushProperty));
+        border.SetValue(Border.BorderThicknessProperty, new TemplateBindingExtension(Control.BorderThicknessProperty));
+        border.SetValue(Border.PaddingProperty, new TemplateBindingExtension(Control.PaddingProperty));
+        border.SetValue(Border.CornerRadiusProperty, new CornerRadius(6));
+        var stack = new FrameworkElementFactory(typeof(StackPanel));
+        var header = new FrameworkElementFactory(typeof(ContentPresenter));
+        header.SetValue(ContentPresenter.ContentSourceProperty, "Header");
+        stack.AppendChild(header);
+        var content = new FrameworkElementFactory(typeof(ContentPresenter));
+        content.SetValue(ContentPresenter.ContentSourceProperty, "Content");
+        stack.AppendChild(content);
+        border.AppendChild(stack);
+        return new ControlTemplate(typeof(GroupBox)) { VisualTree = border };
+    }
 
     private Style MakeNavigationStyle()
     {
