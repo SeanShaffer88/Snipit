@@ -1,0 +1,99 @@
+name: Qualify exact 0.49.0 staged portable payload (synthetic)
+on:
+  push:
+    branches: [qualification/exact-0490-paf-runtime-20261226]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  proof:
+    if: github.repository == 'SeanShaffer88/Snipit' && github.ref == 'refs/heads/qualification/exact-0490-paf-runtime-20261226'
+    runs-on: windows-latest
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - proof: settings-uia
+            script: tests/Test-SettingsA11y.ps1
+          - proof: portable-output-relocation
+            script: tests/Test-PortableOutputRelocation.ps1
+    name: Exact stage ${{ matrix.proof }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # Existing v7.0.1 pin
+        with:
+          ref: 65c8148df18736d02e28cf908a641fb009a00763
+          persist-credentials: false
+      - name: Verify and extract the exact already-built stage
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          Set-StrictMode -Version Latest
+          if ($env:GITHUB_ACTIONS -cne 'true' -or $env:RUNNER_ENVIRONMENT -cne 'github-hosted' -or
+              $env:GITHUB_REPOSITORY -cne 'SeanShaffer88/Snipit' -or
+              $env:GITHUB_REF -cne 'refs/heads/qualification/exact-0490-paf-runtime-20261226') { throw 'Wrong isolated runner.' }
+          if ((git rev-parse HEAD) -cne '65c8148df18736d02e28cf908a641fb009a00763') { throw 'Candidate checkout differs.' }
+          if (@(Get-Process -Name Snipit,SnipitPortable,SharpSnip -ErrorAction SilentlyContinue).Count) { throw 'Unexpected Snipit process.' }
+          $root = Join-Path $env:RUNNER_TEMP 'snipit-exact-stage-51851949148'
+          if (Test-Path -LiteralPath $root) { throw 'Scratch already exists.' }
+          $null = New-Item -ItemType Directory -Path $root
+          $archive = Join-Path $root 'stage.zip'
+          $archiveSha = '4ba74ac5e67b2c977793667b79e6b1ab95e1c0de043f15faa3ecabf2aa58e427'
+          $msiSha = 'ffb024097b523ead476883d0cbd2d40a65039377fe50080eaa45d444db732ec8'
+          $pafSha = '0e30941732099164decb1b2397d92e507155c46757b08659cf187f40e6596c3a'
+          gh api repos/SeanShaffer88/Snipit/actions/artifacts/17873704820/zip > $archive
+          if ((Get-Item -LiteralPath $archive).Length -ne 220520464 -or
+              (Get-FileHash -LiteralPath $archive).Hash.ToLowerInvariant() -cne $archiveSha) { throw 'Archive bytes differ.' }
+          # Reuse the candidate's read-only verifier. Never pass -Publish.
+          ./tools/Promote-VerifiedStage.ps1 -Version 0.49.0 -StageRun 51851949148 -Commit 65c8148df18736d02e28cf908a641fb009a00763 -ArchiveSha $archiveSha -SetupSha $msiSha -PortableSha $pafSha -CachedArchive $archive
+          $paf = Join-Path $root 'SnipitPortable_0.49.0.paf.exe'
+          $zip = [IO.Compression.ZipFile]::OpenRead($archive)
+          try {
+            $entry = @($zip.Entries | Where-Object FullName -CEQ 'dist-installer/SnipitPortable_0.49.0.paf.exe')
+            if ($entry.Count -ne 1 -or $entry[0].Length -ne 99384032) { throw 'Unexpected PAF member.' }
+            [IO.Compression.ZipFileExtensions]::ExtractToFile($entry[0], $paf)
+          } finally { $zip.Dispose() }
+          if ((Get-FileHash -LiteralPath $paf).Hash.ToLowerInvariant() -cne $pafSha) { throw 'PAF bytes differ.' }
+          # Same installed 7-Zip extract path used in packaging/build-paf.ps1.
+          $sevenZip = 'C:\Program Files\7-Zip\7z.exe'
+          if (!(Test-Path -LiteralPath $sevenZip -PathType Leaf)) { throw 'No runner 7-Zip; do not download.' }
+          $tree = Join-Path $root 'extracted'
+          & $sevenZip x '-y' "-o$tree" $paf | Out-Null
+          $payload = Join-Path $tree 'App\Snipit'
+          $members = @(Get-ChildItem -LiteralPath $payload -Recurse -Force)
+          if (@($members | Where-Object { $_.Attributes -band [IO.FileAttributes]::ReparsePoint }).Count) { throw 'Unexpected reparse point.' }
+          $paths = [string[]]@($members | Where-Object { !$_.PSIsContainer } | ForEach-Object {
+            $_.FullName.Substring($payload.Length+1).Replace('\','/')
+          })
+          [array]::Sort($paths,[StringComparer]::Ordinal)
+          $lines = foreach ($relative in $paths) {
+            $file = Get-Item -LiteralPath (Join-Path $payload $relative)
+            "$relative`t$($file.Length)`t$((Get-FileHash -LiteralPath $file.FullName).Hash.ToLowerInvariant())"
+          }
+          $manifest = ($lines -join "`n")+"`n"
+          $digest = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($manifest)))
+          if ($paths.Count -ne 487 -or $digest -cne '74E5FE8F6777838CC4F733C35F11BA85CD74A88FEA43C109D3C4E438959B4CE8') { throw 'Payload manifest differs.' }
+          $exe = Join-Path $payload 'Snipit.exe'
+          if ((Get-FileHash -LiteralPath $exe).Hash -cne '343B93E032D455593B1A3B01E34E004ECA1D6E80F1A7A10068AF764FC9BF00A5' -or
+              (Get-FileHash -LiteralPath (Join-Path $payload 'Snipit.dll')).Hash -cne 'DFBA38583131456CB2437971FBFB788795CAC2F4B76841E6A757299E0963D643' -or
+              (Get-FileHash -LiteralPath (Join-Path $payload 'Snipit.Core.dll')).Hash -cne '2E063EC05B4426F1BE4DE0ACFB0F4EFEFD35ABC42C50CC26E81D2EBAB8579D3E') { throw 'Primary payload differs.' }
+          "Verified exact stage; all 487 payload members; manifest SHA-256 $digest"
+          "SNIPIT_STAGE_EXE=$exe" >> $env:GITHUB_ENV
+      - name: Run one existing synthetic lab test
+        shell: pwsh
+        env:
+          PROOF_SCRIPT: ${{ matrix.script }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:RUNNER_ENVIRONMENT -cne 'github-hosted' -or $env:GITHUB_ACTIONS -cne 'true') { throw 'Wrong test environment.' }
+          if ($env:PROOF_SCRIPT -cnotin @('tests/Test-SettingsA11y.ps1','tests/Test-PortableOutputRelocation.ps1')) { throw 'Unexpected proof.' }
+          if ((git rev-parse HEAD) -cne '65c8148df18736d02e28cf908a641fb009a00763') { throw 'Candidate checkout differs.' }
+          if (@(Get-Process -Name Snipit,SnipitPortable,SharpSnip -ErrorAction SilentlyContinue).Count) { throw 'Unexpected Snipit process.' }
+          if ((Get-FileHash -LiteralPath $env:SNIPIT_STAGE_EXE).Hash -cne '343B93E032D455593B1A3B01E34E004ECA1D6E80F1A7A10068AF764FC9BF00A5') { throw 'Executable differs.' }
+          & (Join-Path $env:GITHUB_WORKSPACE $env:PROOF_SCRIPT) -Executable $env:SNIPIT_STAGE_EXE
+          if (!$?) { throw 'Lab test failed.' }
+          if (@(Get-Process -Name Snipit,SnipitPortable,SharpSnip -ErrorAction SilentlyContinue).Count) { throw 'Unexpected remaining process.' }
+          Write-Host 'Passed named synthetic lab. No installer or actual PortableApps launcher executed; not a native release qualification.'
