@@ -79,7 +79,7 @@ internal sealed partial class AppHost
                 ? await GifRecorder.StartAsync(target, path, req.Fps, crop,
                     new WebcamOptions(req.Webcam, req.WebcamCorner, req.WebcamMirror, req.WebcamRound), req.MaxMinutes * 60, req.MaxMb * 1_000_000L, req.SizeName)
                 : await ScreenRecorder.StartAsync(target, path, req.Fps, crop, new AudioOptions(req.SystemAudio, req.Mic), req.Quality,
-                    new WebcamOptions(req.Webcam, req.WebcamCorner, req.WebcamMirror, req.WebcamRound), req.MaxMinutes * 60, req.MaxMb * 1_000_000L, req.SizeName);
+                    new WebcamOptions(req.Webcam, req.WebcamCorner, req.WebcamMirror, req.WebcamRound), req.MaxMinutes * 60, req.MaxMb * 1_000_000L, req.SizeName, softwareEncoding: req.SoftwareEncoding);
         }
         catch (Exception ex)
         {
@@ -92,6 +92,8 @@ internal sealed partial class AppHost
         _prefs.RecordingFps = RecordingPlan.ClampFps(req.Fps);
         _prefs.RecordSystemAudio = req.SystemAudio; _prefs.RecordMic = req.Mic;
         _prefs.RecordingQualityName = RecordingQuality.Sanitize(req.Quality);
+        // GIF does not modify the user's remembered MP4 encoder choice.
+        if (!req.Gif) _prefs.RecordingEncoderName = req.SoftwareEncoding ? RecordingEncoder.Software : RecordingEncoder.Hardware;
         _prefs.RecordingSizeName = RecordingSize.Sanitize(req.SizeName);
         _prefs.RecordWebcam = req.Webcam; _prefs.WebcamCorner = PipLayout.ParseCorner(req.WebcamCorner).ToString();
         _prefs.WebcamMirrored = req.WebcamMirror; _prefs.WebcamRound = req.WebcamRound;

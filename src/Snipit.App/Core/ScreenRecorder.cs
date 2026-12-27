@@ -17,7 +17,7 @@ namespace Snipit;
 internal sealed record AudioOptions(bool System, bool Mic);
 
 /// <summary>Everything the Recorder window asks the host to start — one object so the surface and the host stay in step.</summary>
-internal sealed record RecordRequest(MonitorInfo Monitor, bool UseRegion, int Fps, bool SystemAudio, bool Mic, string Quality, bool Webcam, string WebcamCorner, bool WebcamMirror, bool WebcamRound, int MaxMinutes, int MaxMb, bool Gif, string SizeName, RectPx? RegionRect = null);
+internal sealed record RecordRequest(MonitorInfo Monitor, bool UseRegion, int Fps, bool SystemAudio, bool Mic, string Quality, bool Webcam, string WebcamCorner, bool WebcamMirror, bool WebcamRound, int MaxMinutes, int MaxMb, bool Gif, string SizeName, RectPx? RegionRect = null, bool SoftwareEncoding = false);
 
 /// <summary>Webcam picture-in-picture: the overlay forces the pixel path so frames can be composited.</summary>
 internal sealed record WebcamOptions(bool Enabled, string Corner, bool Mirrored = false, bool Round = false);
@@ -102,7 +102,7 @@ internal sealed class ScreenRecorder : IRecording
     }
 
     /// <summary>crop, when given, is a monitor-relative rectangle recorded through the pixel path.</summary>
-    public static async Task<ScreenRecorder?> StartAsync(MonitorInfo monitor, string outputPath, int fps, RectPx? crop = null, AudioOptions? audio = null, string? qualityName = null, WebcamOptions? webcam = null, int maxSeconds = 0, long maxBytes = 0, string? sizeName = null, TimeSpan requestedDuration = default)
+    public static async Task<ScreenRecorder?> StartAsync(MonitorInfo monitor, string outputPath, int fps, RectPx? crop = null, AudioOptions? audio = null, string? qualityName = null, WebcamOptions? webcam = null, int maxSeconds = 0, long maxBytes = 0, string? sizeName = null, TimeSpan requestedDuration = default, bool softwareEncoding = false)
     {
         var stream = WgcStream.CreateMonitor(monitor);
         if (stream is null) return null;
@@ -183,8 +183,15 @@ internal sealed class ScreenRecorder : IRecording
             profile.Video = outProps;
             profile.Audio = null;
             recorder._profile = profile;
-            var transcoder = new MediaTranscoder { HardwareAccelerationEnabled = true };
-            var prep = await transcoder.PrepareMediaStreamSourceTranscodeAsync(source, video.Stream.AsRandomAccessStream(), profile);
+            var transcoder = new MediaTranscoder { HardwareAccelerationEnabled = !softwareEncoding };
+            var destination = video.Stream.AsRandomAccessStream();
+            PrepareTranscodeResult prep;
+            try { prep = await transcoder.PrepareMediaStreamSourceTranscodeAsync(source, destination, profile); }
+            catch (System.Runtime.InteropServices.COMException ex) when (RecordingEncoder.SuggestSoftware(softwareEncoding, ex.HResult))
+            {
+                // Do not reopen any capture/device automatically. The failed attempt is cleaned by finally.
+                throw new InvalidOperationException(RecordingEncoder.RecoveryMessage, ex);
+            }
             if (!prep.CanTranscode) throw new InvalidOperationException("The recording encoder could not start: " + prep.FailureReason);
             recorder._transcode = prep.TranscodeAsync().AsTask(recorder._transcodeCancel.Token);
             if (maxSeconds > 0 || maxBytes > 0)

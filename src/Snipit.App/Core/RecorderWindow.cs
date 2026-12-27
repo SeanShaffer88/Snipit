@@ -77,9 +77,9 @@ internal sealed class RecorderWindow : Window
         _size.ItemsSource = RecordingSize.All;
         _size.SelectedItem = RecordingSize.Sanitize(prefs.RecordingSizeName);
         _size.ToolTip = "Output size cap. Smaller sizes make smaller files; the recording is never upscaled.";
-        _format.ItemsSource = new[] { "MP4", "GIF" };
-        _format.SelectedItem = "MP4";
-        _format.ToolTip = "GIF is silent, limited to 20 frames per second, and much larger per second — for short clips and sharing in chat.";
+        _format.ItemsSource = new[] { RecordingEncoder.HardwareFormat, RecordingEncoder.SoftwareFormat, RecordingEncoder.GifFormat };
+        _format.SelectedItem = RecordingEncoder.FormatFor(prefs.RecordingEncoderName);
+        _format.ToolTip = "MP4 normally uses hardware encoding. Choose MP4 (software encoding) if the hardware encoder cannot start. GIF is silent and limited to 20 frames per second.";
         _format.SelectionChanged += (_, _) => Refresh();
         _region.IsChecked = false;
         if (prefs.RecordingRegion is { Length: 4 } pr) { _regionRect = new RectPx(pr[0], pr[1], pr[2], pr[3]); _regionSource = "picked region"; }
@@ -165,6 +165,8 @@ internal sealed class RecorderWindow : Window
         TesselTheme.Apply(this);
         // Explicit names survive custom checkbox templates and allow keyboard
         // and automation clients to identify the three independent device choices.
+        System.Windows.Automation.AutomationProperties.SetName(_format, "Recording format and encoder");
+        System.Windows.Automation.AutomationProperties.SetAutomationId(_format, "RecorderFormatEncoder");
         System.Windows.Automation.AutomationProperties.SetName(_sysAudio, "System sound");
         System.Windows.Automation.AutomationProperties.SetAutomationId(_sysAudio, "RecorderSystemAudio");
         System.Windows.Automation.AutomationProperties.SetName(_mic, "Microphone");
@@ -183,7 +185,7 @@ internal sealed class RecorderWindow : Window
     /// <summary>Bring audio options into keyboard focus without changing any device choices.</summary>
     internal void FocusAudioOptions() => Dispatcher.BeginInvoke(() => { if (_sysAudio.IsEnabled) _sysAudio.Focus(); });
 
-    private RecordRequest? BuildRequest(out string? error)
+    internal RecordRequest? BuildRequest(out string? error)
     {
         error = null;
         if (!int.TryParse(_maxMin.Text, out int maxMin) || maxMin is < 0 or > 1440) { error = "Max minutes must be 0 to 1440."; return null; }
@@ -195,9 +197,10 @@ internal sealed class RecorderWindow : Window
             _quality.SelectedItem as string ?? RecordingQuality.Default,
             _webcam.IsChecked == true, _corner.SelectedItem as string ?? "BottomRight",
             _mirror.IsChecked == true, _round.IsChecked == true,
-            maxMin, maxMb, _format.SelectedItem as string == "GIF",
+            maxMin, maxMb, RecordingEncoder.IsGif(_format.SelectedItem as string),
             _size.SelectedItem as string ?? RecordingSize.Default,
-            _region.IsChecked == true ? _regionRect : null);
+            _region.IsChecked == true ? _regionRect : null,
+            RecordingEncoder.UseSoftware(_format.SelectedItem as string));
     }
 
     private void RefreshRegionInfo()
@@ -283,7 +286,7 @@ internal sealed class RecorderWindow : Window
         _pauseBtn.Content = paused ? "Resume" : "Pause";
         _pauseBtn.IsEnabled = recording;
         RefreshScheduleButton();
-        bool gif = _format.SelectedItem as string == "GIF";
+        bool gif = RecordingEncoder.IsGif(_format.SelectedItem as string);
         _monitor.IsEnabled = !recording; _fps.IsEnabled = !recording; _quality.IsEnabled = !recording && !gif; _format.IsEnabled = !recording;
         _sysAudio.IsEnabled = !recording && !gif; _mic.IsEnabled = !recording && !gif;
         _webcam.IsEnabled = !recording; _corner.IsEnabled = !recording && _webcam.IsChecked == true;

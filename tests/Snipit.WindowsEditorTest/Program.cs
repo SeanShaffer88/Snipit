@@ -23,6 +23,12 @@ internal static partial class Program
             Console.WriteLine("Offscreen adaptive Settings layout and local tab order passed.");
             return;
         }
+        if (args is ["--recording-encoder"])
+        {
+            TestRecordingEncoderControls();
+            Console.WriteLine("Offscreen recorder encoder control and request routing passed.");
+            return;
+        }
         if (args is ["--capture-routing"])
         {
             TestRadialLauncherAndPalette();
@@ -83,6 +89,7 @@ internal static partial class Program
         TestMenuCapture();
         TestRadialLauncherAndPalette();
         TestAdaptiveSettingsComponents();
+        TestRecordingEncoderControls();
         Console.WriteLine("Offscreen adaptive Settings control arrangement and section selection passed.");
         Console.WriteLine("Offscreen radial visual hit ownership, command palette filtering and Windows automation passed.");
         Console.WriteLine("Offscreen menu-capture launcher and cancellation proofs passed.");
