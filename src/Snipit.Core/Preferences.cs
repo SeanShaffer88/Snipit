@@ -54,6 +54,9 @@ public sealed class Preferences
     public bool RecordMic { get; set; }
     /// <summary>Recording quality preset name (RecordingQuality).</summary>
     public string RecordingQualityName { get; set; } = RecordingQuality.Default;
+    /// <summary>Explicit MP4 encoder choice, hardware by default.</summary>
+    [JsonConverter(typeof(RecordingEncoderConverter))]
+    public string RecordingEncoderName { get; set; } = RecordingEncoder.Hardware;
     /// <summary>Recording output height cap: Original, 1080p, 720p or 480p.</summary>
     public string RecordingSizeName { get; set; } = RecordingSize.Default;
     /// <summary>Overlay the webcam on recordings, picture-in-picture.</summary>
@@ -159,6 +162,7 @@ public sealed class Preferences
         PrintScreenSnippingPrior = Math.Clamp(PrintScreenSnippingPrior, -1, 1);
         RecordingFps = RecordingPlan.ClampFps(RecordingFps);
         RecordingQualityName = RecordingQuality.Sanitize(RecordingQualityName);
+        RecordingEncoderName = RecordingEncoder.Sanitize(RecordingEncoderName);
         RecordingSizeName = RecordingSize.Sanitize(RecordingSizeName);
         WebcamCorner = PipLayout.ParseCorner(WebcamCorner).ToString();
         RecordMaxMinutes = Math.Clamp(RecordMaxMinutes, 0, 1440);

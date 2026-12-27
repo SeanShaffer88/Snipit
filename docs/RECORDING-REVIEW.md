@@ -8,6 +8,10 @@ Any assigned Recording workflow still receives the full original when recording 
 
 The preview uses Windows media playback. Trim export uses the existing FFmpeg bundle. The screen capture settings, scheduled and command-line recording, and GIF conversion do not change. The original may still contain sensitive material removed from the exported copy.
 
+## MP4 encoder selection
+
+MP4 normally requests hardware encoding. If the hardware encoder cannot prepare a recording, choose **MP4 (software encoding)** in the Recorder's **Format** menu and start again. The software choice is remembered for successful MP4 starts; GIF does not change it. The command-line equivalent is `--software-encoder` on an MP4 `--record` command. It cannot be combined with `--gif` and does not change the saved GUI choice. This changes only the Windows MediaTranscoder hardware-acceleration request, not the region, frame rate, quality, audio, webcam or capture permission. The setting does not establish which transform or hardware actually encodes the clip. A failed attempt never automatically starts another recording. Software encoding may consume more CPU and cannot resolve every capture or codec failure.
+
 ## Windows check
 
 Run `tests/Test-RecordingReview.ps1 -FfmpegDirectory <bundle-bin> -EvidenceDirectory <new-folder>` with the bundle pinned in `tools/ffmpeg.json`. It creates synthetic red, green, and blue frames with separate tones for each segment. It loads the actual review window, sets the trim from 1 to 2 seconds, and verifies that all 30 output frames are green. It also opens the 960 x 540 frame in the real screenshot editor, compares it with the 640 x 360 preview, and checks that opening it writes no image. The test checks audio boundaries, silent output, cancellation before export and with an active FFmpeg writer, refusal to replace an existing file, and the original's hash. For a disposable Windows VM without the SDK, supply a self-contained WindowsEditorTest executable with `-TestExecutable` in a writable scratch folder. The separate WindowsOcrTest exercises failure of the recording-frame redaction check.

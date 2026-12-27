@@ -8,6 +8,12 @@ if (args is ["--capture-routing"])
     Console.WriteLine($"\n{Tests.Passed} passed, {Tests.Failed} failed");
     return Tests.Failed == 0 ? 0 : 1;
 }
+if (args is ["--recording-encoder"])
+{
+    Tests.RecordingEncoderSelection();
+    Console.WriteLine($"{Tests.Passed} passed, {Tests.Failed} failed");
+    return Tests.Failed == 0 ? 0 : 1;
+}
 Tests.Geometry();
 Tests.Settings();
 Tests.SettingsLayout();
@@ -19,6 +25,7 @@ Tests.Imaging();
 Tests.Layout();
 Tests.Media();
 Tests.RecordingArtifacts();
+Tests.RecordingEncoderSelection();
 Tests.RecordingCpuFrames();
 Tests.RecordingCpuDuration();
 Tests.RecorderScheduleControls();

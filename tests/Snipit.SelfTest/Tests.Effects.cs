@@ -99,6 +99,7 @@ static partial class Tests
                           : prop.Name == nameof(Preferences.RadialOuterCount) ? 7
                           : prop.Name == nameof(Preferences.LauncherTheme) ? LauncherAppearance.Light
                           : prop.Name == nameof(Preferences.LauncherAccent) ? LauncherAppearance.Violet
+                          : prop.Name == nameof(Preferences.RecordingEncoderName) ? RecordingEncoder.Software
                           : prop.PropertyType == typeof(bool) ? !(bool)prop.GetValue(src)!
                           : prop.PropertyType == typeof(int) ? (object)((int)prop.GetValue(src)! + 7)
                           : prop.PropertyType == typeof(double) ? (object)0.5

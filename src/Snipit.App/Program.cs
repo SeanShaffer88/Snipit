@@ -29,12 +29,13 @@ public static class Program
   Snipit.exe --interval N --count M [--all | --monitor K] [--out DIR]
                                         M frames, one every N seconds, into DIR (default: new Interval-... folder)
                                         In GIF format the frames become one looping animation.gif instead
-  Snipit.exe --record N [--monitor K] [--fps F] [--quality Q] [--size S] [--region X,Y,W,H] [--mic] [--no-audio] [--webcam] [--webcam-corner C] [--gif] [--max-mb M] [--at HH:MM] [--out FILE]
+  Snipit.exe --record N [--monitor K] [--fps F] [--quality Q] [--size S] [--region X,Y,W,H] [--mic] [--no-audio] [--webcam] [--webcam-corner C] [--gif] [--software-encoder] [--max-mb M] [--at HH:MM] [--out FILE]
                                         record monitor K (default: primary) for N seconds to an MP4
                                         --region records only that rectangle of the monitor (offsets in pixels)
                                         system sound is recorded by default; --mic adds the microphone, --no-audio mutes both
                                         --webcam overlays the default camera in a corner (default BottomRight)
                                         --gif records an animated GIF instead (silent, max 20 fps)
+                                        --software-encoder uses software MP4 encoding for this recording (not GIF)
                                         --max-mb stops early at that file size; --at waits until the given time to start
                                         (default: a timestamped recording-....mp4 in the output folder)
   Snipit.exe --run-workflow NAME --file PATH
@@ -409,6 +410,9 @@ public static class Program
             return Print("Recording needs Windows 10 version 2004 (build 19041) or later.", 2);
         if (!int.TryParse(Value("--record"), out int secs) || secs is < 1 or > RecordingPlan.MaxSeconds)
             return Print($"--record must be 1 to {RecordingPlan.MaxSeconds} seconds.", 2);
+        bool gif = CliArgs.Has(args, "--gif");
+        bool software = CliArgs.Has(args, RecordingEncoder.SoftwareFlag);
+        if (RecordingEncoder.CliError(gif, software) is { } encoderError) return Print(encoderError, 2);
         int mon = 0;
         if (Value("--monitor") is { } mv && (!int.TryParse(mv, out mon) || mon is < 1 or > 9)) return Print("--monitor must be 1 to 9.", 2);
         int fps = RecordingPlan.DefaultFps;
@@ -454,7 +458,7 @@ public static class Program
             var monitor = mon > 0 ? VirtualDesktop.ByIndex(monitors, mon)
                 : monitors.FirstOrDefault(m => m.IsPrimary) ?? (monitors.Count > 0 ? monitors[0] : null);
             if (monitor is null) return Print(mon > 0 ? $"Monitor {mon} not found." : "No monitors found.", 2);
-            bool gif = CliArgs.Has(args, "--gif");
+
             DateTime time = DateTime.Now;
             string path = Value("--out") ?? Exporter.AutomaticPath(prefs,
                 gif ? RecordingPlan.GifFileName(time) : RecordingPlan.FileName(time), time);
@@ -479,7 +483,7 @@ public static class Program
             IRecording? rec = gif
                 ? GifRecorder.StartAsync(monitor, path, fps, crop, webcam, 0, maxBytes, sizeName).GetAwaiter().GetResult()
                 : ScreenRecorder.StartAsync(monitor, path, fps, crop, audio, quality, webcam, 0, maxBytes, sizeName,
-                    requestedDuration: TimeSpan.FromSeconds(secs)).GetAwaiter().GetResult();
+                    requestedDuration: TimeSpan.FromSeconds(secs), softwareEncoding: software).GetAwaiter().GetResult();
             if (rec is null) return Print("Recording could not start (capture or encoder unavailable).", 1);
             using (rec)
             {
