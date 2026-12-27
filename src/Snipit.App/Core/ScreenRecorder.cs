@@ -102,8 +102,9 @@ internal sealed class ScreenRecorder : IRecording
     }
 
     /// <summary>crop, when given, is a monitor-relative rectangle recorded through the pixel path.</summary>
-    public static async Task<ScreenRecorder?> StartAsync(MonitorInfo monitor, string outputPath, int fps, RectPx? crop = null, AudioOptions? audio = null, string? qualityName = null, WebcamOptions? webcam = null, int maxSeconds = 0, long maxBytes = 0, string? sizeName = null, TimeSpan requestedDuration = default, bool softwareEncoding = false)
+    public static async Task<ScreenRecorder?> StartAsync(MonitorInfo monitor, string outputPath, int fps, RectPx? crop = null, AudioOptions? audio = null, string? qualityName = null, WebcamOptions? webcam = null, int maxSeconds = 0, long maxBytes = 0, string? sizeName = null, TimeSpan requestedDuration = default, bool softwareEncoding = false, CancellationToken startCancellation = default)
     {
+        startCancellation.ThrowIfCancellationRequested();
         var stream = WgcStream.CreateMonitor(monitor);
         if (stream is null) return null;
 
@@ -122,6 +123,7 @@ internal sealed class ScreenRecorder : IRecording
                 else crop ??= new RectPx(0, 0, stream.Size.Width, stream.Size.Height); // compositing needs the pixel path
             }
 
+            startCancellation.ThrowIfCancellationRequested();
             if (crop is { } c)
             {
                 var area = RecordingBgraLayout.Create(stream.Size.Width, stream.Size.Height).ResolveCrop(c);
@@ -178,6 +180,7 @@ internal sealed class ScreenRecorder : IRecording
             if (recorder._wantMic) recorder._micSegments.Add(Path.Combine(audioDir!, "mic-1.wav"));
             source.SampleRequested += recorder.OnSampleRequested;
             stream.FrameReady += recorder.OnFrame;
+            startCancellation.ThrowIfCancellationRequested();
             stream.StartCapture(serializeCpuCallbacks: recorder._pixels is not null);
             var profile = MediaEncodingProfile.CreateMp4(VideoEncodingQuality.HD1080p);
             profile.Video = outProps;
@@ -186,12 +189,13 @@ internal sealed class ScreenRecorder : IRecording
             var transcoder = new MediaTranscoder { HardwareAccelerationEnabled = !softwareEncoding };
             var destination = video.Stream.AsRandomAccessStream();
             PrepareTranscodeResult prep;
-            try { prep = await transcoder.PrepareMediaStreamSourceTranscodeAsync(source, destination, profile); }
+            try { prep = await transcoder.PrepareMediaStreamSourceTranscodeAsync(source, destination, profile).AsTask(startCancellation); }
             catch (System.Runtime.InteropServices.COMException ex) when (RecordingEncoder.SuggestSoftware(softwareEncoding, ex.HResult))
             {
                 // Do not reopen any capture/device automatically. The failed attempt is cleaned by finally.
                 throw new InvalidOperationException(RecordingEncoder.RecoveryMessage, ex);
             }
+            startCancellation.ThrowIfCancellationRequested();
             if (!prep.CanTranscode) throw new InvalidOperationException("The recording encoder could not start: " + prep.FailureReason);
             recorder._transcode = prep.TranscodeAsync().AsTask(recorder._transcodeCancel.Token);
             if (maxSeconds > 0 || maxBytes > 0)
@@ -667,8 +671,24 @@ internal sealed class ScreenRecorder : IRecording
     public void Dispose()
     {
         _watcher?.Dispose();
+        MediaStreamSourceSampleRequest? waiting;
+        MediaStreamSourceSampleRequestDeferral? deferral;
+        lock (_gate)
+        {
+            _stopping = true;
+            waiting = _waiting; deferral = _waitingDeferral;
+            _waiting = null; _waitingDeferral = null;
+        }
         _source.SampleRequested -= OnSampleRequested;
         _stream.FrameReady -= OnFrame;
+        if (_transcode is { IsCompleted: false }) _transcodeCancel.Cancel();
+        // Release a waiting native request on the nonpublishing abort path.
+        // Do not feed queued frames merely to finish an abandoned video.
+        if (waiting is not null)
+        {
+            try { DeliverSample(waiting, deferral, null); }
+            catch (Exception ex) { Log.Error("Releasing aborted recording request failed", ex); }
+        }
         if (_pixels is { } pixels)
         {
             pixels.RequestStop();
@@ -684,7 +704,6 @@ internal sealed class ScreenRecorder : IRecording
         }
         foreach (var capture in _captures) capture.Dispose();
         _webcam?.Dispose();
-        if (_transcode is { IsCompleted: false }) _transcodeCancel.Cancel();
         _transcodeCancel.Dispose();
         _video.Dispose();
         CleanAudioFiles(_audioDir, _sysSegments, _micSegments);

@@ -62,8 +62,9 @@ internal sealed class GifRecorder : IRecording
     }
 
     public static async Task<GifRecorder?> StartAsync(MonitorInfo monitor, string outputPath, int fps, RectPx? crop = null,
-        WebcamOptions? webcam = null, int maxSeconds = 0, long maxBytes = 0, string? sizeName = null)
+        WebcamOptions? webcam = null, int maxSeconds = 0, long maxBytes = 0, string? sizeName = null, CancellationToken startCancellation = default)
     {
+        startCancellation.ThrowIfCancellationRequested();
         var stream = WgcStream.CreateMonitor(monitor);
         if (stream is null) return null;
         WebcamCapture? cam = null;
@@ -79,6 +80,7 @@ internal sealed class GifRecorder : IRecording
                 cam = await WebcamCapture.StartAsync();
                 if (cam is null) Log.Warn("Webcam overlay was requested but no camera opened; recording without it.");
             }
+            startCancellation.ThrowIfCancellationRequested();
             rec = new GifRecorder(stream, output, Math.Min(RecordingPlan.ClampFps(fps), RecordingPlan.MaxGifFps),
                 crop, cam, webcam, RecordingSize.Sanitize(sizeName));
             stream.FrameReady += rec.OnFrame;

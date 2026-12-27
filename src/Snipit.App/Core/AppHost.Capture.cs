@@ -72,7 +72,7 @@ internal sealed partial class AppHost
     {
         if (_scheduledStillWindow is not null) { _scheduledStillWindow.Activate(); return; }
         var window = new ScheduledStillWindow(() => _prefs,
-            () => !_disposed && !_router.IsBusy && _recorder is null && _interval is null,
+            () => !_disposed && !_router.IsBusy && _recorder is null && !_recordingStart.Pending && !_recordingStart.Poisoned && _interval is null,
             ApplyOcrSettings);
         _scheduledStillWindow = window;
         window.Closed += (_, _) => _scheduledStillWindow = null;
@@ -98,7 +98,7 @@ internal sealed partial class AppHost
     private void ShowCaptureLauncher(CaptureLauncherOrigin previous)
     {
         if (_disposed || _upgradeClosing) return;
-        if (_router.IsBusy || _recorder is not null || _interval is not null)
+        if (_router.IsBusy || _recorder is not null || _recordingStart.Pending || _recordingStart.Poisoned || _interval is not null)
         {
             Notify("Snipit", "Finish the active capture before opening the launcher.", null);
             return;

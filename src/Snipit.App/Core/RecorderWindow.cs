@@ -24,6 +24,9 @@ internal sealed class RecorderWindow : Window
     private readonly Func<Task<RectPx?>> _pickRegion;
     private readonly Action<RectPx> _saveRegion;
     private readonly Action<string> _showOutput;
+    private readonly Func<bool> _isStarting;
+    private readonly Func<bool> _startCancelling;
+    private readonly Action _cancelStart;
     private RectPx? _regionRect;
     private string _regionSource = "";
     private readonly Button _pickBtn = new() { Content = "Pick region…", Padding = new Thickness(14, 5, 14, 5) };
@@ -53,11 +56,15 @@ internal sealed class RecorderWindow : Window
         Func<RecordRequest, Task<string?>> start, Func<Task> stop, Action<bool> setPaused,
         Func<(bool Recording, string? Path, TimeSpan Elapsed, bool Paused)> state,
         Func<RecordRequest, string, string, string?> schedule, Action cancelSchedule, Func<bool> isScheduled,
-        Func<Task<RectPx?>> pickRegion, Action<RectPx> saveRegion, Action<string> showOutput)
+        Func<Task<RectPx?>> pickRegion, Action<RectPx> saveRegion, Action<string> showOutput,
+        Func<bool>? isStarting = null, Func<bool>? startCancelling = null, Action? cancelStart = null)
     {
         _monitors = monitors; _start = start; _stop = stop; _setPaused = setPaused; _state = state;
         _schedule = schedule; _cancelSchedule = cancelSchedule; _isScheduled = isScheduled;
         _pickRegion = pickRegion; _saveRegion = saveRegion; _showOutput = showOutput;
+        _isStarting = isStarting ?? (() => false);
+        _startCancelling = startCancelling ?? (() => false);
+        _cancelStart = cancelStart ?? (() => { });
         Title = "Snipit — Record screen";
         SizeToContent = SizeToContent.WidthAndHeight; ResizeMode = ResizeMode.NoResize;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
@@ -116,7 +123,8 @@ internal sealed class RecorderWindow : Window
         _dur.ToolTip = "How many minutes the scheduled recording runs. 0 = until you stop it.";
         _scheduleBtn.ToolTip = "Arms a one-shot scheduled recording with the settings above.";
         _scheduleBtn.Click += (_, _) => OnSchedule();
-        _toggle.ToolTip = "Starts or stops the recording. Recordings save as MP4 in the output folder.";
+        _toggle.ToolTip = "Starts, cancels preparation, or stops the recording.";
+        System.Windows.Automation.AutomationProperties.SetAutomationId(_toggle, "RecorderToggle");
         _pauseBtn.ToolTip = "Pauses the recording — the paused time is cut from the video and the audio. Resume continues seamlessly.";
         _exportBtn.ToolTip = "Convert the recording you just made to WebM, AV1, MKV, a palette GIF or audio-only with the bundled FFmpeg.";
         _exportBtn.IsEnabled = false;
@@ -212,6 +220,7 @@ internal sealed class RecorderWindow : Window
 
     private async Task PickRegionAsync()
     {
+        if (_isStarting() || _startCancelling()) return;
         Hide();
         RectPx? picked;
         try { picked = await _pickRegion(); }
@@ -229,6 +238,7 @@ internal sealed class RecorderWindow : Window
     {
         _shownSchedule = new(_isScheduled());
         _scheduleBtn.Content = _shownSchedule.Label;
+        _scheduleBtn.IsEnabled = _isScheduled() || (!_isStarting() && !_startCancelling());
     }
 
     private void OnSchedule()
@@ -255,6 +265,12 @@ internal sealed class RecorderWindow : Window
 
     private async Task ToggleAsync()
     {
+        if (_isStarting())
+        {
+            _cancelStart();
+            Refresh();
+            return;
+        }
         if (_busy) return;
         _error.Text = "";
         var (recording, _, _, _) = _state();
@@ -266,7 +282,9 @@ internal sealed class RecorderWindow : Window
             {
                 var req = BuildRequest(out var buildError);
                 if (req is null) { _error.Text = buildError; return; }
-                string? error = await _start(req);
+                var starting = _start(req);
+                Refresh();
+                string? error = await starting;
                 if (error is not null) _error.Text = error;
             }
         }
@@ -276,23 +294,27 @@ internal sealed class RecorderWindow : Window
     private void Refresh()
     {
         var (recording, path, elapsed, paused) = _state();
-        if (!recording && path is not null) _lastPath = path;
-        _exportBtn.IsEnabled = _lastPath is not null && File.Exists(_lastPath) && !recording;
+        bool starting = _isStarting();
+        bool blocked = starting || recording;
+        if (!recording && !starting && path is not null) _lastPath = path;
+        _exportBtn.IsEnabled = _lastPath is not null && File.Exists(_lastPath) && !blocked;
         bool mp4 = _lastPath is not null && Path.GetExtension(_lastPath).Equals(".mp4", StringComparison.OrdinalIgnoreCase);
         _exportBtn.Content = mp4 ? "Review last clip…" : "Export…";
         _exportBtn.ToolTip = mp4 ? "Preview and trim the saved MP4." : "Convert the saved animation with FFmpeg.";
         System.Windows.Automation.AutomationProperties.SetName(_exportBtn, mp4 ? "Review last clip" : "Export");
-        _toggle.Content = recording ? "Stop recording" : "Start recording";
+        _toggle.Content = starting ? (_startCancelling() ? "Cancelling start…" : "Cancel start") : recording ? "Stop recording" : "Start recording";
+        _toggle.IsEnabled = starting ? !_startCancelling() : !_busy && !_startCancelling();
         _pauseBtn.Content = paused ? "Resume" : "Pause";
         _pauseBtn.IsEnabled = recording;
         RefreshScheduleButton();
         bool gif = RecordingEncoder.IsGif(_format.SelectedItem as string);
-        _monitor.IsEnabled = !recording; _fps.IsEnabled = !recording; _quality.IsEnabled = !recording && !gif; _format.IsEnabled = !recording;
-        _sysAudio.IsEnabled = !recording && !gif; _mic.IsEnabled = !recording && !gif;
-        _webcam.IsEnabled = !recording; _corner.IsEnabled = !recording && _webcam.IsChecked == true;
-        _mirror.IsEnabled = !recording && _webcam.IsChecked == true; _round.IsEnabled = !recording && _webcam.IsChecked == true;
-        _region.IsEnabled = !recording && _regionAvailable;
-        _status.Text = recording
+        _monitor.IsEnabled = !blocked; _fps.IsEnabled = !blocked; _quality.IsEnabled = !blocked && !gif; _format.IsEnabled = !blocked;
+        _sysAudio.IsEnabled = !blocked && !gif; _mic.IsEnabled = !blocked && !gif;
+        _webcam.IsEnabled = !blocked; _corner.IsEnabled = !blocked && _webcam.IsChecked == true;
+        _mirror.IsEnabled = !blocked && _webcam.IsChecked == true; _round.IsEnabled = !blocked && _webcam.IsChecked == true;
+        _region.IsEnabled = !blocked && _regionAvailable;
+        _pickBtn.IsEnabled = !starting && !_startCancelling();
+        _status.Text = starting ? (_startCancelling() ? "Cancelling recording start…" : "Preparing recording…") : _startCancelling() ? "Recorder cleanup could not be confirmed; restart Snipit." : recording
             ? paused ? $"Paused — {elapsed:mm\\:ss} → {path}" : $"Recording… {elapsed:mm\\:ss} → {path}"
             : path is not null ? $"Saved: {path}" : "Ready.";
     }
