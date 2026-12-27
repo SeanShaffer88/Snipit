@@ -81,10 +81,10 @@ with the most expensive comparison of the whole run.
 **C. Recording preview/render path — a staging texture and two COM RCWs per frame.**
 `WgcCapture.ReadSurface` creates a `D3D11_USAGE_STAGING` texture every call, then does
 `Marshal.GetTypedObjectForIUnknown` twice per call (which builds a new RCW around the same two
-underlying pointers). It is used by the GIF recorder and by every region/webcam recording frame
+underlying pointers). It is used by the GIF recorder and by every region recording frame
 — i.e. once per frame for the whole recording.
 
-**D. Region/webcam recording — 25 MB allocated per frame.** `PixelCanvas.Compose` allocates a new
+**D. Region recording — 25 MB allocated per frame.** `PixelCanvas.Compose` allocates a new
 `byte[]` for the destination frame on every frame; at 2560×1440×4 that is 14.7 MB per frame,
 23.6 MB including the readback, ~700 MB/s at 30 fps. All of it lands on the LOH, so the GC has
 to keep collecting it (the recorder is GPU-bound in the encoder, but the GC work is on the
@@ -195,7 +195,7 @@ existing `ScrollStitch.Compose` checks.
 **Applied** in the P1 top-7 batch: `WgcCapture` keeps a single readback cache entry (staging texture + the two RCWs) keyed by (device, context, size), dropped on `InvalidateDevice` and when a `WgcStream` releases its device. Landed without the Windows recording check this section asks for — that check is still owed, and recording runtime stays unverified until it happens.
 
 **Saves:** a D3D texture creation and two RCW creations per recorded frame, plus the staging
-texture's VRAM, for the entire length of a region/webcam/GIF recording.
+texture's VRAM, for the entire length of a region/GIF recording.
 
 **Change** (`src/Snipit.App/Core/WgcCapture.cs`): cache `(width, height) → staging texture` and
 the `ID3D11Device`/`ID3D11DeviceContext` wrappers next to the existing `_shared` device, and
@@ -219,12 +219,11 @@ real Windows machine to test on**; it is the change I would least want to land b
 
 **Applied** in the P1 top-7 batch, with the rotation this section requires: `Compose` takes an optional reuse buffer; the GIF recorder (synchronous consumer) reuses one, and the MP4 pixel path rotates three — one more than the pending + ready pair, so the buffer being composed is never one a sample still references. Windows recording runtime remains unverified.
 
-**Saves:** ~25 MB allocated per recorded frame on the pixel path (region/webcam/GIF), i.e. the
+**Saves:** ~25 MB allocated per recorded frame on the pixel path (region/GIF), i.e. the
 GC has nothing to collect in steady state.
 
 **Change:** give `Compose` an optional reusable buffer (`byte[]? dst = null`) and keep one in the
-recorder/`GifRecorder` instance, sized once. The webcam overlay writes into the same buffer, which
-it already does.
+recorder/`GifRecorder` instance, sized once.
 
 **Trade-off:** the caller must not hand the buffer on to something that outlives the frame. In
 `ScreenRecorder` the buffer is wrapped in a `MediaStreamSample` and must survive until the
@@ -325,7 +324,7 @@ exact number with no dependency — this is how to demonstrate 3.2 and 3.4 witho
 | Idle 10 min in tray | Task Manager CPU %, working set (expect: 0.0% CPU, ~60–90 MB) |
 | One 4 K region capture + editor open | peak working set, commit |
 | Scrolling capture of a long page | wall time, peak working set, GC gen2 count (PerfView or `dotnet-counters`) |
-| 60 s region recording with webcam | CPU %, peak working set, VRAM (Task Manager → GPU dedicated) |
+| 60 s region recording | CPU %, peak working set, VRAM (Task Manager → GPU dedicated) |
 | 60 s GIF recording | output size, CPU %, peak working set |
 | 1 h interval capture at 5 s | total bytes written, peak working set (should be flat) |
 

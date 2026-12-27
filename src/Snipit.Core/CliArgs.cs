@@ -13,6 +13,48 @@ public static class CliArgs
         "--fps", "--quality", "--size", "--region", "--max-mb", "--at", "--webcam-corner", "--editor-test", "--text-test",
     };
 
+    // Keep the retired corner option in ValueFlags. Scan real slots so a filename
+    // cannot trigger rejection or hide a following command.
+    public static string? RecordingError(string[] args)
+    {
+        bool recording = false;
+        for (int i = 0; i < args.Length; i++)
+        {
+            if (args[i].Equals("--webcam", StringComparison.OrdinalIgnoreCase) ||
+                args[i].Equals("--webcam-corner", StringComparison.OrdinalIgnoreCase))
+                return "This recording option has been removed.";
+            if (args[i].Equals("--record", StringComparison.OrdinalIgnoreCase)) recording = true;
+            if (TakesValue(args[i])) i++;
+        }
+        if (!recording) return null;
+
+        // A missing value must never silently broaden a capture or change its destination.
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        for (int i = 0; i < args.Length; i++)
+        {
+            string flag = args[i].ToLowerInvariant();
+            switch (flag)
+            {
+                case "--record" or "--monitor" or "--fps" or "--quality" or "--size" or "--region" or "--max-mb" or "--at" or "--out":
+                    if (!seen.Add(flag)) return $"Specify {flag} only once.";
+                    if (++i >= args.Length || string.IsNullOrWhiteSpace(args[i]) || args[i].StartsWith("--", StringComparison.Ordinal))
+                        return $"{flag} needs a value.";
+                    break;
+                case "--mic" or "--no-audio" or "--gif" or RecordingEncoder.SoftwareFlag or "--verbose":
+                    break;
+                default:
+                    return "Unexpected recording argument. Run Snipit.exe --help for usage.";
+            }
+        }
+        return null;
+    }
+
+    public static (bool System, bool Mic) RecordingAudio(string[] args)
+    {
+        bool enabled = !Has(args, "--no-audio") && !Has(args, "--gif");
+        return (enabled, enabled && Has(args, "--mic"));
+    }
+
     public static bool TakesValue(string flag) => ValueFlags.Contains(flag);
 
     /// <summary>Index of the flag as a real flag (not sitting in a value slot), or -1.</summary>

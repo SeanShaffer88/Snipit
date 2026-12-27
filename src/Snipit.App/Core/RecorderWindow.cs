@@ -38,10 +38,6 @@ internal sealed class RecorderWindow : Window
     private readonly CheckBox _region = new() { Content = "Record a region instead of the whole monitor" };
     private readonly CheckBox _sysAudio = new() { Content = "System sound" };
     private readonly CheckBox _mic = new() { Content = "Microphone" };
-    private readonly CheckBox _webcam = new() { Content = "Webcam overlay" };
-    private readonly ComboBox _corner = new();
-    private readonly CheckBox _mirror = new() { Content = "Mirror webcam" };
-    private readonly CheckBox _round = new() { Content = "Round webcam" };
     private readonly Button _toggle = new() { Content = "Start recording", Padding = new Thickness(14, 5, 14, 5) };
     private readonly Button _exportBtn = new() { Content = "Export…", Padding = new Thickness(14, 5, 14, 5) };
     private readonly Button _pauseBtn = new() { Content = "Pause", Padding = new Thickness(14, 5, 14, 5) };
@@ -101,20 +97,6 @@ internal sealed class RecorderWindow : Window
         _sysAudio.ToolTip = "Records what the computer plays (system sound) into the video.";
         _mic.IsChecked = prefs.RecordMic;
         _mic.ToolTip = "Records the default microphone into the video, mixed with the system sound.";
-        _webcam.IsChecked = prefs.RecordWebcam;
-        _webcam.ToolTip = "Shows the default camera in a corner of the recording. Uses the (slower) pixel path for every frame.";
-        _corner.ItemsSource = new[] { "BottomRight", "BottomLeft", "TopRight", "TopLeft" };
-        _corner.SelectedItem = PipLayout.ParseCorner(prefs.WebcamCorner).ToString();
-        _corner.ToolTip = "Which corner the webcam overlay sits in.";
-        _corner.IsEnabled = _webcam.IsChecked == true;
-        _webcam.Checked += (_, _) => { _corner.IsEnabled = true; _mirror.IsEnabled = true; _round.IsEnabled = true; };
-        _webcam.Unchecked += (_, _) => { _corner.IsEnabled = false; _mirror.IsEnabled = false; _round.IsEnabled = false; };
-        _mirror.IsChecked = prefs.WebcamMirrored;
-        _mirror.ToolTip = "Flips the webcam feed horizontally, like a mirror.";
-        _mirror.IsEnabled = _webcam.IsChecked == true;
-        _round.IsChecked = prefs.WebcamRound;
-        _round.ToolTip = "Clips the webcam feed to a circle.";
-        _round.IsEnabled = _webcam.IsChecked == true;
         _maxMin.Text = prefs.RecordMaxMinutes.ToString();
         _maxMin.ToolTip = "Stop the recording after this many minutes. 0 = no limit.";
         _maxMb.Text = prefs.RecordMaxMb.ToString();
@@ -155,10 +137,6 @@ internal sealed class RecorderWindow : Window
         Add("Output size", _size);
         Add("Audio", _sysAudio);
         Add("", _mic);
-        Add("", _webcam);
-        Add("Webcam corner", _corner);
-        Add("", _mirror);
-        Add("", _round);
         Add("Max minutes", _maxMin);
         Add("Max size (MB)", _maxMb);
         Add("", _toggle);
@@ -172,16 +150,13 @@ internal sealed class RecorderWindow : Window
         Content = grid;
         TesselTheme.Apply(this);
         // Explicit names survive custom checkbox templates and allow keyboard
-        // and automation clients to identify the three independent device choices.
+        // and automation clients to identify the two independent audio choices.
         System.Windows.Automation.AutomationProperties.SetName(_format, "Recording format and encoder");
         System.Windows.Automation.AutomationProperties.SetAutomationId(_format, "RecorderFormatEncoder");
         System.Windows.Automation.AutomationProperties.SetName(_sysAudio, "System sound");
         System.Windows.Automation.AutomationProperties.SetAutomationId(_sysAudio, "RecorderSystemAudio");
         System.Windows.Automation.AutomationProperties.SetName(_mic, "Microphone");
         System.Windows.Automation.AutomationProperties.SetAutomationId(_mic, "RecorderMicrophone");
-        System.Windows.Automation.AutomationProperties.SetName(_webcam, "Webcam overlay");
-        System.Windows.Automation.AutomationProperties.SetAutomationId(_webcam, "RecorderWebcam");
-
 
         _toggle.Click += async (_, _) => await ToggleAsync();
         _timer.Tick += (_, _) => Refresh();
@@ -203,8 +178,6 @@ internal sealed class RecorderWindow : Window
         return new RecordRequest(_monitors[idx], _region.IsChecked == true, fps,
             _sysAudio.IsChecked == true, _mic.IsChecked == true,
             _quality.SelectedItem as string ?? RecordingQuality.Default,
-            _webcam.IsChecked == true, _corner.SelectedItem as string ?? "BottomRight",
-            _mirror.IsChecked == true, _round.IsChecked == true,
             maxMin, maxMb, RecordingEncoder.IsGif(_format.SelectedItem as string),
             _size.SelectedItem as string ?? RecordingSize.Default,
             _region.IsChecked == true ? _regionRect : null,
@@ -310,8 +283,6 @@ internal sealed class RecorderWindow : Window
         bool gif = RecordingEncoder.IsGif(_format.SelectedItem as string);
         _monitor.IsEnabled = !blocked; _fps.IsEnabled = !blocked; _quality.IsEnabled = !blocked && !gif; _format.IsEnabled = !blocked;
         _sysAudio.IsEnabled = !blocked && !gif; _mic.IsEnabled = !blocked && !gif;
-        _webcam.IsEnabled = !blocked; _corner.IsEnabled = !blocked && _webcam.IsChecked == true;
-        _mirror.IsEnabled = !blocked && _webcam.IsChecked == true; _round.IsEnabled = !blocked && _webcam.IsChecked == true;
         _region.IsEnabled = !blocked && _regionAvailable;
         _pickBtn.IsEnabled = !starting && !_startCancelling();
         _status.Text = starting ? (_startCancelling() ? "Cancelling recording start…" : "Preparing recording…") : _startCancelling() ? "Recorder cleanup could not be confirmed; restart Snipit." : recording

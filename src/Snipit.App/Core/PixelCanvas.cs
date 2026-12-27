@@ -20,7 +20,7 @@ internal sealed class PixelCanvas : IDisposable
     }
 
     public byte[]? Compose(WgcStream stream, Direct3D11CaptureFrame frame, RectPx? crop,
-        WebcamCapture? webcam, WebcamOptions? opts, out int width, out int height, byte[]? reuse = null)
+        out int width, out int height, byte[]? reuse = null)
     {
         width = 0; height = 0;
         lock (_copyGate)
@@ -63,14 +63,6 @@ internal sealed class PixelCanvas : IDisposable
             int length = checked(stride * area.Height);
             var dst = reuse is not null && reuse.Length == length ? reuse : new byte[length];
             PixelBlit.Copy(_source, layout.Stride, area.X, area.Y, dst, stride, 0, 0, area.Width, area.Height);
-            if (webcam is not null && webcam.TryGetLatest(out var cam, out int camW, out int camH))
-            {
-                var corner = opts is null ? PipCorner.BottomRight : PipLayout.ParseCorner(opts.Corner);
-                var dest = PipLayout.DestRect(area.Width, area.Height, camW, camH, corner);
-                if (!dest.IsEmpty)
-                    PixelBlit.ScaleCopy(cam, camW * 4, camW, camH, dst, stride, dest.X, dest.Y, dest.Width, dest.Height,
-                        opts?.Mirrored == true, opts?.Round == true);
-            }
             width = area.Width; height = area.Height;
             return dst;
         }

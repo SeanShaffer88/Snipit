@@ -10,7 +10,7 @@ States: **Yes** (shipped), **Partial** (shipped with limits), **No**
 | Region / window / fullscreen / scrolling capture | Yes | Scrolling capture covers wheel-driven windows; overlap search is fingerprint-probed. |
 | Multi-monitor, mixed DPI | Yes | Per-Monitor V2; monitor list and targeting exposed on the CLI too. |
 | Built-in editor with editable annotations | Yes | Object model: select, move, resize, delete, undo with a byte budget. Returned in v0.33.0. |
-| Screen recording (MP4 + GIF) | Yes | Region/full monitor, system sound + microphone (WASAPI, event-driven), webcam corner overlay, size/time limits. |
+| Screen recording (MP4 + GIF) | Yes | Region/full monitor, optional MP4 system sound and microphone (WASAPI, event-driven), silent GIF, size/time limits. |
 | OCR | Yes | In-box Windows OCR; the engine is released when idle. |
 | Full CLI parity | Yes | Every capture/record/export path is scriptable (`--fullscreen`, `--record`, `--interval`, `--export`, `--run-workflow`, `--list-monitors`); usage is built into `--help`. |
 | Workflows / post-capture actions | Yes | Named workflows over captured files; program-launching steps are HMAC-authenticated and fail closed on tampering. |

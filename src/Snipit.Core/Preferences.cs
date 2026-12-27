@@ -59,14 +59,6 @@ public sealed class Preferences
     public string RecordingEncoderName { get; set; } = RecordingEncoder.Hardware;
     /// <summary>Recording output height cap: Original, 1080p, 720p or 480p.</summary>
     public string RecordingSizeName { get; set; } = RecordingSize.Default;
-    /// <summary>Overlay the webcam on recordings, picture-in-picture.</summary>
-    public bool RecordWebcam { get; set; }
-    /// <summary>Webcam overlay corner (PipCorner name).</summary>
-    public string WebcamCorner { get; set; } = "BottomRight";
-    /// <summary>Mirror the webcam overlay horizontally (natural for self-view).</summary>
-    public bool WebcamMirrored { get; set; } = true;
-    /// <summary>Render the webcam overlay as a round bubble.</summary>
-    public bool WebcamRound { get; set; }
     /// <summary>Stop a recording after this many minutes (0 = no limit).</summary>
     public int RecordMaxMinutes { get; set; }
     /// <summary>Stop a recording when the file reaches this many MB (0 = no limit).</summary>
@@ -164,7 +156,6 @@ public sealed class Preferences
         RecordingQualityName = RecordingQuality.Sanitize(RecordingQualityName);
         RecordingEncoderName = RecordingEncoder.Sanitize(RecordingEncoderName);
         RecordingSizeName = RecordingSize.Sanitize(RecordingSizeName);
-        WebcamCorner = PipLayout.ParseCorner(WebcamCorner).ToString();
         RecordMaxMinutes = Math.Clamp(RecordMaxMinutes, 0, 1440);
         RecordMaxMb = Math.Clamp(RecordMaxMb, 0, 102400);
         AutoEffect = AutoEffects.Sanitize(AutoEffect);

@@ -89,9 +89,9 @@ internal sealed partial class AppHost
             DismissCaptureLauncher();
             rec = req.Gif
                 ? await GifRecorder.StartAsync(target, path, req.Fps, crop,
-                    new WebcamOptions(req.Webcam, req.WebcamCorner, req.WebcamMirror, req.WebcamRound), req.MaxMinutes * 60, req.MaxMb * 1_000_000L, req.SizeName, startCancellation: ticket.Token)
+                    req.MaxMinutes * 60, req.MaxMb * 1_000_000L, req.SizeName, startCancellation: ticket.Token)
                 : await ScreenRecorder.StartAsync(target, path, req.Fps, crop, new AudioOptions(req.SystemAudio, req.Mic), req.Quality,
-                    new WebcamOptions(req.Webcam, req.WebcamCorner, req.WebcamMirror, req.WebcamRound), req.MaxMinutes * 60, req.MaxMb * 1_000_000L, req.SizeName, softwareEncoding: req.SoftwareEncoding, startCancellation: ticket.Token);
+                    req.MaxMinutes * 60, req.MaxMb * 1_000_000L, req.SizeName, softwareEncoding: req.SoftwareEncoding, startCancellation: ticket.Token);
             if (!_recordingStart.CanPublish(ticket) || _disposed || _upgradeClosing)
             {
                 if (rec is not null)
@@ -121,8 +121,6 @@ internal sealed partial class AppHost
             // GIF does not modify the user's remembered MP4 encoder choice.
             if (!req.Gif) _prefs.RecordingEncoderName = req.SoftwareEncoding ? RecordingEncoder.Software : RecordingEncoder.Hardware;
             _prefs.RecordingSizeName = RecordingSize.Sanitize(req.SizeName);
-            _prefs.RecordWebcam = req.Webcam; _prefs.WebcamCorner = PipLayout.ParseCorner(req.WebcamCorner).ToString();
-            _prefs.WebcamMirrored = req.WebcamMirror; _prefs.WebcamRound = req.WebcamRound;
             _prefs.RecordMaxMinutes = Math.Clamp(req.MaxMinutes, 0, 1440); _prefs.RecordMaxMb = Math.Clamp(req.MaxMb, 0, 102400);
             try { SavePrefs(); }
             catch (Exception ex) { Log.Error("Recording started but preferences could not be saved", ex); }

@@ -113,7 +113,7 @@ static partial class Tests
             Check(PcmMix.FloatToPcm(0.5f) == 16384 && PcmMix.FloatToPcm(2f) == short.MaxValue && PcmMix.FloatToPcm(-2f) == short.MinValue, "pcm: float conversion clamps");
         }
 
-        Tests.Area("PixelBlit.ScaleCopy + PipLayout");
+        Tests.Area("PixelBlit.ScaleCopy");
         {
             var src2 = new byte[2 * 2 * 4];
             for (int i = 0; i < src2.Length; i++) src2[i] = (byte)(i + 1);
@@ -125,13 +125,6 @@ static partial class Tests
             var small2 = new byte[2 * 2 * 4];
             PixelBlit.ScaleCopy(src4, 16, 4, 4, small2, 8, 0, 0, 2, 2);
             Check(small2[0] == src4[0] && small2[4] == src4[8] && small2[8] == src4[32], "scale: 2x downscale samples every other pixel");
-
-            var br = PipLayout.DestRect(1920, 1080, 640, 360, PipCorner.BottomRight);
-            Check(br.Width == 422 && br.Height == 236 && br.X == 1920 - 16 - 422 && br.Y == 1080 - 16 - 236, "pip: bottom-right placement keeps aspect, even size");
-            var tl = PipLayout.DestRect(1920, 1080, 640, 480, PipCorner.TopLeft);
-            Check(tl.X == 16 && tl.Y == 16, "pip: top-left sits at the margin");
-            Check(PipLayout.ParseCorner("topleft") == PipCorner.TopLeft && PipLayout.ParseCorner("junk") == PipCorner.BottomRight, "pip: corner parsing with fallback");
-            Check(PipLayout.DestRect(100, 100, 640, 360, PipCorner.BottomRight).Width <= 50, "pip: tiny frames clamp the overlay to half");
         }
 
         Tests.Area("AutoEffects");

@@ -66,23 +66,6 @@ static partial class Tests
         Check(At(kept, 8, 2, 4) == 0, "inside the restricted region blur still runs");
         Check(At(kept, 8, 6, 4) == 255 && At(kept, 8, 6, 0) == 255, "pixels outside the region are untouched");
 
-        Tests.Area("Pixel blit (mirror and round)");
-        var src = new byte[2 * 4];
-        src[0] = 1; src[1] = 2; src[2] = 3; src[3] = 4;
-        src[4] = 5; src[5] = 6; src[6] = 7; src[7] = 8;
-        var dst = new byte[2 * 4];
-        PixelBlit.ScaleCopy(src, 2 * 4, 2, 1, dst, 2 * 4, 0, 0, 2, 1, mirrored: true);
-        Check(dst[0] == 5 && dst[1] == 6 && dst[7] == 4, "mirror flips source horizontally");
-
-        var src5 = new byte[5 * 5 * 4];
-        for (int i = 0; i < src5.Length; i++) src5[i] = (byte)(i % 251 + 1);
-        var dst5 = new byte[5 * 5 * 4];
-        Array.Fill(dst5, (byte)0xAA);
-        PixelBlit.ScaleCopy(src5, 5 * 4, 5, 5, dst5, 5 * 4, 0, 0, 5, 5, round: true);
-        Check(dst5[0] == 0xAA && dst5[3] == 0xAA, "round clips the corners");
-        int center = (2 * 5 + 2) * 4;
-        Check(dst5[center] == src5[center] && dst5[center + 3] == src5[center + 3], "round keeps the center pixel");
-
         Tests.Area("Annotation model");
         var shape = new EditShape(EditShapeKind.Arrow, 10, 20, 4, 8, "#E5484D", 2);
         Check(shape.Bounds() == new RectPx(4, 8, 6, 12), "bounds normalise reversed drag");

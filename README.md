@@ -107,7 +107,7 @@ The installer enables **Start at login** by default. To turn it off, clear **Sta
 | Region | Drag and release to capture. To adjust or combine areas, hold Shift when starting the first drag. Move or resize the staged selection, or press A to keep it and draw another. Click inside the current selection or press Enter to capture. |
 | Freehand | Drag an outline, or click corners for a polygon (click the first point, double-click the last point or press Enter to finish; Backspace undoes) (`H` in the menu); the bounding box is captured. Save as PNG to preserve transparency outside the outline. |
 | Text | Drag a box around on-screen text (`T` in the menu, or tray → **Copy text from screen…**): Windows text recognition, or the optional LensText engine, reads it, the whole text lands on the clipboard, and a themed panel over the box opens the text for selecting — copy the selection or everything. No image is saved. |
-| Recording | Stop an MP4 recording to review, trim, and export a separate copy. The original stays saved. Record a monitor or region to MP4 — system sound and microphone mixed in, optional webcam picture-in-picture, quality presets, time/size limits, one-shot scheduling — or straight to animated GIF. Tray → Record screen…, or `--record`. |
+| Recording | Stop an MP4 recording to review, trim, and export a separate copy. The original stays saved. Record a monitor or region to MP4 — system sound and microphone mixed in, quality presets, time/size limits, one-shot scheduling — or straight to animated GIF. Tray → Record screen…, or `--record`. |
 | Window | Window under cursor, full frame or client area only (`C`). |
 | Full screen | One monitor, all monitors, or a chosen monitor (`1`..`9`). Mixed DPI and L-shaped layouts are stitched 1:1 in physical pixels. |
 | One-shot full screen | From the command line (`--fullscreen`, also `--all` / `--monitor N`): capture straight to clipboard and file, no UI. |
@@ -123,7 +123,7 @@ The installer enables **Start at login** by default. To turn it off, clear **Sta
 | Whiteboard | Right-click the Snipit tray icon and select **New whiteboard** to draw on a blank image. Use **Save editable project** to continue later. To create a blank project without opening a window, run `Snipit.exe --new-whiteboard board.snipit --size 1280x720`. |
 | Pin to screen | Editor → **Pin**: the capture floats above every window; drag to move, mouse wheel to resize, ✕ or Esc to unpin. |
 | Combine to PDF | Tray → **Combine images into a PDF…**: pick several images, get one multi-page PDF in the output folder. |
-| Webcam overlay | Recorder options add **Mirror webcam** (natural self-view) and **Round webcam** (circular bubble). |
+| Recording in the 0.49.0 candidate | Screen capture only, with no camera access. If MP4 preparation fails, choose **MP4 (software encoding)** and start again. |
 
 Paste a capture into an image-aware app as PNG or bitmap, or paste into a File Explorer folder to copy a JPEG file. JPEGs staged for the clipboard live in the `clipboard` subfolder of Snipit's data directory. Snipit checks for retired files on later clipboard writes and keeps them for at least 24 hours after it first sees that the clipboard no longer references them. The image saved to your output folder uses the format selected in Settings. Successful still captures are silent. If copying fails, Snipit still saves the image.
 
@@ -181,11 +181,13 @@ Close SharpSnip before opening Snipit. The Snipit installer installs Snipit as a
 Snipit.exe --list-monitors
 Snipit.exe --list-captures
 Snipit.exe --fullscreen [--all | --monitor N] [--delay N] [--out FILE] [--no-clipboard]
-Snipit.exe --record N [--monitor K] [--fps F] [--quality Q] [--region X,Y,W,H] [--mic] [--no-audio] [--webcam] [--gif] [--max-mb M] [--at HH:MM] [--out FILE]
+Snipit.exe --record N [--monitor K] [--fps F] [--quality Q] [--region X,Y,W,H] [--mic] [--no-audio] [--software-encoder | --gif] [--max-mb M] [--at HH:MM] [--out FILE]
 Snipit.exe --restore-printscreen   # hand the Print Screen key back to Windows (after a crash, or before uninstalling)
 Snipit.exe --clean        # delete settings and logs
 Snipit.exe --verbose | --version | --help
 ```
+
+The 0.49.0 candidate adds `--software-encoder` for a single MP4 recording. It leaves the saved Recorder preference unchanged. Remove legacy webcam flags from scripts before upgrading.
 
 Use `--list-monitors` to pick a monitor number in a script. It returns JSON with
 each monitor's number, physical pixel position and size, DPI and primary-display

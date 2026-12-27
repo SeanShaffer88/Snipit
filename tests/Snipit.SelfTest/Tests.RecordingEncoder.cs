@@ -24,6 +24,32 @@ internal static partial class Tests
             Check(!RecordingEncoder.SuggestSoftware(false, other), "encoder: unrelated HRESULT never yields software advice 0x" + other.ToString("X8"));
         Check(RecordingEncoder.RecoveryMessage.Contains(RecordingEncoder.SoftwareFormat, StringComparison.Ordinal) &&
               RecordingEncoder.RecoveryMessage.Contains(RecordingEncoder.SoftwareFlag, StringComparison.Ordinal), "encoder: error names both explicit recovery routes");
+        foreach (string flag in new[] { "--webcam", "--webcam-corner" })
+        {
+            Check(CliArgs.RecordingError(["--record", "2", flag]) is not null, "removed recording option rejected even without a value: " + flag);
+            Check(CliArgs.RecordingError(["--help", flag.ToUpperInvariant(), "TopLeft"]) is not null, "mixed mode and case rejected: " + flag);
+            Check(CliArgs.RecordingError(["--out", flag]) is null, "flag-like filename allowed: " + flag);
+            Check(CliArgs.RecordingError(["--out", "--webcam-corner", flag]) is not null, "filename cannot hide following option: " + flag);
+        }
+        Check(!CliArgs.Has(["--webcam-corner", "--clean"], "--clean"), "legacy corner value cannot dispatch an action");
+        Check(CliArgs.RecordingError(["--record", "2", "--out", "--webcam-corner", "--region", "0,0,320,220", "--no-audio"]) is not null,
+            "flag-like output cannot swallow the recording region");
+        foreach (string flag in new[] { "--record", "--monitor", "--fps", "--quality", "--size", "--region", "--max-mb", "--at", "--out" })
+        {
+            string[] prefix = flag == "--record" ? [] : ["--record", "2"];
+            Check(CliArgs.RecordingError([.. prefix, flag]) is not null && CliArgs.RecordingError([.. prefix, flag, " "]) is not null &&
+                CliArgs.RecordingError([.. prefix, flag, "--mic"]) is not null, "reject missing, blank and flag-like values for " + flag);
+            Check(CliArgs.RecordingError([.. prefix, flag, "1", flag.ToUpperInvariant(), "2"]) is not null, "reject duplicate " + flag);
+        }
+        Check(CliArgs.RecordingError(["--record", "2", "--unknown"]) is not null &&
+            CliArgs.RecordingError(["--record", "2", "stray"]) is not null &&
+            CliArgs.RecordingError(["--clean", "--record", "2"]) is not null, "reject stray tokens, unknown switches and competing actions");
+        Check(CliArgs.RecordingError(["--verbose", "--RECORD", "2", "--REGION", "0,0,320,220", "--software-encoder", "--out", "clip.mp4"]) is null,
+            "mixed-case region and software encoding accepted");
+        Check(CliArgs.RecordingAudio(["--mic", "--no-audio"]) == (false, false) &&
+            CliArgs.RecordingAudio(["--NO-AUDIO", "--mic"]) == (false, false), "no-audio always mutes both sources");
+        Check(CliArgs.RecordingAudio(["--gif", "--mic"]) == (false, false) &&
+            CliArgs.RecordingAudio([]) == (true, false) && CliArgs.RecordingAudio(["--mic"]) == (true, true), "GIF stays silent, MP4 mic stays opt-in");
         var root = Directory.CreateTempSubdirectory("snipit-encoder-pref-");
         try
         {
@@ -31,6 +57,14 @@ internal static partial class Tests
             File.WriteAllText(path, "{\"ImageFormat\":\"jpg\"}");
             Check(PrefsStore.Load(path, out var oldWarn).RecordingEncoderName == RecordingEncoder.Hardware && oldWarn is null,
                 "encoder: older settings preserve hardware default");
+            const string legacy = """{"RecordWebcam":true,"WebcamCorner":"TopLeft","WebcamMirrored":false,"WebcamRound":true,"RecordMic":true,"RecordSystemAudio":false,"RecordingFps":24,"RecordingEncoderName":"Software"}""";
+            File.WriteAllText(path, legacy);
+            var migrated = PrefsStore.Load(path, out var migrationWarning);
+            Check(migrationWarning is null && File.ReadAllText(path) == legacy && migrated.RecordMic && !migrated.RecordSystemAudio
+                && migrated.RecordingFps == 24 && migrated.RecordingEncoderName == RecordingEncoder.Software,
+                "obsolete options ignored without rewriting the original or losing recording settings");
+            PrefsStore.Save(path, migrated);
+            Check(!File.ReadAllText(path).Contains("Webcam", StringComparison.OrdinalIgnoreCase), "obsolete options omitted on save");
             PrefsStore.Save(path, new Preferences { ImageFormat = "jpg", RecordingEncoderName = RecordingEncoder.Software });
             var restored = PrefsStore.Load(path, out var warn);
             Check(restored.RecordingEncoderName == RecordingEncoder.Software && restored.ImageFormat == "jpg" && warn is null,
