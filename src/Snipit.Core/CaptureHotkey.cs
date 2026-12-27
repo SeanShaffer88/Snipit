@@ -34,6 +34,7 @@ public sealed class HotkeySession
     public int? RegistrationError { get; private set; }
     public int? ActiveId { get; private set; }
     public int? CleanupId { get; private set; }
+    public CaptureHotkey? OwnedChoice => ActiveId.HasValue && !CleanupId.HasValue ? Choice : null;
     // The focused diagnostic scope stays active after the bounded receipt window.
     // A result is never an implicit authorization to take a screenshot.
     public bool DiagnosticActive { get; private set; }

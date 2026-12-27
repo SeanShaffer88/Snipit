@@ -80,7 +80,7 @@ internal sealed partial class AppHost : IDisposable
         }
         else WorkflowTrust.Approve(_prefs, TrustKey.Get());
         ApplyOcrSettings(_prefs);
-        _router = new ModeRouter(_prefs, _uia, Notify, SavePrefs);
+        _router = new ModeRouter(_prefs, _uia, Notify, SavePrefs, () => _hotkeys.Session.OwnedChoice);
         Program.UiErrorReported += msg => Application.Current?.Dispatcher.InvokeAsync(() => Notify("Snipit", "Something went wrong and was contained: " + msg + ". Details are in the log.", null));
         _commands = new CommandHost(Notify);
         RegisterCommands();

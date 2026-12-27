@@ -13,10 +13,12 @@ internal sealed class ModeRouter
     private readonly UiaWorker _uia;
     private readonly Action<string, string, string?> _notify;
     private readonly Action _persistPrefs;
+    private readonly Func<CaptureHotkey?>? _ownedCaptureHotkey;
 
-    public ModeRouter(Preferences prefs, UiaWorker uia, Action<string, string, string?> notify, Action persistPrefs)
+    public ModeRouter(Preferences prefs, UiaWorker uia, Action<string, string, string?> notify, Action persistPrefs, Func<CaptureHotkey?>? ownedCaptureHotkey = null)
     {
         Prefs = prefs; _uia = uia; _notify = notify; _persistPrefs = persistPrefs;
+        _ownedCaptureHotkey = ownedCaptureHotkey;
         if (prefs.LastCaptureRect is { Length: 4 } r) LastRect = new RectPx(r[0], r[1], r[2], r[3]);
     }
 
@@ -49,7 +51,7 @@ internal sealed class ModeRouter
         _sessionCts = cts;
         var monitors = MonitorEnumerator.Refresh();
         using var overlays = new OverlayHost(monitors, OverlayStyle.From(Prefs));
-        using var hook = new InputHook();
+        using var hook = new InputHook { OwnedCaptureHotkey = _ownedCaptureHotkey };
         hook.PanicEscape = cts.Cancel;   // Esc three times quickly always ends the session, whatever the picker is doing
         var ctx = new PickerContext { Overlays = overlays, Hook = hook, Prefs = Prefs, Uia = _uia, SavePrefs = measured is null ? _persistPrefs : null, DelaySeconds = Prefs.DefaultDelaySeconds, FullTarget = FullScreenTarget.Parse(Prefs.FullScreenTarget), ScrollCapture = scroll };
         if (menuCapture) ctx.DelaySeconds = DelayCycle.ForMenu(Prefs.DefaultDelaySeconds);
@@ -182,7 +184,7 @@ internal sealed class ModeRouter
             // Capture can wait for the graphics backend. Finish before showing overlays or installing hooks.
             var snapshot = await Task.Run(() => CaptureEngine.Capture(desktop, monitors, 0xFF000000u));
             overlays = new OverlayHost(monitors, OverlayStyle.From(Prefs));
-            using var hook = new InputHook();
+            using var hook = new InputHook { OwnedCaptureHotkey = _ownedCaptureHotkey };
             hook.PanicEscape = cts.Cancel;   // Esc three times quickly always ends the session, whatever the picker is doing
             var ctx = new PickerContext { Overlays = overlays, Hook = hook, Prefs = Prefs, Uia = _uia };
             var picker = new ColorPickerPicker(ctx, snapshot, monitors);
@@ -466,7 +468,7 @@ internal sealed class ModeRouter
         _sessionCts = cts;
         var monitors = MonitorEnumerator.Refresh();
         using var overlays = new OverlayHost(monitors, OverlayStyle.From(Prefs));
-        using var hook = new InputHook();
+        using var hook = new InputHook { OwnedCaptureHotkey = _ownedCaptureHotkey };
         hook.PanicEscape = cts.Cancel;   // Esc three times quickly always ends the session, whatever the picker is doing
         var ctx = new PickerContext { Overlays = overlays, Hook = hook, Prefs = Prefs, Uia = _uia, DelaySeconds = 0, FullTarget = FullScreenTarget.Current };
         var dog = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
@@ -608,7 +610,7 @@ internal sealed class ModeRouter
             if (delay > 0)
             {
                 var (cx, cy) = MonitorEnumerator.CursorPos();
-                using var hook = new InputHook();
+                using var hook = new InputHook { OwnedCaptureHotkey = _ownedCaptureHotkey };
                 hook.Start();
                 var where = VirtualDesktop.MonitorAt(monitors, cx, cy) ?? monitors[0];
                 if (!await DelayTimer.RunAsync(delay, hook, where, cts.Token)) return CaptureCancelRouting.Countdown(origin, cts.IsCancellationRequested);

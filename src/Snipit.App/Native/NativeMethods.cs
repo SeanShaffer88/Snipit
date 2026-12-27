@@ -16,7 +16,7 @@ internal static class NativeMethods
     public const int WM_ENDSESSION = 0x0016;
     public const int WM_KEYDOWN = 0x100, WM_KEYUP = 0x101, WM_SYSKEYDOWN = 0x104, WM_SYSKEYUP = 0x105;
     public const int WM_MOUSEMOVE = 0x200, WM_LBUTTONDOWN = 0x201, WM_LBUTTONUP = 0x202, WM_MOUSEWHEEL = 0x20A, WM_RBUTTONDOWN = 0x204, WM_RBUTTONUP = 0x205;
-    public const uint LLKHF_INJECTED = 0x10, LLMHF_INJECTED = 0x01;
+    public const uint LLKHF_INJECTED = 0x10, LLKHF_ALTDOWN = 0x20, LLMHF_INJECTED = 0x01;
     public const int GWL_EXSTYLE = -20;
     public const long WS_EX_TRANSPARENT = 0x20, WS_EX_TOOLWINDOW = 0x80, WS_EX_NOACTIVATE = 0x08000000, WS_EX_LAYERED = 0x80000;
     public const uint WDA_NONE = 0, WDA_EXCLUDEFROMCAPTURE = 0x11;
@@ -161,7 +161,12 @@ internal static class NativeMethods
     [DllImport("gdi32.dll")] public static extern IntPtr CreateDIBSection(IntPtr hdc, ref BITMAPINFO bmi, uint usage, out IntPtr bits, IntPtr section, uint offset);
 
     public static bool KeyDown(int vk) => (GetAsyncKeyState(vk) & 0x8000) != 0;
-    public static bool CtrlAltWinDown() => KeyDown(VK_CONTROL) || KeyDown(VK_MENU) || KeyDown(VK_LWIN) || KeyDown(VK_RWIN);
+    // RegisterHotKey modifier mask, including Shift for exact chord matching.
+    public static uint CaptureModifiers(uint hookFlags) =>
+        (KeyDown(VK_MENU) || (hookFlags & LLKHF_ALTDOWN) != 0 ? 0x0001u : 0) |
+        (KeyDown(VK_CONTROL) ? 0x0002u : 0) |
+        (KeyDown(VK_SHIFT) ? 0x0004u : 0) |
+        (KeyDown(VK_LWIN) || KeyDown(VK_RWIN) ? 0x0008u : 0);
 
     public static void AddExStyle(IntPtr hwnd, long style)
     {

@@ -2,6 +2,13 @@ using Snipit.SelfTest;
 
 // Dependency-free logic tests. Run: dotnet run --project tests/Snipit.SelfTest
 // Add a new area as Tests.<Area>.cs with one static method and list it here.
+if (args is ["--picker-keyboard"])
+{
+    Tests.Hotkeys();
+    Tests.PickerKeyboard();
+    Console.WriteLine($"\n{Tests.Passed} passed, {Tests.Failed} failed");
+    return Tests.Failed == 0 ? 0 : 1;
+}
 if (args is ["--capture-routing"])
 {
     Tests.Commands();
@@ -24,6 +31,7 @@ Tests.Geometry();
 Tests.Settings();
 Tests.SettingsLayout();
 Tests.Hotkeys();
+Tests.PickerKeyboard();
 Tests.StillSchedule();
 Tests.Migrations();
 Tests.Encoders();
