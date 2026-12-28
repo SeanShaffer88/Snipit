@@ -17,6 +17,17 @@ internal static partial class Program
     [STAThread]
     private static void Main(string[] args)
     {
+        if (args is ["--recording-audio-contract"])
+        {
+            TestRecordingAudioContract();
+            return;
+        }
+        if (args is ["--recording-audio-mux-test", var audioFolder, var silentFixture, var audioFfmpeg])
+        {
+            TestRecordingAudioContract();
+            System.Threading.Tasks.Task.Run(() => TestSyntheticAudioMuxAsync(audioFolder, silentFixture, audioFfmpeg)).GetAwaiter().GetResult();
+            return;
+        }
         if (args is ["--physical-display-coordinates"])
         {
             TestPhysicalDisplayCoordinates();
@@ -95,6 +106,7 @@ internal static partial class Program
         TestRadialLauncherAndPalette();
         TestAdaptiveSettingsComponents();
         TestRecordingEncoderControls();
+        TestRecordingAudioContract();
         Console.WriteLine("Offscreen adaptive Settings control arrangement and section selection passed.");
         Console.WriteLine("Offscreen radial visual hit ownership, command palette filtering and Windows automation passed.");
         Console.WriteLine("Offscreen menu-capture launcher and cancellation proofs passed.");

@@ -12,6 +12,12 @@ internal static class FfmpegLocator
         // A settings file changed outside the app must not redirect FFmpeg to another program (WorkflowTrust).
         if (!prefs.WorkflowsLocked && !string.IsNullOrWhiteSpace(prefs.FfmpegPath) && File.Exists(prefs.FfmpegPath.Trim()))
             return prefs.FfmpegPath.Trim();
+        return FindBundled();
+    }
+
+    // Automatic recording mux never executes a settings override or searches PATH.
+    public static string? FindBundled()
+    {
         string bundled = Path.Combine(AppContext.BaseDirectory, "ffmpeg", "ffmpeg.exe");
         return File.Exists(bundled) ? bundled : null;
     }

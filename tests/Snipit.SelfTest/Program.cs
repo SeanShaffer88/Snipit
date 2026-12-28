@@ -38,6 +38,7 @@ Tests.Encoders();
 Tests.Imaging();
 Tests.Layout();
 Tests.Media();
+Tests.WasapiFormats();
 Tests.RecordingArtifacts();
 Tests.RecordingEncoderSelection();
 Tests.RecordingStartOwnership();
