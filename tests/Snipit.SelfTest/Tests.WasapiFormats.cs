@@ -63,10 +63,13 @@ static partial class Tests
         Check(RecordingAudioWarning.Missing(true, true, false, false)?.Contains("System sound and microphone") == true, "both missing requested tracks warned");
         string video = Path.GetFullPath("video first.mp4"), audio = Path.GetFullPath("audio only.wav"), scratch = Path.GetFullPath("owned mux.mp4");
         var args = RecordingAudioMuxPlan.Arguments(video, audio, scratch);
-        Check(args.SequenceEqual(new[] { "-nostdin", "-hide_banner", "-loglevel", "error", "-y", "-i", video, "-i", audio,
+        Check(args.SequenceEqual(new[] { "-nostdin", "-hide_banner", "-loglevel", "error", "-n", "-i", video, "-i", audio,
             "-map", "0:v:0", "-map", "1:a:0", "-map_metadata", "-1", "-map_chapters", "-1", "-c:v", "copy", "-c:a", "aac",
             "-ar", "48000", "-ac", "2", "-b:a", "128k", "-af", "apad", "-shortest", "-movflags", "+faststart", "-f", "mp4", scratch }),
             "mux explicitly maps captured audio and copies video with padded/trimmed audio");
+        Check(RecordingAudioMuxPlan.Completed(0, "") && !RecordingAudioMuxPlan.Completed(1, "")
+            && !RecordingAudioMuxPlan.Completed(0, "File already exists. Exiting."),
+            "mux admission requires clean error-level stderr even on exit zero");
         bool samePath = false;
         try { RecordingAudioMuxPlan.Arguments(video, audio, video); } catch (ArgumentException) { samePath = true; }
         Check(samePath, "mux output must never alias original video");

@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Security.Cryptography;
 using System.IO;
 using System.Runtime.InteropServices.WindowsRuntime;
 using System.Runtime.Versioning;
@@ -452,11 +453,10 @@ internal sealed class ScreenRecorder : IRecording
         if (_audioDir is not null)
         {
             CloseAudioCaptures();
-            using var mux = new RecordingOutput(OutputPath, gif: false);
+            using var mux = new RecordingOutput(OutputPath, gif: false, verifyCopy: true);
             try
             {
-                mux.Stream.Dispose();
-                await MuxWithAudioAsync(_video.ScratchPath, mux.ScratchPath).ConfigureAwait(false);
+                await MuxWithAudioAsync(_video.ScratchPath, mux).ConfigureAwait(false);
                 mux.RequireContent(_frames);
                 await VerifyPlaybackAsync(mux.ScratchPath).ConfigureAwait(false);
             }
@@ -485,26 +485,27 @@ internal sealed class ScreenRecorder : IRecording
     }
 
     /// <summary>Renders video and audio only into this recording's private staging file.</summary>
-    private async Task MuxWithAudioAsync(string videoPath, string muxPath)
+    private async Task MuxWithAudioAsync(string videoPath, RecordingOutput mux)
     {
         string? audioPath = BuildAudioTrack();
         if (audioPath is null) throw new InvalidDataException("No requested audio samples were captured.");
         string ffmpeg = FfmpegLocator.FindBundled()
             ?? throw new InvalidOperationException("Bundled FFmpeg is unavailable for recording audio.");
-        await RenderAudioMuxAsync(ffmpeg, videoPath, audioPath, muxPath, _mediaEnd).ConfigureAwait(false);
+        await RenderAudioMuxAsync(ffmpeg, videoPath, audioPath, mux, _mediaEnd).ConfigureAwait(false);
     }
 
     // The same file-only path is testable with synthetic video and WAV inputs,
     // without opening an audio endpoint or taking a screen capture.
-    internal static async Task RenderAudioMuxAsync(string ffmpeg, string videoPath, string audioPath, string muxPath, TimeSpan videoDuration)
+    internal static async Task RenderAudioMuxAsync(string ffmpeg, string videoPath, string audioPath, RecordingOutput mux, TimeSpan videoDuration)
     {
-        var scratch = new FileInfo(muxPath);
-        if (!scratch.Exists || scratch.Length != 0 || (scratch.Attributes & System.IO.FileAttributes.ReparsePoint) != 0)
-            throw new InvalidDataException("Audio mux requires the empty, owned recording scratch file.");
-        var args = RecordingAudioMuxPlan.Arguments(videoPath, audioPath, muxPath);
+        if (!mux.Stream.CanRead || !mux.Stream.CanWrite || mux.Stream.Length != 0)
+            throw new InvalidDataException("Audio mux requires a still-held empty recording scratch stream.");
+        using var scratch = new RecordingMuxScratch();
+        scratch.RequireAbsent();
+        var args = RecordingAudioMuxPlan.Arguments(videoPath, audioPath, scratch.OutputPath);
         using var budget = new CancellationTokenSource(RecordingAudioMuxPlan.Timeout(videoDuration));
         var (exit, tail) = await FfmpegExport.RunAsync(ffmpeg, args, budget.Token).ConfigureAwait(false);
-        if (exit != 0)
+        if (!RecordingAudioMuxPlan.Completed(exit, tail))
         {
             Log.Warn($"Recording audio mux failed ({exit}): {tail}");
             throw new InvalidOperationException("FFmpeg could not add the recorded audio.");
@@ -513,7 +514,8 @@ internal sealed class ScreenRecorder : IRecording
         // back the actual private output and require a usable embedded audio track.
         using var admission = new CancellationTokenSource(TimeSpan.FromSeconds(5));
         var input = await StorageFile.GetFileFromPathAsync(videoPath).AsTask(admission.Token).ConfigureAwait(false);
-        var output = await StorageFile.GetFileFromPathAsync(muxPath).AsTask(admission.Token).ConfigureAwait(false);
+        using var verifiedOutput = scratch.OpenCompleted();
+        var output = await StorageFile.GetFileFromPathAsync(scratch.OutputPath).AsTask(admission.Token).ConfigureAwait(false);
         var before = await input.Properties.GetVideoPropertiesAsync().AsTask(admission.Token).ConfigureAwait(false);
         var after = await output.Properties.GetVideoPropertiesAsync().AsTask(admission.Token).ConfigureAwait(false);
         if (before.Width == 0 || before.Height == 0 || after.Width != before.Width || after.Height != before.Height)
@@ -522,6 +524,18 @@ internal sealed class ScreenRecorder : IRecording
         if (!muxed.EmbeddedAudioTracks.Any(track => track.GetAudioEncodingProperties() is { ChannelCount: 2, SampleRate: 48000 } props
                 && string.Equals(props.Subtype, MediaEncodingSubtypes.Aac, StringComparison.OrdinalIgnoreCase)))
             throw new InvalidDataException("The rendered video has no usable stereo AAC audio track.");
+        // FFmpeg never opens the final-directory stage. Copy from the still-held
+        // verified ordinary file to the exclusively created, still-held stream,
+        // then compare hashes through those same handles before publication.
+        using var copyBudget = new CancellationTokenSource(RecordingAudioMuxPlan.Timeout(videoDuration));
+        byte[] expected = await SHA256.HashDataAsync(verifiedOutput, copyBudget.Token).ConfigureAwait(false);
+        verifiedOutput.Position = 0;
+        await verifiedOutput.CopyToAsync(mux.Stream, copyBudget.Token).ConfigureAwait(false);
+        mux.Stream.Flush(flushToDisk: true);
+        mux.Stream.Position = 0;
+        byte[] actual = await SHA256.HashDataAsync(mux.Stream, copyBudget.Token).ConfigureAwait(false);
+        if (mux.Stream.Length != verifiedOutput.Length || !expected.AsSpan().SequenceEqual(actual))
+            throw new InvalidDataException("The audio mux staging copy did not match the verified output.");
     }
 
     private void AddAudioWarning(string? warning)

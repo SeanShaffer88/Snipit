@@ -29,6 +29,10 @@ internal static partial class Program
     // Explicit file-only proof using a supplied synthetic silent video and the
     // exact qualified bundled FFmpeg. Never opens an endpoint, mic or screen.
     // Output is retained for independent decoders; use a fresh portable test copy.
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool CreateHardLinkW(string newFileName, string existingFileName, IntPtr security);
+
     private static async Task TestSyntheticAudioMuxAsync(string folder, string silentFixture, string ffmpeg)
     {
         Require(AppPaths.Portable, "The mux fixture must use a portable scratch copy, not the real user profile.");
@@ -51,10 +55,9 @@ internal static partial class Program
         }
         var first = await MediaClip.CreateFromFileAsync(await StorageFile.GetFileFromPathAsync(videoPath));
         Require(first.EmbeddedAudioTracks.Count == 0, "Synthetic input unexpectedly contains audio.");
-        using (var stage = new RecordingOutput(outputPath, gif: false))
+        using (var stage = new RecordingOutput(outputPath, gif: false, verifyCopy: true))
         {
-            stage.Stream.Dispose();
-            await ScreenRecorder.RenderAudioMuxAsync(ffmpeg, videoPath, wavPath, stage.ScratchPath, first.OriginalDuration);
+            await ScreenRecorder.RenderAudioMuxAsync(ffmpeg, videoPath, wavPath, stage, first.OriginalDuration);
             Require(!File.Exists(outputPath), "The final path must remain absent before publication.");
             stage.Publish(1);
         }
@@ -63,20 +66,73 @@ internal static partial class Program
         File.WriteAllBytes(invalidAudio, [0, 1, 2, 3]);
         string failedScratch;
         bool failed = false;
-        using (var stage = new RecordingOutput(failedPath, gif: false))
+        using (var stage = new RecordingOutput(failedPath, gif: false, verifyCopy: true))
         {
             failedScratch = stage.ScratchPath;
-            stage.Stream.Dispose();
-            try { await ScreenRecorder.RenderAudioMuxAsync(ffmpeg, videoPath, invalidAudio, failedScratch, first.OriginalDuration); }
+            try { await ScreenRecorder.RenderAudioMuxAsync(ffmpeg, videoPath, invalidAudio, stage, first.OriginalDuration); }
             catch (InvalidOperationException) { failed = true; }
         }
         Require(failed && !File.Exists(failedPath) && !File.Exists(failedScratch), "Failed mux must not publish or leave its partial.");
-        string collision = Path.Combine(folder, "nonempty.mp4");
-        File.WriteAllBytes(collision, [5, 6, 7]);
-        bool refused = false;
-        try { await ScreenRecorder.RenderAudioMuxAsync(ffmpeg, videoPath, wavPath, collision, first.OriginalDuration); }
-        catch (InvalidDataException) { refused = true; }
-        Require(refused && File.ReadAllBytes(collision).SequenceEqual(new byte[] { 5, 6, 7 }), "Nonempty mux scratch must never be overwritten.");
+        // Simulate a foreign zero-byte file and nonempty file at the exact
+        // private output pathname. Neither may be opened or deleted by cleanup.
+        foreach (byte[] bytes in new[] { Array.Empty<byte>(), new byte[] { 5, 6, 7 } })
+        {
+            string collision, privateDirectory;
+            using (var scratch = new RecordingMuxScratch())
+            {
+                scratch.RequireAbsent();
+                collision = scratch.OutputPath;
+                privateDirectory = scratch.DirectoryPath;
+                File.WriteAllBytes(collision, bytes);
+                bool refused = false;
+                try { scratch.RequireAbsent(); }
+                catch (IOException) { refused = true; }
+                Require(refused && File.ReadAllBytes(collision).SequenceEqual(bytes), "Existing empty/nonempty mux path must be refused intact.");
+                // Separately exercise the actual bundled encoder's -n refusal.
+                var (exit, errorLog) = await FfmpegExport.RunAsync(ffmpeg, RecordingAudioMuxPlan.Arguments(videoPath, wavPath, collision));
+                Require(!RecordingAudioMuxPlan.Completed(exit, errorLog) && errorLog.Contains("already exists", StringComparison.OrdinalIgnoreCase)
+                    && File.ReadAllBytes(collision).SequenceEqual(bytes), "Bundled FFmpeg must refuse existing zero/nonzero files, even if exit is zero.");
+            }
+            Require(File.Exists(collision) && File.ReadAllBytes(collision).SequenceEqual(bytes),
+                "Unverified foreign scratch must not be deleted.");
+            // Only this test created the known fixture after the guard.
+            File.Delete(collision);
+            Directory.Delete(privateDirectory);
+        }
+        string linkedSource = Path.Combine(folder, "linked-source.bin");
+        File.WriteAllBytes(linkedSource, [9, 8, 7]);
+        string linkedPath, linkedDirectory;
+        using (var scratch = new RecordingMuxScratch())
+        {
+            linkedPath = scratch.OutputPath;
+            linkedDirectory = scratch.DirectoryPath;
+            Require(CreateHardLinkW(linkedPath, linkedSource, IntPtr.Zero), "Could not create synthetic hardlink for ownership test.");
+            bool refused = false;
+            try { using var rejected = scratch.OpenCompleted(); }
+            catch (IOException) { refused = true; }
+            Require(refused, "Multiple links must refuse completed mux admission.");
+        }
+        Require(File.Exists(linkedPath) && File.ReadAllBytes(linkedSource).SequenceEqual(new byte[] { 9, 8, 7 }),
+            "Rejected hardlink and its original must remain intact.");
+        File.Delete(linkedPath);
+        Directory.Delete(linkedDirectory);
+        // Verify the final-directory stage remains held and a nonempty stage
+        // is refused without writing to it or starting the encoder.
+        using (var stage = new RecordingOutput(Path.Combine(folder, "nonempty.mp4"), gif: false, verifyCopy: true))
+        {
+            stage.Stream.Write([5, 6, 7]);
+            bool exclusive = false;
+            try { using var foreign = File.Open(stage.ScratchPath, FileMode.Open, FileAccess.Write, FileShare.ReadWrite); }
+            catch (IOException) { exclusive = true; }
+            Require(exclusive, "A competing writer cannot open the still-held stage.");
+            bool refused = false;
+            try { await ScreenRecorder.RenderAudioMuxAsync(ffmpeg, videoPath, wavPath, stage, first.OriginalDuration); }
+            catch (InvalidDataException) { refused = true; }
+            stage.Stream.Position = 0;
+            var intact = new byte[3];
+            stage.Stream.ReadExactly(intact);
+            Require(refused && intact.SequenceEqual(new byte[] { 5, 6, 7 }), "Nonempty final-directory stage must remain unchanged.");
+        }
         Console.WriteLine("Synthetic audio mux rendered, failure cleaned, nonempty destination refused; independently decode the 440/660 Hz signal and compare video packets.");
     }
 }
