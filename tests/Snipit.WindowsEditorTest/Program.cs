@@ -17,6 +17,11 @@ internal static partial class Program
     [STAThread]
     private static void Main(string[] args)
     {
+        if (args is ["--physical-display-coordinates"])
+        {
+            TestPhysicalDisplayCoordinates();
+            return;
+        }
         if (args is ["--settings-layout"])
         {
             TestAdaptiveSettingsComponents();

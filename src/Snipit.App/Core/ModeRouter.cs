@@ -46,10 +46,10 @@ internal sealed class ModeRouter
     public async Task<bool> RunSessionAsync(bool scroll = false, bool text = false, Action<RectPx>? measured = null, bool menuCapture = false, PickMode initialMode = PickMode.Menu, CaptureLauncherOrigin origin = default)
     {
         if (IsBusy) return false;
+        var monitors = MonitorEnumerator.Refresh();
         _sm.TryTransition(AppState.ModeMenu);
         using var cts = new CancellationTokenSource();
         _sessionCts = cts;
-        var monitors = MonitorEnumerator.Refresh();
         using var overlays = new OverlayHost(monitors, OverlayStyle.From(Prefs));
         using var hook = new InputHook { OwnedCaptureHotkey = _ownedCaptureHotkey };
         hook.PanicEscape = cts.Cancel;   // Esc three times quickly always ends the session, whatever the picker is doing
@@ -503,7 +503,7 @@ internal sealed class ModeRouter
     public async Task<bool> RunInstantFullScreenAsync(FullScreenTarget? overrideTarget = null, int? overrideDelay = null, CaptureLauncherOrigin origin = default)
     {
         if (IsBusy) return false;
-        var monitors = MonitorEnumerator.Current;
+        var monitors = MonitorEnumerator.Refresh();
         var (cx, cy) = MonitorEnumerator.CursorPos();
         var target = overrideTarget ?? FullScreenTarget.Parse(Prefs.FullScreenTarget);
         // "Current monitor" is fixed now, at hotkey time, not after the countdown.

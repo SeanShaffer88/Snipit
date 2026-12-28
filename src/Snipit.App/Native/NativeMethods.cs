@@ -82,6 +82,7 @@ internal static class NativeMethods
     /// </summary>
     public static RectPx WorkArea(RectPx monitor)
     {
+        using var physical = new PhysicalPixelScope();
         var rc = new RECT { Left = monitor.X, Top = monitor.Y, Right = monitor.Right, Bottom = monitor.Bottom };
         IntPtr hmon = MonitorFromRect(ref rc, MONITOR_DEFAULTTONEAREST);
         if (hmon == IntPtr.Zero) return monitor;
@@ -93,6 +94,9 @@ internal static class NativeMethods
     }
     [DllImport("shcore.dll")] public static extern int GetDpiForMonitor(IntPtr hMonitor, int dpiType, out uint dpiX, out uint dpiY);
     [DllImport("user32.dll")] public static extern bool SetProcessDpiAwarenessContext(IntPtr value);
+    [DllImport("user32.dll")] public static extern IntPtr GetThreadDpiAwarenessContext();
+    [DllImport("user32.dll", SetLastError = true)] public static extern IntPtr SetThreadDpiAwarenessContext(IntPtr value);
+    [DllImport("user32.dll")] public static extern bool AreDpiAwarenessContextsEqual(IntPtr first, IntPtr second);
 
     // Input
     [DllImport("user32.dll", SetLastError = true)] public static extern bool RegisterHotKey(IntPtr hWnd, int id, uint modifiers, uint vk);

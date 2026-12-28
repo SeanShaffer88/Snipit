@@ -32,6 +32,7 @@ internal static class WindowEnumerator
 
     public static RectPx FrameOf(IntPtr h)
     {
+        using var physical = new PhysicalPixelScope();
         NativeMethods.RECT r;
         if (NativeMethods.DwmGetWindowAttribute(h, NativeMethods.DWMWA_EXTENDED_FRAME_BOUNDS, out r, System.Runtime.InteropServices.Marshal.SizeOf<NativeMethods.RECT>()) == 0)
             return RectPx.FromLtrb(r.Left, r.Top, r.Right, r.Bottom);
@@ -40,6 +41,7 @@ internal static class WindowEnumerator
 
     public static RectPx ClientOf(IntPtr h)
     {
+        using var physical = new PhysicalPixelScope();
         if (!NativeMethods.GetClientRect(h, out var r)) return RectPx.Empty;
         var tl = new NativeMethods.POINT { X = 0, Y = 0 };
         if (!NativeMethods.ClientToScreen(h, ref tl)) return RectPx.Empty;

@@ -77,7 +77,7 @@ public static class Program
         }
 
         long startTick = Environment.TickCount64;
-        NativeMethods.SetProcessDpiAwarenessContext(NativeMethods.DpiPerMonitorV2); // no-op when the manifest already did it
+        // The executable manifest selects PMv2 before either UI framework initializes.
         bool Has(string flag) => CliArgs.Has(args, flag);
         if (Has("--verbose")) Log.Verbose = true;
 

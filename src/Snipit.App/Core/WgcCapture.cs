@@ -248,6 +248,7 @@ internal static class WgcCapture
 
     internal static IntPtr MonitorFromRect(RectPx bounds)
     {
+        using var physical = new PhysicalPixelScope();
         var rc = new NativeMethods.RECT { Left = bounds.X, Top = bounds.Y, Right = bounds.X + bounds.Width, Bottom = bounds.Y + bounds.Height };
         return MonitorFromRectNative(ref rc, MONITOR_DEFAULTTONULL);
     }
