@@ -29,6 +29,7 @@ jobs:
           dotnet build Snipit.sln -c Release
           dotnet run --project tests/Snipit.SelfTest -c Release
           dotnet run --project tests/Snipit.WindowsEditorTest -c Release
+          dotnet run --project tests/Snipit.WindowsEditorTest -c Release -- --physical-display-coordinates
 
       - name: Publish the Windows x64 payload
         run: dotnet publish src/Snipit.App -c Release -r win-x64 --self-contained true -o dist/files

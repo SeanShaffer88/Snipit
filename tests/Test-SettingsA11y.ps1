@@ -182,7 +182,7 @@ try {
 
     $elements = Get-TreeElements $window
     Require-Names $elements @('Settings', 'Settings sections', 'Current settings section',
-        'General', 'Capture', 'Hotkeys', 'Editor', 'Output', 'Workflows',
+        'General', 'Capture', 'Radial menu', 'Hotkeys', 'Editor', 'Output', 'Workflows', 'Appearance',
         'Save', 'Cancel') 'initial tree'
     Require-Names $elements @('Start at login', 'Show notifications') 'General page'
 
@@ -201,6 +201,29 @@ try {
     Start-Sleep -Milliseconds 800
     $elements = Get-TreeElements $window
     Require-Names $elements @('Copy text after capture', 'Redact sensitive text', 'High-contrast highlight') 'Capture page'
+
+    $radialItem = Find-Named $elements 'Radial menu' 'ControlType.ListItem'
+    if ($null -eq $radialItem) { throw 'The Radial menu section is not accessible.' }
+    $radialItem.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
+    Start-Sleep -Milliseconds 800
+    $elements = Get-TreeElements $window
+    Require-Names $elements @('Outer tools', 'Center radial tool', 'Top radial tool',
+        'Upper right radial tool', 'Lower right radial tool', 'Lower left radial tool', 'Upper left radial tool') 'Radial menu page'
+    if ($null -eq (Find-Named $elements 'Outer tools' 'ControlType.ComboBox')) {
+        throw 'The outer tool count is not accessible as a selector.'
+    }
+    $appearanceItem = Find-Named $elements 'Appearance' 'ControlType.ListItem'
+    if ($null -eq $appearanceItem) { throw 'The Appearance section is not accessible.' }
+    $appearanceItem.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
+    Start-Sleep -Milliseconds 800
+    $elements = Get-TreeElements $window
+    Require-Names $elements @('Theme', 'Accent color', 'Save', 'Cancel') 'Appearance page'
+    foreach ($name in @('Theme','Accent color')) {
+        $selector = Find-Named $elements $name 'ControlType.ComboBox'
+        if ($null -eq $selector -or [string]::IsNullOrWhiteSpace($selector.Current.HelpText)) {
+            throw "Appearance selector '$name' is missing or has no help text."
+        }
+    }
 
     if (-not [WindowCloser]::CloseHandle($window.Current.NativeWindowHandle)) {
         throw 'The close request to the Settings window failed.'

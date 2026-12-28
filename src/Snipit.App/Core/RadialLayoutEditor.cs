@@ -1,9 +1,8 @@
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
-using System.Windows.Media;
 using System.Windows.Input;
-using System.Windows.Shapes;
+using System.Windows.Media;
 using Snipit.Core;
 
 namespace Snipit;
@@ -12,92 +11,148 @@ namespace Snipit;
 internal sealed class RadialLayoutEditor : StackPanel
 {
     private string[] _ids;
+    private int _outerCount;
+    private string _theme;
+    private string _accent;
     private bool _refreshing;
-    private readonly ComboBox[] _choices = new ComboBox[RadialLayout.SlotCount];
-    private readonly TextBlock[] _preview = new TextBlock[RadialLayout.SlotCount];
+    private readonly ComboBox _count = new() { MinWidth = 120 };
+    private readonly ComboBox[] _choices = new ComboBox[RadialLayout.MaxSlotCount];
+    private readonly TextBlock[] _labels = new TextBlock[RadialLayout.MaxSlotCount];
+    private readonly Viewbox _preview = new() { Stretch = Stretch.Uniform,
+        MaxWidth = SettingsLayoutPolicy.RadialPreviewWidth, MaxHeight = 374, IsHitTestVisible = false, Focusable = false };
+    private readonly Grid _layout = new();
+    private readonly StackPanel _previewPanel = new(), _assignmentPanel = new();
+    private bool _allowPairing, _paired;
     internal string[] ToolIds => (string[])_ids.Clone();
+    internal int OuterCount => _outerCount;
+    internal bool IsPaired => _paired;
 
-    public RadialLayoutEditor(IReadOnlyList<string>? ids)
+    public RadialLayoutEditor(IReadOnlyList<string>? ids, int outerCount = RadialLayout.DefaultOuterCount, string theme = LauncherAppearance.Dark, string accent = LauncherAppearance.Blue)
     {
-        _ids = RadialLayout.Sanitize(ids);
-        bool highContrast = SystemParameters.HighContrast;
-        Brush ink = highContrast ? SystemColors.WindowTextBrush : SettingsChrome.Ink;
-        Brush panel = highContrast ? SystemColors.WindowBrush : SettingsChrome.Panel;
-        Brush edge = highContrast ? SystemColors.WindowTextBrush : SettingsChrome.Edge;
+        // Keep numbered tab stops local to this editor, beginning at the count.
+        // Otherwise WPF sorts the assignment selectors before the unnumbered
+        // count, allowing Tab to jump directly from count to the Settings footer.
+        KeyboardNavigation.SetTabNavigation(this, KeyboardNavigationMode.Local);
+        KeyboardNavigation.SetTabIndex(_count, 0);
+        _outerCount = RadialLayout.OuterCount(outerCount);
+        _ids = RadialLayout.Sanitize(ids, _outerCount);
+        _theme = theme; _accent = accent;
+
         Children.Add(new TextBlock
         {
-            Text = "Choose a tool for each position. Assigning a tool already on the menu swaps the two positions. Settings stays below the menu.",
-            TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 10), Foreground = ink,
+            Text = "Choose five, six or seven outer tools. Assigning a tool already on the menu swaps its position. The center is independent; Settings stays below.",
+            TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8),
         });
-
-        // A schematic preview mirrors the exact clockwise positions, not a second interactive menu.
-        var diagram = new Canvas { Width = 252, Height = 180, IsHitTestVisible = false };
-        var disc = new Ellipse { Width = 170, Height = 170, Stroke = edge, Fill = panel, StrokeThickness = 1 };
-        Canvas.SetLeft(disc, 41); Canvas.SetTop(disc, 5); diagram.Children.Add(disc);
-        for (int i = 0; i < _preview.Length; i++)
+        var countLabel = new TextBlock { Text = "Outer tools" };
+        var countRow = new AdaptiveSettingsForm { Margin = new Thickness(0, 0, 0, 8) };
+        _count.ItemsSource = Enumerable.Range(RadialLayout.DefaultOuterCount, RadialLayout.MaxOuterCount - RadialLayout.DefaultOuterCount + 1);
+        AutomationProperties.SetName(_count, "Outer tools");
+        AutomationProperties.SetLabeledBy(_count, countLabel);
+        _count.ToolTip = "Expanding keeps your existing tool order; reducing removes the last outer positions.";
+        _count.SelectedItem = _outerCount;
+        _count.SelectionChanged += (_, _) =>
         {
-            double angle = (-90 + (i - 1) * 72) * Math.PI / 180;
-            double x = i == 0 ? 126 : 126 + 67 * Math.Cos(angle);
-            double y = i == 0 ? 90 : 90 + 67 * Math.Sin(angle);
-            Brush background = i == 0 ? (highContrast ? SystemColors.HighlightBrush : SettingsChrome.Selected) : panel;
-            var label = new TextBlock
-            {
-                Foreground = i == 0 && highContrast ? SystemColors.HighlightTextBrush : ink,
-                FontSize = 11, TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap,
-                VerticalAlignment = VerticalAlignment.Center, Tag = "keep",
-            };
-            _preview[i] = label;
-            var box = new Border { Width = i == 0 ? 56 : 70, Height = 30, CornerRadius = new CornerRadius(5),
-                Background = background, BorderBrush = edge, BorderThickness = new Thickness(1), Child = label };
-            Canvas.SetLeft(box, x - box.Width / 2); Canvas.SetTop(box, y - box.Height / 2); diagram.Children.Add(box);
-        }
-        var preview = new Viewbox { Child = diagram, Stretch = Stretch.Uniform, MaxWidth = 252, MaxHeight = 180,
-            HorizontalAlignment = HorizontalAlignment.Center, Focusable = false, Margin = new Thickness(0, 0, 0, 10) };
-        AutomationProperties.SetName(preview, "Radial menu position preview");
-        Children.Add(preview);
+            if (_refreshing || _count.SelectedItem is not int count) return;
+            _outerCount = RadialLayout.OuterCount(count);
+            _ids = RadialLayout.Sanitize(_ids, _outerCount);
+            Refresh();
+        };
+        countRow.AddRow(countLabel, _count);
+        Children.Add(countRow);
+        _previewPanel.Children.Add(new TextBlock
+        {
+            Text = "Preview · clockwise from the top",
+            FontSize = 12, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 3),
+        });
+        AutomationProperties.SetName(_preview, "Radial menu layout preview, not interactive");
+        _previewPanel.Children.Add(_preview);
 
-        var form = new Grid();
-        form.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(2, GridUnitType.Star) });
-        form.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(3, GridUnitType.Star) });
+        var form = new AdaptiveSettingsForm { Margin = new Thickness(0, 6, 0, 0) };
+        // Keep labels stacked in the assignment pane: at the paired 268-DIP
+        // width the full selector is needed for readable tool labels.
         for (int i = 0; i < _choices.Length; i++)
         {
-            form.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            var label = new TextBlock { Text = RadialLayout.Positions[i], TextWrapping = TextWrapping.Wrap,
-                Margin = new Thickness(0, 3, 8, 3), VerticalAlignment = VerticalAlignment.Center };
-            // Keep the visible label as actual ComboBoxItem content. The Tessel
-            // selection presenter binds SelectionBoxItem, not DisplayMemberPath's
-            // template selector; handing it a LauncherAction renders record.ToString().
-            // Tag remains the stable command identity, independent of display text.
-            var combo = new ComboBox { SelectedValuePath = nameof(FrameworkElement.Tag),
-                IsEditable = false, MinHeight = 26, Margin = new Thickness(0, 3, 0, 3) };
+            var label = new TextBlock { VerticalAlignment = VerticalAlignment.Center,
+                TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 5, 4) };
+            var combo = new ComboBox
+            {
+                SelectedValuePath = nameof(FrameworkElement.Tag), IsEditable = false, Margin = new Thickness(0, 3, 0, 3), MinHeight = 28,
+            };
+            // The supported themed selection presenter uses SelectionBoxItem; keep
+            // actual label content rather than relying on record.ToString().
             foreach (var tool in RadialLayout.Tools)
                 combo.Items.Add(new ComboBoxItem { Content = tool.Label, Tag = tool.Id });
-            AutomationProperties.SetName(combo, RadialLayout.Positions[i] + " radial tool");
             AutomationProperties.SetLabeledBy(combo, label);
             AutomationProperties.SetHelpText(combo, "Choose a tool for this position. A duplicate selection swaps positions.");
-            KeyboardNavigation.SetTabIndex(combo, i);
-            if (!highContrast) { combo.Background = panel; combo.Foreground = ink; combo.BorderBrush = edge; }
+            KeyboardNavigation.SetTabIndex(combo, i + 1);
             int slot = i;
             combo.SelectionChanged += (_, _) =>
             {
-                if (_refreshing || combo.SelectedValue is not string selected) return;
-                _ids = RadialLayout.Assign(_ids, slot, selected);
+                if (_refreshing || slot >= _ids.Length || combo.SelectedValue is not string selected) return;
+                _ids = RadialLayout.Assign(_ids, slot, selected, _outerCount);
                 Refresh();
             };
-            _choices[i] = combo;
-            Grid.SetRow(label, i); Grid.SetRow(combo, i); Grid.SetColumn(combo, 1);
-            form.Children.Add(label); form.Children.Add(combo);
+            _choices[i] = combo; _labels[i] = label;
+            form.AddRow(label, combo);
         }
-        Children.Add(form);
+        _assignmentPanel.Children.Add(form);
         var reset = new Button { Content = "Reset radial menu", HorizontalAlignment = HorizontalAlignment.Left,
             Margin = new Thickness(0, 10, 0, 0), Padding = new Thickness(8, 3, 8, 3), MinHeight = 28,
-            ToolTip = "Restore the default layout, including Text Capture. Changes are applied only when you save Settings." };
+            ToolTip = "Restore five outer tools and the default assignments, including Text Capture. Changes apply only when you save." };
         AutomationProperties.SetName(reset, "Reset radial menu to defaults");
-        KeyboardNavigation.SetTabIndex(reset, _choices.Length);
-        if (!highContrast) { reset.Tag = "keep"; reset.Style = SettingsChrome.ButtonStyle; }
-        reset.Click += (_, _) => { _ids = RadialLayout.DefaultIds(); Refresh(); };
-        Children.Add(reset);
+        KeyboardNavigation.SetTabIndex(reset, _choices.Length + 1);
+        reset.Click += (_, _) =>
+        {
+            _outerCount = RadialLayout.DefaultOuterCount; _ids = RadialLayout.DefaultIds(); Refresh();
+        };
+        _assignmentPanel.Children.Add(reset);
+        _layout.ColumnDefinitions.Add(new ColumnDefinition());
+        _layout.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(0) });
+        _layout.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(0) });
+        _layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        _layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        _layout.Children.Add(_previewPanel);
+        _layout.Children.Add(_assignmentPanel);
+        Children.Add(_layout);
+        _layout.SizeChanged += (_, _) => UpdatePairing();
+        ArrangePairing(false);
         Refresh();
+    }
+
+    internal void SetPairingAllowed(bool allowed)
+    {
+        if (_allowPairing == allowed) return;
+        _allowPairing = allowed;
+        UpdatePairing();
+    }
+
+    private void UpdatePairing()
+    {
+        bool pair = _allowPairing && _layout.ActualWidth >= SettingsLayoutPolicy.PairedRadialThreshold;
+        if (_paired != pair) ArrangePairing(pair);
+    }
+
+    private void ArrangePairing(bool pair)
+    {
+        _paired = pair;
+        _layout.ColumnDefinitions[0].Width = pair ? new GridLength(SettingsLayoutPolicy.RadialPreviewWidth) : new GridLength(1, GridUnitType.Star);
+        _layout.ColumnDefinitions[1].Width = new GridLength(pair ? SettingsLayoutPolicy.Gap : 0);
+        _layout.ColumnDefinitions[2].Width = pair ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
+        _layout.RowDefinitions[1].Height = pair ? new GridLength(0) : GridLength.Auto;
+        Grid.SetRow(_assignmentPanel, pair ? 0 : 1);
+        Grid.SetColumn(_assignmentPanel, pair ? 2 : 0);
+        _previewPanel.VerticalAlignment = _assignmentPanel.VerticalAlignment = VerticalAlignment.Top;
+    }
+
+    internal void PreviewAppearance(string theme, string accent)
+    {
+        _theme = theme; _accent = accent; RefreshPreview();
+    }
+
+    private void RefreshPreview()
+    {
+        _preview.Child = RadialRingVisual.Build(RadialLayout.Actions(_ids, _outerCount),
+            RadialMetrics.For(_outerCount), new LauncherChrome(_theme, _accent), configure: null);
     }
 
     private void Refresh()
@@ -105,13 +160,20 @@ internal sealed class RadialLayoutEditor : StackPanel
         _refreshing = true;
         try
         {
-            var tools = RadialLayout.Actions(_ids);
+            _count.SelectedItem = _outerCount;
+            var tools = RadialLayout.Actions(_ids, _outerCount);
+            var positions = RadialLayout.PositionsFor(_outerCount);
             for (int i = 0; i < _choices.Length; i++)
             {
+                bool visible = i < tools.Count;
+                _labels[i].Visibility = _choices[i].Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+                if (!visible) continue;
+                _labels[i].Text = positions[i];
+                AutomationProperties.SetName(_choices[i], positions[i] + " radial tool");
                 _choices[i].SelectedValue = tools[i].Id;
                 _choices[i].ToolTip = tools[i].Help;
-                _preview[i].Text = tools[i].Label;
             }
+            RefreshPreview();
         }
         finally { _refreshing = false; }
     }

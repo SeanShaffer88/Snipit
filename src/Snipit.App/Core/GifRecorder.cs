@@ -19,8 +19,6 @@ internal sealed class GifRecorder : IRecording
 {
     private readonly WgcStream _stream;
     private readonly RectPx? _crop;
-    private readonly WebcamCapture? _webcam;
-    private readonly WebcamOptions? _webcamOpts;
     private readonly TimeSpan _interval;
     private readonly string _sizeName;
     private (int W, int H)? _target;
@@ -55,18 +53,18 @@ internal sealed class GifRecorder : IRecording
         }
     }
 
-    private GifRecorder(WgcStream stream, RecordingOutput output, int fps, RectPx? crop, WebcamCapture? webcam, WebcamOptions? webcamOpts, string sizeName)
+    private GifRecorder(WgcStream stream, RecordingOutput output, int fps, RectPx? crop, string sizeName)
     {
-        _stream = stream; _output = output; OutputPath = output.FinalPath; _crop = crop; _webcam = webcam; _webcamOpts = webcamOpts; _sizeName = sizeName;
+        _stream = stream; _output = output; OutputPath = output.FinalPath; _crop = crop; _sizeName = sizeName;
         _interval = TimeSpan.FromSeconds(1.0 / fps);
     }
 
-    public static async Task<GifRecorder?> StartAsync(MonitorInfo monitor, string outputPath, int fps, RectPx? crop = null,
-        WebcamOptions? webcam = null, int maxSeconds = 0, long maxBytes = 0, string? sizeName = null)
+    public static Task<GifRecorder?> StartAsync(MonitorInfo monitor, string outputPath, int fps, RectPx? crop = null,
+        int maxSeconds = 0, long maxBytes = 0, string? sizeName = null, CancellationToken startCancellation = default)
     {
+        startCancellation.ThrowIfCancellationRequested();
         var stream = WgcStream.CreateMonitor(monitor);
-        if (stream is null) return null;
-        WebcamCapture? cam = null;
+        if (stream is null) return Task.FromResult<GifRecorder?>(null);
         RecordingOutput? output = null;
         GifRecorder? rec = null;
         bool started = false;
@@ -74,13 +72,9 @@ internal sealed class GifRecorder : IRecording
         {
             RecordingBgraLayout.Create(stream.Size.Width, stream.Size.Height).ResolveCrop(crop);
             output = new RecordingOutput(outputPath, gif: true);
-            if (webcam is { Enabled: true })
-            {
-                cam = await WebcamCapture.StartAsync();
-                if (cam is null) Log.Warn("Webcam overlay was requested but no camera opened; recording without it.");
-            }
+            startCancellation.ThrowIfCancellationRequested();
             rec = new GifRecorder(stream, output, Math.Min(RecordingPlan.ClampFps(fps), RecordingPlan.MaxGifFps),
-                crop, cam, webcam, RecordingSize.Sanitize(sizeName));
+                crop, RecordingSize.Sanitize(sizeName));
             stream.FrameReady += rec.OnFrame;
             stream.StartCapture(serializeCpuCallbacks: true);
             if (maxSeconds > 0 || maxBytes > 0)
@@ -89,14 +83,14 @@ internal sealed class GifRecorder : IRecording
                 rec._watcher.Reached += () => rec.LimitReached?.Invoke();
             }
             started = true;
-            return rec;
+            return Task.FromResult<GifRecorder?>(rec);
         }
         finally
         {
             if (!started)
             {
                 if (rec is not null) rec.Dispose();
-                else { cam?.Dispose(); stream.Dispose(); output?.Dispose(); }
+                else { stream.Dispose(); output?.Dispose(); }
             }
         }
     }
@@ -111,7 +105,7 @@ internal sealed class GifRecorder : IRecording
                 _base ??= frame.SystemRelativeTime;
                 var ts = _clock.MediaTime(frame.SystemRelativeTime - _base.Value);
                 if (_writer is not null && ts - _lastTs < _interval * 0.9) return;
-                var canvas = _pixels.Compose(_stream, frame, _crop, _webcam, _webcamOpts, out int w, out int h, _canvas);
+                var canvas = _pixels.Compose(_stream, frame, _crop, out int w, out int h, _canvas);
                 if (canvas is null) return;
                 _composed++;
                 _canvas = canvas;
@@ -174,7 +168,6 @@ internal sealed class GifRecorder : IRecording
         _stream.DrainCpuCallbacks();
         _pixels.Dispose();
         _stream.Dispose();
-        _webcam?.Dispose();
         lock (_gate) { try { _writer?.Dispose(); } finally { _output.Dispose(); } }
     }
 }

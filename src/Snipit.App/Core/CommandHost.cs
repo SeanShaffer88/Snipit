@@ -13,7 +13,7 @@ namespace Snipit;
 /// </summary>
 internal sealed class CommandHost
 {
-    private sealed record Entry(CommandDef Def, Action? Sync, Func<Task>? Async, Func<bool>? Enabled,
+    private sealed record Entry(CommandDef Def, Action? Sync, Func<Task>? Async, Func<CaptureLauncherOrigin, Task>? Contextual, Func<bool>? Enabled,
                                 bool IsToggle, Func<bool>? Checked, Func<string?>? Title);
 
     private readonly CommandRegistry _registry = new();
@@ -30,11 +30,15 @@ internal sealed class CommandHost
 
     public void Register(CommandDef def, Action run, Func<bool>? enabled = null,
                          bool isToggle = false, Func<bool>? isChecked = null, Func<string?>? title = null) =>
-        Register(new Entry(def, run, null, enabled, isToggle, isChecked, title));
+        Register(new Entry(def, run, null, null, enabled, isToggle, isChecked, title));
 
     public void Register(CommandDef def, Func<Task> run, Func<bool>? enabled = null,
                          Func<string?>? title = null) =>
-        Register(new Entry(def, null, run, enabled, IsToggle: false, Checked: null, title));
+        Register(new Entry(def, null, run, null, enabled, IsToggle: false, Checked: null, title));
+
+    public void Register(CommandDef def, Func<CaptureLauncherOrigin, Task> run, Func<bool>? enabled = null,
+                         Func<string?>? title = null) =>
+        Register(new Entry(def, null, null, run, enabled, IsToggle: false, Checked: null, title));
 
     private void Register(Entry entry)
     {
@@ -65,7 +69,9 @@ internal sealed class CommandHost
                 .Select(e => (e.Def, e.Enabled?.Invoke() ?? true, e.IsToggle, e.Checked?.Invoke() ?? false, e.Title?.Invoke() ?? e.Def.Title))
                 .ToList();
 
-    public void Run(string id)
+    public void Run(string id) => Run(id, default);
+
+    public void Run(string id, CaptureLauncherOrigin origin)
     {
         if (_upgradeClosing) return;
         var entry = _entries.FirstOrDefault(e => e.Def.Id == id);
@@ -77,7 +83,8 @@ internal sealed class CommandHost
         Diagnostics.Channel.Publish(DiagEvent.Now(DiagLevel.Debug, "command", "run", id));
         try
         {
-            if (entry.Async is { } run) FireObserved(entry.Def, run);
+            if (entry.Contextual is { } contextual) FireObserved(entry.Def, () => contextual(origin));
+            else if (entry.Async is { } run) FireObserved(entry.Def, run);
             else
             {
                 Interlocked.Increment(ref _inFlight);
@@ -98,6 +105,8 @@ internal sealed class CommandHost
         catch (Exception ex) { Interlocked.Decrement(ref _inFlight); ReportFailure(def, ex); return; }
         // A command that returns a task reporting its failure later must tell the user exactly
         // like one that throws immediately; otherwise the menu item (or hotkey) just does nothing.
+        // The upgrade guard must count outstanding operations only, including
+        // successful and canceled tasks. Fault reporting remains conditional.
         _ = task.ContinueWith(t =>
         {
             Interlocked.Decrement(ref _inFlight);
@@ -108,7 +117,7 @@ internal sealed class CommandHost
             Diagnostics.Channel.Publish(DiagEvent.Now(DiagLevel.Error, "command", "async.failed", def.Id,
                 new Dictionary<string, string> { ["detail"] = failure.Detail ?? "" }));
             _notify("Snipit", failure.Message + " It has been logged.", null);
-        }, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
+        }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
     }
 
     private void ReportFailure(CommandDef def, Exception ex)

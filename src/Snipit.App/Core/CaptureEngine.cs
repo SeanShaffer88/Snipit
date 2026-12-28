@@ -74,6 +74,7 @@ internal static class CaptureEngine
 
     private static CaptureResult CaptureGdi(RectPx rect, IReadOnlyList<MonitorInfo> monitors, uint matteArgb)
     {
+        using var physical = new PhysicalPixelScope();
         if (rect.IsEmpty) throw new ArgumentException("Capture rectangle is empty.", nameof(rect));
         long bytes = rect.Area * 4;
         if (bytes > MaxBytes) throw new InvalidOperationException($"Capture of {rect.Width}x{rect.Height} is too large.");

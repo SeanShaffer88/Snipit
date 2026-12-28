@@ -14,10 +14,11 @@ internal sealed class InputHook : IDisposable
 {
     private IntPtr _kb, _ms;
     private readonly NativeMethods.HookProc _kbProc, _msProc;
-    private readonly HashSet<int> _swallowedKeys = new();
+    private readonly PickerKeyboardGate _keys = new();
     private bool _leftSwallowed, _rightSwallowed;
 
     public Func<int, bool>? KeyDown;                 // vk
+    public Func<CaptureHotkey?>? OwnedCaptureHotkey; // live registration, not a saved preference
     public Func<int, int, bool>? LeftDown, LeftUp, RightDown;   // x, y
     public Action<int, int>? Move;                   // x, y
     public Func<int, int, int, bool>? Wheel;         // x, y, delta
@@ -72,13 +73,11 @@ internal sealed class InputHook : IDisposable
                     {
                         LastInputTick = Environment.TickCount64;
                         if (vk == 0x1B && PanicEscape is { } panic && _chord.Press(LastInputTick)) { try { panic(); } catch (Exception ex) { Log.ErrorDeferred("Panic escape failed", ex); } }
-                        if (!NativeMethods.CtrlAltWinDown() && KeyDown?.Invoke(vk) == true)
-                        {
-                            _swallowedKeys.Add(vk);
+                        uint modifiers = NativeMethods.CaptureModifiers(s.flags);
+                        if (_keys.Down(vk, modifiers, OwnedCaptureHotkey?.Invoke(), KeyDown))
                             return (IntPtr)1;
-                        }
                     }
-                    else if (up && _swallowedKeys.Remove(vk))
+                    else if (up && _keys.Up(vk))
                     {
                         return (IntPtr)1;
                     }
@@ -145,6 +144,6 @@ internal sealed class InputHook : IDisposable
         PanicEscape = null;
         if (_kb != IntPtr.Zero) { NativeMethods.UnhookWindowsHookEx(_kb); _kb = IntPtr.Zero; }
         if (_ms != IntPtr.Zero) { NativeMethods.UnhookWindowsHookEx(_ms); _ms = IntPtr.Zero; }
-        _swallowedKeys.Clear();
+        _keys.Clear();
     }
 }

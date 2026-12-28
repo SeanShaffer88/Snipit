@@ -12,6 +12,10 @@
     <RootNamespace>Snipit</RootNamespace>
     <StartupObject>Snipit.Program</StartupObject>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- WPF owns startup; WinForms is used for the tray. Windows must read PMv2 from
+         the manifest before WPF module initialization. Suppress only the WinForms
+         recommendation to use its generated application initializer. -->
+    <NoWarn>$(NoWarn);WFO0003</NoWarn>
     <ApplicationIcon>..\..\assets\icon.ico</ApplicationIcon>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
   </PropertyGroup>

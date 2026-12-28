@@ -9,7 +9,7 @@ public sealed class RecordingOutput : IDisposable
     public string ScratchPath { get; }
     public FileStream Stream { get; }
 
-    public RecordingOutput(string path, bool gif)
+    public RecordingOutput(string path, bool gif, bool verifyCopy = false)
     {
         FinalPath = Path.GetFullPath(path);
         if (Path.Exists(FinalPath)) throw new IOException("The recording destination already exists.");
@@ -18,7 +18,7 @@ public sealed class RecordingOutput : IDisposable
         // Same volume as the final file. Open exclusively, never by truncating an
         // existing path. Keep the final name absent until encoding succeeds.
         ScratchPath = Path.Combine(folder, $".snipit-recording-{Guid.NewGuid():N}" + (gif ? ".gif" : ".mp4"));
-        Stream = new FileStream(ScratchPath, FileMode.CreateNew, FileAccess.Write, FileShare.Read);
+        Stream = new FileStream(ScratchPath, FileMode.CreateNew, verifyCopy ? FileAccess.ReadWrite : FileAccess.Write, FileShare.Read);
     }
 
     public static async Task FinishEncodingAsync(Task encoding, TimeSpan timeout)

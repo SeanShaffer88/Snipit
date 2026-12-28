@@ -12,6 +12,7 @@ namespace Snipit;
 internal sealed class TrayOverlayWindow : Window
 {
     private readonly TextBox _search = new();
+    private readonly LauncherChrome _chrome;
     private readonly StackPanel _rows = new();
     private readonly ScrollViewer _scroll;
     private readonly TextBlock _placeholder = new();
@@ -24,9 +25,10 @@ internal sealed class TrayOverlayWindow : Window
 
     public TrayOverlayWindow(MonitorInfo monitor, int x, int y,
         Func<string, (bool Enabled, bool Checked, string Title)> state,
-        Action<Action> dispatch, Action<string> run)
+        Action<Action> dispatch, Action<string> run, string? theme = null, string? accent = null)
     {
         _state = state; _dispatch = dispatch; _run = run;
+        _chrome = new(theme, accent);
         Title = "Snipit command palette";
         WindowStyle = WindowStyle.None;
         ResizeMode = ResizeMode.NoResize;
@@ -42,7 +44,7 @@ internal sealed class TrayOverlayWindow : Window
         var root = new DockPanel();
         var frame = new Border
         {
-            Background = LauncherChrome.Surface, BorderBrush = LauncherChrome.Edge,
+            Background = _chrome.Surface, BorderBrush = _chrome.Edge,
             BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(11),
             Padding = new Thickness(8), Child = root,
         };
@@ -50,13 +52,13 @@ internal sealed class TrayOverlayWindow : Window
         searchLayout.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         searchLayout.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         searchLayout.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var searchIcon = LauncherChrome.Icon("\uE721", 15, LauncherChrome.Muted);
+        var searchIcon = _chrome.Icon("\uE721", 15, _chrome.Muted);
         searchIcon.Margin = new Thickness(4, 0, 9, 0);
         searchLayout.Children.Add(searchIcon);
         _search.FontSize = 13;
         _search.Background = Brushes.Transparent;
-        _search.Foreground = LauncherChrome.Text;
-        _search.CaretBrush = LauncherChrome.Text;
+        _search.Foreground = _chrome.Text;
+        _search.CaretBrush = _chrome.Text;
         _search.BorderThickness = new Thickness(0);
         _search.Padding = new Thickness(0, 3, 0, 3);
         _search.VerticalContentAlignment = VerticalAlignment.Center;
@@ -64,7 +66,7 @@ internal sealed class TrayOverlayWindow : Window
         AutomationProperties.SetName(_search, "Search commands");
         AutomationProperties.SetHelpText(_search, "Type a command, use the Up or Down arrows, and press Enter to run it. Escape closes the palette.");
         _placeholder.Text = "Search or type a command...";
-        _placeholder.Foreground = LauncherChrome.Muted;
+        _placeholder.Foreground = _chrome.Muted;
         _placeholder.FontSize = 13;
         _placeholder.IsHitTestVisible = false;
         _placeholder.VerticalAlignment = VerticalAlignment.Center;
@@ -74,19 +76,19 @@ internal sealed class TrayOverlayWindow : Window
         Grid.SetColumn(keyHint, 2); searchLayout.Children.Add(keyHint);
         var searchFrame = new Border
         {
-            Background = LauncherChrome.Raised, BorderBrush = LauncherChrome.Edge,
+            Background = _chrome.Raised, BorderBrush = _chrome.Edge,
             BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6),
             Padding = new Thickness(6, 3, 6, 3), Height = 36, Child = searchLayout,
             Margin = new Thickness(0, 0, 0, 5),
         };
-        _search.GotKeyboardFocus += (_, _) => searchFrame.BorderBrush = LauncherChrome.Focus;
-        _search.LostKeyboardFocus += (_, _) => searchFrame.BorderBrush = LauncherChrome.Edge;
+        _search.GotKeyboardFocus += (_, _) => searchFrame.BorderBrush = _chrome.Focus;
+        _search.LostKeyboardFocus += (_, _) => searchFrame.BorderBrush = _chrome.Edge;
         DockPanel.SetDock(searchFrame, Dock.Top);
         root.Children.Add(searchFrame);
         var footer = new TextBlock
         {
             Text = "↑ ↓  Navigate     Enter  Run     Esc  Close",
-            Foreground = LauncherChrome.Muted, FontSize = 11, TextAlignment = TextAlignment.Center,
+            Foreground = _chrome.Muted, FontSize = 11, TextAlignment = TextAlignment.Center,
             Margin = new Thickness(0, 5, 0, 1), TextWrapping = TextWrapping.Wrap,
         };
         DockPanel.SetDock(footer, Dock.Bottom);
@@ -96,7 +98,7 @@ internal sealed class TrayOverlayWindow : Window
             Content = _rows, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Focusable = false,
         };
-        if (!SystemParameters.HighContrast) _scroll.Resources.Add(typeof(System.Windows.Controls.Primitives.ScrollBar), LauncherChrome.PaletteScrollBarStyle());
+        if (!SystemParameters.HighContrast) _scroll.Resources.Add(typeof(System.Windows.Controls.Primitives.ScrollBar), _chrome.PaletteScrollBarStyle());
         root.Children.Add(_scroll);
         Content = frame;
 
@@ -112,12 +114,12 @@ internal sealed class TrayOverlayWindow : Window
         Loaded += (_, _) => _search.Focus();
     }
 
-    private static Border KeyBadge(string value) => new()
+    private Border KeyBadge(string value) => new()
     {
-        Background = LauncherChrome.Raised, BorderBrush = LauncherChrome.Edge,
+        Background = _chrome.Raised, BorderBrush = _chrome.Edge,
         BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(4),
         Padding = new Thickness(5, 1, 5, 1), VerticalAlignment = VerticalAlignment.Center,
-        Child = new TextBlock { Text = value, Foreground = LauncherChrome.Muted, FontSize = 10.5, TextAlignment = TextAlignment.Center },
+        Child = new TextBlock { Text = value, Foreground = _chrome.Muted, FontSize = 10.5, TextAlignment = TextAlignment.Center },
     };
 
     private void Rebuild()
@@ -139,7 +141,7 @@ internal sealed class TrayOverlayWindow : Window
         if (_visible.Count == 0)
             _rows.Children.Add(new TextBlock
             {
-                Text = "No matching commands", Foreground = LauncherChrome.Muted, TextAlignment = TextAlignment.Center,
+                Text = "No matching commands", Foreground = _chrome.Muted, TextAlignment = TextAlignment.Center,
                 Margin = new Thickness(0, 30, 0, 0), FontSize = 13, TextWrapping = TextWrapping.Wrap,
             });
         _scroll.ScrollToTop();
@@ -152,10 +154,10 @@ internal sealed class TrayOverlayWindow : Window
         layout.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(31) });
         layout.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         layout.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var icon = LauncherChrome.Icon(action.Glyph, 17,
-            action.Id == CommandIds.RecordScreen && !SystemParameters.HighContrast ? LauncherChrome.BrushOf("#FF7D83") : LauncherChrome.Text);
+        var icon = _chrome.Icon(action.Glyph, 17,
+            action.Id == CommandIds.RecordScreen && !SystemParameters.HighContrast ? _chrome.Danger : _chrome.Text);
         layout.Children.Add(icon);
-        var text = new TextBlock { Text = label, Foreground = LauncherChrome.Text,
+        var text = new TextBlock { Text = label, Foreground = _chrome.Text,
             FontSize = 13, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 0, 5, 0) };
         Grid.SetColumn(text, 1); layout.Children.Add(text);
         if (action.Shortcut is int key)
@@ -166,7 +168,7 @@ internal sealed class TrayOverlayWindow : Window
         }
         var border = new Border
         {
-            Background = LauncherChrome.Surface, BorderBrush = LauncherChrome.Surface,
+            Background = _chrome.Surface, BorderBrush = _chrome.Surface,
             BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6),
             Child = layout, Padding = new Thickness(1, 0, 1, 0),
         };
@@ -201,13 +203,13 @@ internal sealed class TrayOverlayWindow : Window
         {
             var border = (Border)_visible[i].Button.Content;
             bool selected = i == _selected;
-            border.Background = selected ? LauncherChrome.Selection : LauncherChrome.Surface;
-            border.BorderBrush = selected ? LauncherChrome.Focus : LauncherChrome.Surface;
+            border.Background = selected ? _chrome.Selection : _chrome.Surface;
+            border.BorderBrush = selected ? _chrome.Focus : _chrome.Surface;
             var grid = (Grid)border.Child;
             grid.Children.OfType<TextBlock>().Last().Foreground =
-                selected ? LauncherChrome.SelectionText : LauncherChrome.Text;
-            if (SystemParameters.HighContrast)
-                LauncherChrome.SetIconInk(grid.Children[0], selected ? LauncherChrome.SelectionText : LauncherChrome.Text);
+                selected ? _chrome.SelectionText : _chrome.Text;
+            LauncherChrome.SetIconInk(grid.Children[0], selected ? _chrome.SelectionText :
+                _visible[i].Action.Id == CommandIds.RecordScreen ? _chrome.Danger : _chrome.Text);
         }
     }
 

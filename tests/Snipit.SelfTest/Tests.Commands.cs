@@ -155,6 +155,66 @@ static partial class Tests
         Check(RadialLayout.Sanitize(null).SequenceEqual(RadialLayout.DefaultIds())
             && RadialLayout.Sanitize(Array.Empty<string>()).SequenceEqual(RadialLayout.DefaultIds()),
             "radial: missing and empty layouts use the new default");
+        var oldOrder = RadialLayout.Assign(RadialLayout.DefaultIds(), 2, CommandIds.CaptureColor);
+        for (int outerCount = 5; outerCount <= 7; outerCount++)
+        {
+            var expanded = RadialLayout.Sanitize(oldOrder, outerCount);
+            Check(expanded.Length == outerCount + 1 && expanded.Take(6).SequenceEqual(oldOrder)
+                && expanded.Distinct().Count() == outerCount + 1 && RadialLayout.PositionsFor(outerCount).Count == outerCount + 1,
+                $"radial {outerCount}: expansion is unique, ordered, and preserves existing action IDs");
+            Check(RadialLayout.Sanitize(expanded, 5).SequenceEqual(oldOrder),
+                $"radial {outerCount}: reduction preserves the original first six positions");
+            var rotated = RadialLayout.Assign(expanded, outerCount, expanded[0], outerCount);
+            Check(rotated[0] == expanded[outerCount] && rotated[outerCount] == expanded[0] && rotated.Distinct().Count() == outerCount + 1,
+                $"radial {outerCount}: assigning center to last wedge swaps unique IDs");
+            var repairedExpanded = RadialLayout.Sanitize(new[] { CommandIds.CaptureText, "", CommandIds.AppExit,
+                CommandIds.CaptureText, "", "", CommandIds.CaptureMenu, "" }, outerCount);
+            Check(repairedExpanded[0] == CommandIds.CaptureText && repairedExpanded.Distinct().Count() == outerCount + 1
+                && repairedExpanded.All(id => RadialLayout.Tools.Any(a => a.Id == id)),
+                $"radial {outerCount}: malformed mixed settings repair only allowed actions");
+            var m = RadialMetrics.For(outerCount);
+            // The icon and two-line label occupy a conservative 52-DIP-high box.
+            // Its four corners always stay inside their actual sector and outside the center.
+            bool labelFits = true;
+            for (int i = 0; i < outerCount; i++)
+            {
+                double a = RadialLayout.Angle(i, outerCount) * Math.PI / 180;
+                foreach (double x in new[] { -m.OuterLabelWidth / 2, m.OuterLabelWidth / 2 })
+                foreach (double y in new[] { -26d, 26d })
+                {
+                    double radial = m.LabelRadius + x * Math.Cos(a) + y * Math.Sin(a);
+                    double tangent = -x * Math.Sin(a) + y * Math.Cos(a);
+                    double radius = Math.Sqrt(radial * radial + tangent * tangent);
+                    labelFits &= radius < m.Outer && radius > m.Inner &&
+                        Math.Abs(Math.Atan2(tangent, radial) * 180 / Math.PI) < 180d / outerCount - 0.4;
+                }
+            }
+            Check(labelFits, $"radial {outerCount}: all label bounds fit inside their sectors");
+            Check(m.FitsRing(new RectPx(-1920, 0, 1920, 1080), 2) && !m.FitsRing(new RectPx(-400, 0, 400, 260), 2),
+                $"radial {outerCount}: adequate DPI work area uses ring, tiny one uses accessible list");
+        }
+        Check(RadialLayout.OuterCount(99) == 5 && RadialLayout.OuterCount(-1) == 5,
+            "radial: invalid outer count cannot silently opt in to expansion");
+        foreach (string style in new[] { LauncherActions.Radial, LauncherActions.Bar })
+        {
+            var origin = new CaptureLauncherOrigin(style, -600, 420);
+            Check(origin.CanReturn && origin.X == -600 && origin.Y == 420,
+                $"{style}: origin retains the physical pointer anchor");
+            Check(CaptureCancelRouting.Picker(origin, false, false, false, false) == PickerCancelRoute.Origin &&
+                CaptureCancelRouting.Picker(origin, false, false, true, false) == PickerCancelRoute.Origin,
+                $"{style}: Escape from a directly chosen normal or special tool returns to originating launcher");
+            Check(CaptureCancelRouting.Picker(origin, true, false, false, false) == PickerCancelRoute.Toolbox &&
+                CaptureCancelRouting.Picker(origin, true, true, false, false) == PickerCancelRoute.Origin,
+                $"{style}: explicit advanced toolbox remains a separate level, then returns to origin");
+            Check(CaptureCancelRouting.Picker(origin, false, false, false, true) == PickerCancelRoute.End &&
+                !CaptureCancelRouting.Countdown(origin, true) && CaptureCancelRouting.Countdown(origin, false),
+                $"{style}: global/panic cancellation ends; local countdown Escape returns only before capture");
+        }
+        Check(CaptureCancelRouting.Picker(default, false, false, false, false) == PickerCancelRoute.Toolbox &&
+            CaptureCancelRouting.Picker(default, true, true, false, false) == PickerCancelRoute.End &&
+            CaptureCancelRouting.Picker(default, false, false, true, false) == PickerCancelRoute.End &&
+            !CaptureCancelRouting.Countdown(default, false),
+            "direct command cancellation preserves legacy toolbox behavior without inventing a launcher origin");
         Check(LauncherActions.Palette.Any(a => a.Id == CommandIds.CaptureToolbox) && LauncherActions.Center.Id != LauncherActions.Primary[0].Id,
             "palette Capture opens selected launcher, while explicit advanced toolbox and radial center never reopen it");
         Check(TrayOverlayLayout.StaysInTrayMenu(CommandIds.CaptureOpen) && !TrayOverlayLayout.StaysInTrayMenu(CommandIds.CaptureToolbox),

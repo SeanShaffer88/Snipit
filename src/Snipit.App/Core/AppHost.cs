@@ -36,6 +36,8 @@ internal sealed partial class AppHost : IDisposable
     private ExportWindow? _exportWindow;
 
     private Task? _stopping;
+    private readonly RecordingStartGate _recordingStart = new();
+    private long _scheduleGeneration;
 
     private IRecording? _recorder;
 
@@ -78,7 +80,7 @@ internal sealed partial class AppHost : IDisposable
         }
         else WorkflowTrust.Approve(_prefs, TrustKey.Get());
         ApplyOcrSettings(_prefs);
-        _router = new ModeRouter(_prefs, _uia, Notify, SavePrefs);
+        _router = new ModeRouter(_prefs, _uia, Notify, SavePrefs, () => _hotkeys.Session.OwnedChoice);
         Program.UiErrorReported += msg => Application.Current?.Dispatcher.InvokeAsync(() => Notify("Snipit", "Something went wrong and was contained: " + msg + ". Details are in the log.", null));
         _commands = new CommandHost(Notify);
         RegisterCommands();
@@ -126,7 +128,7 @@ internal sealed partial class AppHost : IDisposable
     {
         var app = Application.Current;
         if (_disposed || _upgradeClosing || app is null || AppPaths.Portable ||
-            _commands.IsExecuting || _router.IsBusy || _recorder is not null || _stopping is not null ||
+            _commands.IsExecuting || _router.IsBusy || _recorder is not null || _stopping is not null || _recordingStart.Pending || _recordingStart.Poisoned ||
             _schedReq is not null || _schedTicking || _interval is not null || _launcherNeedsFlush ||
             WorkflowRunner.IsBusy || app.Windows.Count != 0)
             return false;
@@ -143,6 +145,7 @@ internal sealed partial class AppHost : IDisposable
     {
         if (_disposed) return;
         _disposed = true;
+        _recordingStart.Cancel();
         _captureLauncher?.Close();
         _trayOverlay?.Close();
         _exportWindow?.Close();

@@ -16,7 +16,7 @@ internal sealed class CaptureLauncherWindow : Window
 {
     public const string MenuCaptureLabel = "Capture a menu";
 
-    public CaptureLauncherWindow(MonitorInfo monitor, Action<Action> dispatch, Action<string> runCommand)
+    public CaptureLauncherWindow(MonitorInfo monitor, Action<Action> dispatch, Action<string> runCommand, string? theme = null, string? accent = null)
     {
         (string Label, string Glyph, string Id)[] commands =
         [
@@ -48,9 +48,10 @@ internal sealed class CaptureLauncherWindow : Window
         AutomationProperties.SetName(this, Title);
 
         bool highContrast = SystemParameters.HighContrast;
-        Brush background = highContrast ? SystemColors.WindowBrush : new SolidColorBrush(Color.FromRgb(29, 31, 35));
-        Brush foreground = highContrast ? SystemColors.WindowTextBrush : Brushes.WhiteSmoke;
-        Brush edge = highContrast ? SystemColors.WindowTextBrush : new SolidColorBrush(Color.FromRgb(86, 207, 226));
+        var chrome = new LauncherChrome(theme, accent);
+        Brush background = chrome.Surface;
+        Brush foreground = chrome.Text;
+        Brush edge = chrome.Edge;
         var vertices = new PointCollection
         {
             new(1, 1), new(Width - 1, 1),
@@ -62,7 +63,7 @@ internal sealed class CaptureLauncherWindow : Window
         var content = new DockPanel { Margin = new Thickness(sideInset, 8, sideInset, 14) };
         var title = new TextBlock
         {
-            Text = "Snipit", FontSize = 14, FontWeight = FontWeights.SemiBold, Foreground = edge,
+            Text = "Snipit", FontSize = 14, FontWeight = FontWeights.SemiBold, Foreground = chrome.Focus,
             Margin = new Thickness(2, 0, 0, 6),
         };
         DockPanel.SetDock(title, Dock.Top);
@@ -92,12 +93,23 @@ internal sealed class CaptureLauncherWindow : Window
             {
                 Content = label, Margin = new Thickness(2), Padding = new Thickness(3, 1, 3, 1),
                 HorizontalContentAlignment = HorizontalAlignment.Stretch, ToolTip = command.Label,
-                Foreground = primary && !highContrast ? Brushes.Black : foreground,
+                Foreground = primary && !highContrast ? chrome.SelectionText : foreground,
             };
             if (!highContrast)
             {
-                button.Background = primary ? edge : new SolidColorBrush(Color.FromRgb(43, 47, 53));
-                button.BorderBrush = primary ? edge : new SolidColorBrush(Color.FromRgb(92, 102, 112));
+                button.Style = chrome.RoundedButtonStyle();
+                button.Background = primary ? chrome.Capture : chrome.Raised;
+                button.BorderBrush = primary ? chrome.Focus : edge;
+                button.Foreground = primary ? chrome.SelectionText : foreground;
+                void Refresh()
+                {
+                    bool active = button.IsMouseOver || button.IsKeyboardFocused;
+                    button.Background = active || primary ? chrome.Capture : chrome.Raised;
+                    button.Foreground = active || primary ? chrome.SelectionText : foreground;
+                    button.BorderBrush = active ? chrome.SelectionText : primary ? chrome.Focus : edge;
+                }
+                button.MouseEnter += (_, _) => Refresh(); button.MouseLeave += (_, _) => Refresh();
+                button.GotKeyboardFocus += (_, _) => Refresh(); button.LostKeyboardFocus += (_, _) => Refresh();
             }
             AutomationProperties.SetName(button, command.Id == CommandIds.CaptureScrolling ? "Scrolling capture" : command.Label);
             button.Click += (_, _) => dispatch(() => runCommand(command.Id));

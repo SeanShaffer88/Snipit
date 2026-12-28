@@ -18,8 +18,12 @@ internal sealed partial class AppHost
             ScheduleRecording, CancelSchedule, () => _schedReq is not null,
             () => _router.PickRegionAsync(),
             r => { _prefs.RecordingRegion = new[] { r.X, r.Y, r.Width, r.Height }; SavePrefs(); },
-            ShowRecordingOutput);
-        _recorderWindow.Closed += (_, _) => _recorderWindow = null;
+            ShowRecordingOutput, () => _recordingStart.Pending, () => _recordingStart.Cancelling || _recordingStart.Poisoned, CancelPendingStart);
+        _recorderWindow.Closed += (_, _) =>
+        {
+            _recordingStart.Cancel(RecordingStartGate.Owner.Manual);
+            _recorderWindow = null;
+        };
         _recorderWindow.Show();
         if (focusAudio) _recorderWindow.FocusAudioOptions();
     }
@@ -55,12 +59,15 @@ internal sealed partial class AppHost
     }
 
     /// <summary>Starts the recorder; returns an error line for the window, or null on success.</summary>
-    private async Task<string?> StartRecordingAsync(RecordRequest req)
+    private Task<string?> StartRecordingAsync(RecordRequest req) => StartRecordingAsync(req, RecordingStartGate.Owner.Manual);
+
+    private async Task<string?> StartRecordingAsync(RecordRequest req, RecordingStartGate.Owner owner)
     {
-        if (_recorder is not null || _stopping is not null) return "A recording is already running or finishing.";
+        if (_disposed || _upgradeClosing) return "Snipit is closing.";
+        if (_recordingStart.Poisoned) return "Recorder cleanup could not be confirmed. Restart Snipit before recording again.";
+        if (_recorder is not null || _stopping is not null || _recordingStart.Pending) return "A recording is already running or finishing.";
         if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041))
             return "Recording needs Windows 10 version 2004 (build 19041) or later.";
-        DismissCaptureLauncher();
         MonitorInfo target = req.Monitor;
         RectPx? crop = null;
         if (req.UseRegion)
@@ -72,32 +79,89 @@ internal sealed partial class AppHost
         }
         DateTime time = DateTime.Now;
         string path = Exporter.AutomaticPath(_prefs, req.Gif ? RecordingPlan.GifFileName(time) : RecordingPlan.FileName(time), time);
-        IRecording? rec;
+        var ticket = _recordingStart.TryBegin(owner);
+        if (ticket is null) return "A recording is already starting.";
+        bool cleanupConfirmed = true;
+        bool transferred = false;
+        IRecording? rec = null;
         try
         {
+            DismissCaptureLauncher();
             rec = req.Gif
                 ? await GifRecorder.StartAsync(target, path, req.Fps, crop,
-                    new WebcamOptions(req.Webcam, req.WebcamCorner, req.WebcamMirror, req.WebcamRound), req.MaxMinutes * 60, req.MaxMb * 1_000_000L, req.SizeName)
+                    req.MaxMinutes * 60, req.MaxMb * 1_000_000L, req.SizeName, startCancellation: ticket.Token)
                 : await ScreenRecorder.StartAsync(target, path, req.Fps, crop, new AudioOptions(req.SystemAudio, req.Mic), req.Quality,
-                    new WebcamOptions(req.Webcam, req.WebcamCorner, req.WebcamMirror, req.WebcamRound), req.MaxMinutes * 60, req.MaxMb * 1_000_000L, req.SizeName);
+                    req.MaxMinutes * 60, req.MaxMb * 1_000_000L, req.SizeName, softwareEncoding: req.SoftwareEncoding, startCancellation: ticket.Token);
+            if (!_recordingStart.CanPublish(ticket) || _disposed || _upgradeClosing)
+            {
+                if (rec is not null)
+                {
+                    // Dispose discards uncommitted output; never call StopAsync,
+                    // which would publish the recording and trigger workflows.
+                    try { rec.Dispose(); }
+                    catch { cleanupConfirmed = false; throw; }
+                    rec = null;
+                }
+                // Native WGC/transcode stop is not independently confirmed by a
+                // successful Dispose. Fail closed until a process restart.
+                cleanupConfirmed = false;
+                return "Recording start cancelled. Restart Snipit before recording again.";
+            }
+            if (rec is null) return "Recording could not start (capture or encoder unavailable).";
+            rec.LimitReached += OnRecordingLimit;
+            _recorder = rec; _recordPath = rec.OutputPath;
+            rec = null; // host now owns the recorder
+            transferred = true;
+            // Ownership transfer and reservation release are one synchronous
+            // dispatcher step. A reentrant Stop sees the established recorder.
+            _recordingStart.Finish(ticket, true);
+            _prefs.RecordingFps = RecordingPlan.ClampFps(req.Fps);
+            _prefs.RecordSystemAudio = req.SystemAudio; _prefs.RecordMic = req.Mic;
+            _prefs.RecordingQualityName = RecordingQuality.Sanitize(req.Quality);
+            // GIF does not modify the user's remembered MP4 encoder choice.
+            if (!req.Gif) _prefs.RecordingEncoderName = req.SoftwareEncoding ? RecordingEncoder.Software : RecordingEncoder.Hardware;
+            _prefs.RecordingSizeName = RecordingSize.Sanitize(req.SizeName);
+            _prefs.RecordMaxMinutes = Math.Clamp(req.MaxMinutes, 0, 1440); _prefs.RecordMaxMb = Math.Clamp(req.MaxMb, 0, 102400);
+            try { SavePrefs(); }
+            catch (Exception ex) { Log.Error("Recording started but preferences could not be saved", ex); }
+            Log.Info($"Recording started: {path}");
+            return null;
+        }
+        catch (OperationCanceledException) when (!transferred && ticket.Token.IsCancellationRequested)
+        {
+            // The native prepare operation may already have opened WGC.
+            // Cancellation/cleanup is a request, not proof all devices detached.
+            cleanupConfirmed = false;
+            return "Recording start cancelled. Restart Snipit before recording again.";
         }
         catch (Exception ex)
         {
+            // A non-cancellation exception after a cancelled native start
+            // cannot be mistaken for proof that every device detached.
+            if (transferred)
+            {
+                Log.Error("Recording started but updating its controls failed", ex);
+                return null; // never report a failed start while the host owns one
+            }
+            if (ticket.Token.IsCancellationRequested) cleanupConfirmed = false;
             Log.Error("Starting the recording failed", ex);
             return "Recording could not start: " + ex.Message;
         }
-        if (rec is null) return "Recording could not start (capture or encoder unavailable).";
-        rec.LimitReached += OnRecordingLimit;
-        _recorder = rec; _recordPath = rec.OutputPath;
-        _prefs.RecordingFps = RecordingPlan.ClampFps(req.Fps);
-        _prefs.RecordSystemAudio = req.SystemAudio; _prefs.RecordMic = req.Mic;
-        _prefs.RecordingQualityName = RecordingQuality.Sanitize(req.Quality);
-        _prefs.RecordingSizeName = RecordingSize.Sanitize(req.SizeName);
-        _prefs.RecordWebcam = req.Webcam; _prefs.WebcamCorner = PipLayout.ParseCorner(req.WebcamCorner).ToString();
-        _prefs.WebcamMirrored = req.WebcamMirror; _prefs.WebcamRound = req.WebcamRound;
-        _prefs.RecordMaxMinutes = Math.Clamp(req.MaxMinutes, 0, 1440); _prefs.RecordMaxMb = Math.Clamp(req.MaxMb, 0, 102400); SavePrefs();
-        Log.Info($"Recording started: {path}");
-        return null;
+        finally
+        {
+            if (rec is not null && cleanupConfirmed)
+            {
+                try { rec.Dispose(); }
+                catch (Exception ex) { cleanupConfirmed = false; Log.Error("Abandoning recording start failed", ex); }
+            }
+            _recordingStart.Finish(ticket, cleanupConfirmed);
+        }
+    }
+
+    private void CancelPendingStart()
+    {
+        var pending = _recordingStart.Cancel();
+        if (pending?.Kind == RecordingStartGate.Owner.Scheduled) CancelSchedule();
     }
 
     private void OnRecordingLimit()
@@ -124,7 +188,7 @@ internal sealed partial class AppHost
     /// <summary>Arms a one-shot scheduled recording; returns an error line for the window, or null on success.</summary>
     private string? ScheduleRecording(RecordRequest req, string atText, string durText)
     {
-        if (_recorder is not null) return "A recording is already running.";
+        if (_recorder is not null || _stopping is not null || _recordingStart.Pending || _recordingStart.Poisoned) return "Finish the current recording first.";
         if (_schedReq is not null) return "A scheduled recording is already armed — cancel it first.";
         if (!TimeSpan.TryParse(atText, out var at) || at < TimeSpan.Zero || at >= TimeSpan.FromDays(1))
             return "Start time must be HH:MM (24-hour).";
@@ -133,6 +197,7 @@ internal sealed partial class AppHost
         var now = DateTime.Now;
         var start = now.Date + at;
         if (start <= now.AddSeconds(5)) start = start.AddDays(1);
+        _scheduleGeneration++;
         _schedReq = req; _schedStart = start; _schedStop = null; _schedStarted = false; _schedDurationMinutes = dur;
         _schedTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         _schedTimer.Tick += OnScheduleTick;
@@ -143,6 +208,8 @@ internal sealed partial class AppHost
 
     private void CancelSchedule()
     {
+        _scheduleGeneration++;
+        _recordingStart.Cancel(RecordingStartGate.Owner.Scheduled);
         _schedTimer?.Stop(); _schedTimer = null;
         _schedReq = null; _schedStop = null; _schedStarted = false;
     }
@@ -164,7 +231,9 @@ internal sealed partial class AppHost
             {
                 _schedStarted = true;
                 var req = _schedReq;
-                string? err = await StartRecordingAsync(req);
+                long generation = _scheduleGeneration;
+                string? err = await StartRecordingAsync(req, RecordingStartGate.Owner.Scheduled);
+                if (_disposed || generation != _scheduleGeneration) return;
                 if (err is not null) { Log.Error("Scheduled recording failed to start: " + err, null); Notify("Scheduled recording failed", err, null); CancelSchedule(); return; }
                 Notify("Recording started", "The scheduled recording is running.", _recordPath);
                 _schedStop = _schedDurationMinutes > 0 ? now.AddMinutes(_schedDurationMinutes) : null;
@@ -187,6 +256,7 @@ internal sealed partial class AppHost
 
     private void CancelScheduleKeepRecording()
     {
+        _scheduleGeneration++;
         _schedTimer?.Stop(); _schedTimer = null;
         _schedReq = null; _schedStop = null; _schedStarted = false;
     }
@@ -206,6 +276,15 @@ internal sealed partial class AppHost
     /// </summary>
     private async Task StopRecordingAsync(bool review = false)
     {
+        var pending = _recordingStart.Cancel();
+        if (pending is not null)
+        {
+            if (pending.Kind == RecordingStartGate.Owner.Scheduled) CancelSchedule();
+            await pending.Cleaned;
+            if (_recordingStart.Poisoned && !_disposed)
+                Notify("Recording start cancelled", "Restart Snipit before recording again.", null);
+            return;
+        }
         var inFlight = _stopping;
         if (inFlight is not null) { await inFlight; return; }
         var rec = _recorder;

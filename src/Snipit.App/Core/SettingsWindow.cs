@@ -21,10 +21,12 @@ internal sealed class SettingsWindow : Window
     private readonly Button _testHotkey = new() { Content = "Test current shortcut", Padding = new Thickness(8, 4, 8, 4) };
     private readonly Button _finishHotkeyTest = new() { Content = "Finish test and resume capture", Padding = new Thickness(8, 4, 8, 4), Margin = new Thickness(0, 6, 0, 0), Visibility = Visibility.Collapsed };
     private readonly Button _registerHotkey = new() { Content = "Retry current shortcut", Padding = new Thickness(8, 4, 8, 4), Margin = new Thickness(0, 6, 0, 0) };
-    private ListBox? _settingsNavigation;
+    private SettingsSectionNavigation? _settingsNavigation;
+    private Action? _refreshLayout;
+    private readonly List<AdaptiveSettingsForm> _forms = new();
     private readonly TextBox _folder = new(), _fixW = new(), _fixH = new(), _interval = new(), _extEditor = new(), _ffmpeg = new();
     private readonly TextBox _filePattern = new() { MaxLength = NamePattern.MaxLength }, _folderPattern = new() { MaxLength = NamePattern.MaxLength };
-    private readonly TextBlock _presetInfo = new() { VerticalAlignment = VerticalAlignment.Center };
+    private readonly TextBlock _presetInfo = new() { VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
     private readonly Button _useLast = new() { Content = "Use last capture region", Padding = new Thickness(8, 3, 8, 3) };
     private int[]? _presetRect;
     private readonly ComboBox _wfCapture = new(), _wfRecording = new();
@@ -33,6 +35,9 @@ internal sealed class SettingsWindow : Window
     private readonly ComboBox _format = new(), _target = new(), _delay = new(), _matte = new(), _effect = new(), _launcherStyle = new();
     private readonly ComboBox _ocrEngine = new();
     private readonly RadialLayoutEditor _radialEditor;
+    private readonly SettingsChrome _chrome;
+    private readonly ComboBox _theme = new(), _accent = new();
+    private readonly ContentControl _appearancePreview = new() { Margin = new Thickness(0, 12, 0, 0), IsHitTestVisible = false, Focusable = false };
     private readonly TextBox _lensFolder = new();
     private readonly CheckBox _startAtLogin = new() { Content = "Start at login" };
     private readonly bool? _initialStartAtLogin;
@@ -46,6 +51,7 @@ internal sealed class SettingsWindow : Window
     public SettingsWindow(Preferences prefs, Func<Preferences, string?> apply, HotkeyManager hotkeys, Func<string?> retryHotkey, Action<string>? warn = null)
     {
         _prefs = prefs; _apply = apply; _warn = warn;
+        _chrome = new(prefs.LauncherTheme, prefs.LauncherAccent);
         _hotkeys = hotkeys; _retryHotkey = retryHotkey;
         _hotkeyChoice.ItemsSource = CaptureHotkey.Choices.Select(c => c.Name).ToArray();
         _hotkeyChoice.SelectedItem = CaptureHotkey.Parse(prefs.LauncherHotkey).Name;
@@ -57,7 +63,7 @@ internal sealed class SettingsWindow : Window
         AutomationProperties.SetLiveSetting(_hotkeyStatus, AutomationLiveSetting.Polite);
         _testHotkey.Click += (_, _) =>
         {
-            if (_hotkeys.Session.Delivery == HotkeyDelivery.Testing) _hotkeys.CancelTest();
+            if (_hotkeys.Session.Delivery == HotkeyDelivery.Testing) _hotkeys.CancelByUser();
             else if (IsActive) _hotkeys.BeginTest();
         };
         _registerHotkey.Click += (_, _) =>
@@ -67,12 +73,12 @@ internal sealed class SettingsWindow : Window
             RefreshHotkeys();
         };
         _hotkeys.StatusChanged += RefreshHotkeys;
-        Deactivated += (_, _) => _hotkeys.CancelTest();
+        Deactivated += (_, _) => _hotkeys.InterruptTest();
         Closed += (_, _) => { _hotkeys.StatusChanged -= RefreshHotkeys; _hotkeys.CancelTest(); };
         RefreshHotkeys();
         Title = "Snipit settings";
         Rect workArea = SystemParameters.WorkArea;
-        Width = Math.Min(640, workArea.Width);
+        Width = Math.Min(840, workArea.Width);
         Height = Math.Min(680, workArea.Height);
         MinWidth = Math.Min(400, Width);
         MinHeight = Math.Min(320, Height);
@@ -87,7 +93,18 @@ internal sealed class SettingsWindow : Window
         _launcherStyle.ItemsSource = new[] { "Radial menu (at pointer)", "Classic capture bar" };
         _launcherStyle.SelectedIndex = LauncherActions.SanitizeStyle(prefs.CaptureLauncherStyle) == LauncherActions.Bar ? 1 : 0;
         _launcherStyle.ToolTip = "Choose the launcher used by Capture and Print Screen. Customize the tools in the Radial menu section. Quick Mode still captures immediately.";
-        _radialEditor = new RadialLayoutEditor(prefs.RadialToolIds);
+        _radialEditor = new RadialLayoutEditor(prefs.RadialToolIds, prefs.RadialOuterCount, prefs.LauncherTheme, prefs.LauncherAccent);
+        _theme.ItemsSource = LauncherAppearance.Themes;
+        AutomationProperties.SetName(_theme, "Theme");
+        _theme.SelectedItem = LauncherAppearance.Theme(prefs.LauncherTheme);
+        _theme.ToolTip = "Dark, Light, or use the Windows app appearance when opening a Snipit launcher or Settings.";
+        _accent.ItemsSource = LauncherAppearance.Accents;
+        AutomationProperties.SetName(_accent, "Accent color");
+        _accent.SelectedItem = LauncherAppearance.Accent(prefs.LauncherAccent);
+        _accent.ToolTip = "Choose a readable accent for launcher selections and Settings. High Contrast always uses Windows colors.";
+        _theme.SelectionChanged += (_, _) => RefreshAppearancePreview();
+        _accent.SelectionChanged += (_, _) => RefreshAppearancePreview();
+        RefreshAppearancePreview();
         _matte.ItemsSource = new[] { "Transparent", "Black", "White" };
         _effect.ItemsSource = AutoEffects.All;
         _ocrEngine.ItemsSource = new[] { "Windows OCR", "LensText" };
@@ -104,6 +121,7 @@ internal sealed class SettingsWindow : Window
         _ffmpeg.Text = prefs.FfmpegPath; _ffmpeg.ToolTip = "Path to your own ffmpeg.exe, used instead of the bundled FFmpeg for exports. Empty = the bundled copy.";
         _format.SelectedItem = prefs.ImageFormat; _format.ToolTip = "File format for saved captures. PNG and TIFF keep transparency; JPEG, BMP, GIF and PDF drop it. A still GIF is a single frame; interval captures in GIF become one animated file. PDF holds one image, losslessly.";
         _presetRect = prefs.PresetRect;
+        _presetInfo.ToolTip = "The current preset region, in screen pixels. Use the last capture region to change it.";
         _useLast.ToolTip = "Sets the preset region to the rectangle of your most recent capture.";
         _useLast.Click += (_, _) =>
         {
@@ -113,6 +131,8 @@ internal sealed class SettingsWindow : Window
         UpdatePresetLabel();
         _workflows = prefs.Workflows.Select(w => new WorkflowDef { Name = w.Name, ApplyTo = w.ApplyTo, Steps = new List<string>(w.Steps) }).ToList();
         RefreshWorkflowCombos(prefs.CaptureWorkflow, prefs.RecordingWorkflow);
+        _wfCapture.ToolTip = "Choose the saved workflow to run after a capture, or none.";
+        _wfRecording.ToolTip = "Choose the saved workflow to run after a recording, or none.";
         _wfManage.ToolTip = "Create and edit the named workflows that can run after a capture or a recording.";
         _wfManage.Click += (_, _) =>
         {
@@ -149,69 +169,85 @@ internal sealed class SettingsWindow : Window
         _dim.Value = prefs.DimmerOpacity * 100; _dim.ToolTip = "How dark the screen gets while picking.";
 
         Content = BuildLayout(startupWarning is null ? startupHelp : null);
-        TesselTheme.Apply(this);
-        if (!SystemParameters.HighContrast)
+        TesselTheme.ApplySettings(this, _chrome);
+        RefreshAppearancePreview();
+    }
+
+    private void RefreshAppearancePreview()
+    {
+        string theme = LauncherAppearance.Theme(_theme.SelectedItem as string);
+        string accent = LauncherAppearance.Accent(_accent.SelectedItem as string);
+        var palette = new CompanionPalette(theme, accent);
+        _radialEditor.PreviewAppearance(theme, accent);
+        var stack = new StackPanel();
+        stack.Children.Add(new TextBlock { Text = "Snipit  ·  Preview", FontSize = 15,
+            FontWeight = FontWeights.SemiBold, Foreground = palette.Text, Tag = "keep", Margin = new Thickness(0, 0, 0, 8) });
+        stack.Children.Add(new Border
         {
-            Background = SettingsChrome.Background;
-            Foreground = SettingsChrome.Ink;
-            foreach (var textBox in new[] { _folder, _filePattern, _folderPattern, _fixW, _fixH, _interval, _extEditor, _ffmpeg, _lensFolder })
-            {
-                textBox.Background = SettingsChrome.Panel;
-                textBox.Foreground = SettingsChrome.Ink;
-                textBox.BorderBrush = SettingsChrome.Edge;
-                textBox.SelectionBrush = SettingsChrome.Selected;
-                textBox.GotKeyboardFocus += (_, _) => textBox.BorderBrush = SettingsChrome.Accent;
-                textBox.LostKeyboardFocus += (_, _) => textBox.BorderBrush = SettingsChrome.Edge;
-            }
-            foreach (var combo in new[] { _format, _target, _delay, _matte, _effect, _wfCapture, _wfRecording, _ocrEngine, _launcherStyle, _hotkeyChoice })
-            {
-                combo.Background = SettingsChrome.Panel;
-                combo.Foreground = SettingsChrome.Ink;
-                combo.BorderBrush = SettingsChrome.Edge;
-            }
-            _useLast.Style = _wfManage.Style = _testHotkey.Style = _finishHotkeyTest.Style = _registerHotkey.Style = SettingsChrome.ButtonStyle;
-        }
+            Background = palette.Selection, CornerRadius = new CornerRadius(6), Padding = new Thickness(10, 7, 10, 7),
+            Child = new TextBlock { Text = "Capture", Foreground = palette.SelectionText, Tag = "keep" },
+        });
+        stack.Children.Add(new TextBlock { Text = "Region   •   Window   •   Text Capture",
+            Foreground = palette.Text, Tag = "keep", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(8, 9, 0, 4) });
+        _appearancePreview.Content = new Border
+        {
+            Background = palette.Surface, BorderBrush = palette.Edge, BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(10), Padding = new Thickness(12), Child = stack,
+        };
     }
 
     private Grid BuildLayout(string? startupHelp)
     {
         bool highContrast = SystemParameters.HighContrast;
-        Brush rail = highContrast ? SystemColors.WindowBrush : SettingsChrome.Rail;
-        Brush panel = highContrast ? SystemColors.WindowBrush : SettingsChrome.Panel;
-        Brush edge = highContrast ? SystemColors.WindowTextBrush : SettingsChrome.Edge;
+        Brush rail = highContrast ? SystemColors.WindowBrush : _chrome.Rail;
+        Brush panel = highContrast ? SystemColors.WindowBrush : _chrome.Panel;
+        Brush edge = highContrast ? SystemColors.WindowTextBrush : _chrome.Edge;
 
         var heading = new TextBlock { Text = "Settings", FontSize = 22, FontWeight = FontWeights.SemiBold };
         AutomationProperties.SetHeadingLevel(heading, AutomationHeadingLevel.Level1);
-        var header = new Border { Background = panel, BorderBrush = edge, BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(18, 12, 18, 12), Child = heading };
+        heading.VerticalAlignment = VerticalAlignment.Center;
+        var header = new Border { Background = panel, BorderBrush = edge, BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(16, 8, 16, 8), Child = heading };
 
-        var navigation = new ListBox
-        {
-            BorderThickness = new Thickness(0), Background = rail, Padding = new Thickness(7, 10, 7, 10),
-            HorizontalContentAlignment = HorizontalAlignment.Stretch,
-        };
-        _settingsNavigation = navigation;
-        AutomationProperties.SetName(navigation, "Settings sections");
+        var sections = new SettingsSectionNavigation();
+        _settingsNavigation = sections;
+        var navigation = sections.Rail;
+        navigation.BorderThickness = new Thickness(0);
+        navigation.Background = rail;
+        navigation.Padding = new Thickness(7, 10, 7, 10);
+        navigation.HorizontalContentAlignment = HorizontalAlignment.Stretch;
         ScrollViewer.SetHorizontalScrollBarVisibility(navigation, ScrollBarVisibility.Disabled);
         ScrollViewer.SetVerticalScrollBarVisibility(navigation, ScrollBarVisibility.Auto);
-        if (!highContrast) navigation.ItemContainerStyle = SettingsChrome.NavigationItemStyle;
+        if (!highContrast) navigation.ItemContainerStyle = _chrome.NavigationItemStyle;
+        sections.Compact.VerticalAlignment = VerticalAlignment.Center;
+        var compactBorder = new Border { Background = rail, BorderBrush = edge,
+            BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(16, 4, 16, 4),
+            Child = sections.Compact, Visibility = Visibility.Collapsed };
 
         var pageHost = new Grid();
         var pages = new List<UIElement>();
         void AddPage(string title, UIElement content)
         {
-            navigation.Items.Add(title);
+            sections.Add(title);
             var caption = new TextBlock
             {
-                Text = title, FontSize = 20, FontWeight = FontWeights.SemiBold,
+                Text = title, FontSize = 20, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap,
                 Margin = new Thickness(0, 0, 0, 14),
             };
             AutomationProperties.SetHeadingLevel(caption, AutomationHeadingLevel.Level2);
-            var page = new StackPanel { Margin = new Thickness(18, 14, 18, 14), Visibility = Visibility.Collapsed };
+            var page = new StackPanel { Margin = new Thickness(SettingsLayoutPolicy.Margin, 14, SettingsLayoutPolicy.Margin, 14), Visibility = Visibility.Collapsed };
             page.Children.Add(caption);
             page.Children.Add(content);
             pages.Add(page);
             pageHost.Children.Add(page);
         }
+
+        StackPanel Sections(params UIElement[] cards)
+        {
+            var stack = new StackPanel();
+            foreach (var card in cards) stack.Children.Add(card);
+            return stack;
+        }
+        GroupBox Card(string title, UIElement content) => _chrome.Card(title, content);
 
         var general = new StackPanel();
         AddToggle(general, _startAtLogin);
@@ -219,47 +255,65 @@ internal sealed class SettingsWindow : Window
         {
             general.Children.Add(new TextBlock
             {
-                Text = startupHelp, Foreground = highContrast ? SystemColors.WindowTextBrush : SettingsChrome.Muted,
+                Text = startupHelp, Foreground = highContrast ? SystemColors.WindowTextBrush : _chrome.Muted,
                 Tag = "keep", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(24, 0, 0, 8),
             });
         }
         AddToggle(general, _toasts);
-        AddPage("General", general);
+        AddPage("General", Card("Startup and notifications", general));
 
-        var capture = new StackPanel();
-        capture.Children.Add(FormRows(
-            ("Capture launcher", _launcherStyle), ("Full-screen target", _target), ("Default delay (s)", _delay), ("Preset region", _presetInfo),
-            (null, _useLast), ("Fixed region width", _fixW), ("Fixed region height", _fixH),
-            ("Interval (seconds)", _interval), ("Gap fill", _matte), ("Dimmer darkness", _dim),
-            ("Copy text", _copyText), ("Redact sensitive text", _redact),
-            ("OCR engine", _ocrEngine), ("LensText folder", _lensFolder)));
-        AddToggle(capture, _contrast);
-        AddPage("Capture", capture);
-        AddPage("Radial menu", _radialEditor);
+        var selection = new StackPanel();
+        selection.Children.Add(FormRows(("Gap fill", _matte), ("Dimmer darkness", _dim)));
+        AddToggle(selection, _contrast);
+        var privacy = new StackPanel();
+        AddToggle(privacy, _copyText);
+        AddToggle(privacy, _redact);
+        privacy.Children.Add(FormRows(("OCR engine", _ocrEngine), ("LensText folder", _lensFolder)));
+        AddPage("Capture", Sections(
+            Card("Launcher and timing", FormRows(("Capture launcher", _launcherStyle),
+                ("Full-screen target", _target), ("Default delay (s)", _delay), ("Interval (seconds)", _interval))),
+            Card("Region", FormRows(("Preset region", _presetInfo), (null, _useLast),
+                ("Fixed region width", _fixW), ("Fixed region height", _fixH))),
+            Card("Selection appearance", selection),
+            Card("Text and privacy", privacy)));
+        AddPage("Radial menu", Card("Preview and tool assignments", _radialEditor));
 
         var hotkeys = new StackPanel();
         hotkeys.Children.Add(new TextBlock
         {
             Text = "The shortcut opens your selected launcher. Quick Mode still captures immediately. Select a different shortcut and Save to apply it.",
-            Foreground = highContrast ? SystemColors.WindowTextBrush : SettingsChrome.Muted, Tag = "keep",
+            Foreground = highContrast ? SystemColors.WindowTextBrush : _chrome.Muted, Tag = "keep",
             TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 12),
         });
         hotkeys.Children.Add(FormRows(("Capture shortcut", _hotkeyChoice)));
-        hotkeys.Children.Add(_hotkeyStatus);
-        hotkeys.Children.Add(_testHotkey);
-        hotkeys.Children.Add(_finishHotkeyTest);
-        hotkeys.Children.Add(_registerHotkey);
-        hotkeys.Children.Add(_hotkeyAdvice);
-        hotkeys.Children.Add(new TextBlock
+        var diagnosis = new StackPanel();
+        diagnosis.Children.Add(_hotkeyStatus);
+        diagnosis.Children.Add(_testHotkey);
+        diagnosis.Children.Add(_finishHotkeyTest);
+        diagnosis.Children.Add(_registerHotkey);
+        diagnosis.Children.Add(_hotkeyAdvice);
+        diagnosis.Children.Add(new TextBlock
         {
             Text = "Capture is always available from the tray menu, even when the keyboard shortcut is unavailable.",
             TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0),
         });
-        AddPage("Hotkeys", hotkeys);
-        AddPage("Editor", FormRows(("Auto effect", _effect), ("External editor", _extEditor)));
-        AddPage("Output", FormRows(("Output folder", _folder), ("Image format", _format),
-            ("File name pattern", _filePattern), ("Subfolder pattern", _folderPattern), ("FFmpeg override", _ffmpeg)));
-        AddPage("Workflows", FormRows(("After capture", _wfCapture), ("After recording", _wfRecording), (null, _wfManage)));
+        AddPage("Hotkeys", Sections(Card("Capture shortcut", hotkeys), Card("Shortcut diagnostics", diagnosis)));
+        AddPage("Editor", Card("Editing tools", FormRows(("Auto effect", _effect), ("External editor", _extEditor))));
+        AddPage("Output", Sections(
+            Card("Save captures", FormRows(("Output folder", _folder), ("Image format", _format),
+                ("File name pattern", _filePattern), ("Subfolder pattern", _folderPattern))),
+            Card("Video export", FormRows(("FFmpeg override", _ffmpeg)))));
+        AddPage("Workflows", Card("Automatic actions", FormRows(("After capture", _wfCapture),
+            ("After recording", _wfRecording), (null, _wfManage))));
+        var appearance = new StackPanel();
+        appearance.Children.Add(new TextBlock
+        {
+            Text = "Personalize the radial menu, classic capture bar, tray command palette and Settings. Preview your choices here; Save applies them the next time a surface opens. Editor and capture overlays retain their own colors. Windows High Contrast takes precedence.",
+            TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 10),
+        });
+        appearance.Children.Add(FormRows(("Theme", _theme), ("Accent color", _accent)));
+        appearance.Children.Add(_appearancePreview);
+        AddPage("Appearance", Card("Theme and accent", appearance));
 
         var scroll = new ScrollViewer
         {
@@ -269,18 +323,17 @@ internal sealed class SettingsWindow : Window
         };
         AutomationProperties.SetName(scroll, "Current settings section");
         UIElement? visiblePage = null;
-        navigation.SelectionChanged += (_, _) =>
+        sections.Selected += index =>
         {
-            if (navigation.SelectedIndex < 0) return;
-            if (navigation.SelectedItem as string != "Hotkeys") _hotkeys.CancelTest();
+            if (navigation.Items[index] as string != "Hotkeys") _hotkeys.CancelTest();
             if (visiblePage is not null) visiblePage.Visibility = Visibility.Collapsed;
-            visiblePage = pages[navigation.SelectedIndex];
+            visiblePage = pages[index];
             visiblePage.Visibility = Visibility.Visible;
             scroll.ScrollToTop();
         };
-        navigation.SelectedIndex = 0;
+        sections.Select(0);
         var body = new Grid();
-        body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(106) });
+        body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(SettingsLayoutPolicy.RailWidth) });
         body.ColumnDefinitions.Add(new ColumnDefinition());
         var railBorder = new Border { Background = rail, BorderBrush = edge, BorderThickness = new Thickness(0, 0, 1, 0), Child = navigation };
         Grid.SetColumn(scroll, 1);
@@ -292,8 +345,8 @@ internal sealed class SettingsWindow : Window
         if (!highContrast)
         {
             ok.Tag = cancel.Tag = "keep";
-            ok.Style = SettingsChrome.PrimaryButtonStyle;
-            cancel.Style = SettingsChrome.ButtonStyle;
+            ok.Style = _chrome.PrimaryButtonStyle;
+            cancel.Style = _chrome.ButtonStyle;
         }
         ok.Click += (_, _) => Commit();
         cancel.Click += (_, _) => Close();
@@ -301,29 +354,72 @@ internal sealed class SettingsWindow : Window
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
         buttons.Children.Add(cancel);
         buttons.Children.Add(ok);
-        var footerContent = new StackPanel();
-        _error.Margin = new Thickness(0, 0, 0, 8);
-        _error.Foreground = highContrast ? SystemColors.WindowTextBrush : SettingsChrome.Danger;
+        _error.Margin = new Thickness(0);
+        _error.Foreground = highContrast ? SystemColors.WindowTextBrush : _chrome.Danger;
         _error.Tag = "keep";
-        footerContent.Children.Add(_error);
-        footerContent.Children.Add(buttons);
-        var footer = new Border { Background = panel, BorderBrush = edge, BorderThickness = new Thickness(0, 1, 0, 0), Padding = new Thickness(18, 10, 18, 10), Child = footerContent };
+        var warningScroll = new ScrollViewer
+        {
+            Content = _error, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            Focusable = true, Padding = new Thickness(16, 0, 16, 0),
+            Visibility = _error.Visibility,
+        };
+        AutomationProperties.SetName(warningScroll, "Settings warning");
+        AutomationProperties.SetHelpText(warningScroll, "Scroll to read the full warning when space is limited.");
+        var footer = new Border { Background = panel, BorderBrush = edge, BorderThickness = new Thickness(0, 1, 0, 0),
+            Padding = new Thickness(16, 8, 16, 8), Child = buttons };
+        buttons.VerticalAlignment = VerticalAlignment.Center;
 
         var root = new Grid();
-        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(SettingsLayoutPolicy.HeaderHeight) });
+        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(0) });
         root.RowDefinitions.Add(new RowDefinition());
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        Grid.SetRow(body, 1);
-        Grid.SetRow(footer, 2);
+        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(SettingsLayoutPolicy.FooterHeight) });
+        Grid.SetRow(compactBorder, 1);
+        Grid.SetRow(body, 2);
+        Grid.SetRow(warningScroll, 3);
+        Grid.SetRow(footer, 4);
         root.Children.Add(header);
+        root.Children.Add(compactBorder);
         root.Children.Add(body);
+        root.Children.Add(warningScroll);
         root.Children.Add(footer);
+
+        SettingsLayoutPolicy.Layout? previous = null;
+        void Reflow()
+        {
+            if (root.ActualWidth <= 0 || root.ActualHeight <= 0) return;
+            var layout = SettingsLayoutPolicy.Calculate(root.ActualWidth, root.ActualHeight,
+                _error.Visibility == Visibility.Visible);
+            if (previous == layout) return;
+            previous = layout;
+
+            body.ColumnDefinitions[0].Width = new GridLength(layout.HasRail ? SettingsLayoutPolicy.RailWidth : 0);
+            root.RowDefinitions[0].Height = new GridLength(layout.Header);
+            root.RowDefinitions[1].Height = new GridLength(layout.Navigation);
+            root.RowDefinitions[3].Height = new GridLength(layout.Warning);
+            root.RowDefinitions[4].Height = new GridLength(layout.Footer);
+            // Reveal the destination navigation before moving focus off the
+            // previous one. The selected page and scroll position stay put.
+            if (layout.HasRail) railBorder.Visibility = Visibility.Visible;
+            else compactBorder.Visibility = Visibility.Visible;
+            sections.UseRail(layout.HasRail);
+            railBorder.Visibility = layout.HasRail ? Visibility.Visible : Visibility.Collapsed;
+            compactBorder.Visibility = layout.HasRail ? Visibility.Collapsed : Visibility.Visible;
+            warningScroll.Visibility = _error.Visibility;
+            foreach (var form in _forms) form.SetInlineAllowed(layout.InlineRows);
+            _radialEditor.SetPairingAllowed(layout.PairedRadial);
+        }
+        _refreshLayout = Reflow;
+        root.SizeChanged += (_, _) => Reflow();
+        root.Loaded += (_, _) => Reflow();
         return root;
     }
 
     public void ShowHotkeys()
     {
-        if (_settingsNavigation is not null) _settingsNavigation.SelectedItem = "Hotkeys";
+        _settingsNavigation?.Select("Hotkeys");
     }
 
     private void RefreshHotkeys()
@@ -337,8 +433,10 @@ internal sealed class SettingsWindow : Window
         _finishHotkeyTest.Visibility = resultActive ? Visibility.Visible : Visibility.Collapsed;
         if (resultActive) _hotkeyStatus.Text += "\nTest result active. The capture shortcut is paused until you finish the test or leave this page.";
         _registerHotkey.IsEnabled = session.Delivery != HotkeyDelivery.Testing && !session.CleanupId.HasValue &&
-            (!session.ActiveId.HasValue || session.Delivery == HotkeyDelivery.TimedOut || _hotkeys.OverrideWarning is not null);
+            (!session.ActiveId.HasValue || session.Delivery is HotkeyDelivery.TimedOut or HotkeyDelivery.Interrupted || _hotkeys.OverrideWarning is not null);
         _hotkeyAdvice.Text = "Registration alone does not prove the key reaches Snipit. Test it here if it does not open the menu.";
+        if (session.Delivery == HotkeyDelivery.Interrupted)
+            _hotkeyAdvice.Text = "Return to this window and test again, or finish the test to resume capture. If another capture tool opened when you pressed the shortcut, review its shortcut settings. Snipit does not monitor other keys or identify which app received them.";
         if (session.Delivery == HotkeyDelivery.HandedBack && session.Choice.Name == CaptureHotkey.Default)
             _hotkeyAdvice.Text = "To return Print Screen to Snipit, open Windows Settings > Accessibility > Keyboard and turn the Print Screen screen-snipping switch off. Return here, select Retry current shortcut, then test again.";
         if (session.Delivery is HotkeyDelivery.RegistrationFailed or HotkeyDelivery.TimedOut)
@@ -372,6 +470,8 @@ internal sealed class SettingsWindow : Window
     {
         string name = (string)toggle.Content;
         AutomationProperties.SetName(toggle, name);
+        if (toggle.ToolTip is string help && string.IsNullOrEmpty(AutomationProperties.GetHelpText(toggle)))
+            AutomationProperties.SetHelpText(toggle, help);
         toggle.Content = new TextBlock { Text = name, Tag = "keep", TextWrapping = TextWrapping.Wrap };
         toggle.MinHeight = 28;
         toggle.Margin = new Thickness(0, 0, 0, 4);
@@ -379,33 +479,12 @@ internal sealed class SettingsWindow : Window
         panel.Children.Add(toggle);
     }
 
-    private static Grid FormRows(params (string? Label, FrameworkElement Field)[] rows)
+    private AdaptiveSettingsForm FormRows(params (string? Label, FrameworkElement Field)[] rows)
     {
-        var form = new Grid();
-        form.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(2, GridUnitType.Star) });
-        form.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(3, GridUnitType.Star) });
-        for (int row = 0; row < rows.Length; row++)
-        {
-            var (label, field) = rows[row];
-            form.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            if (label is not null)
-            {
-                var text = new TextBlock
-                {
-                    Text = label, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center,
-                    Margin = new Thickness(0, 3, 12, 3),
-                };
-                Grid.SetRow(text, row);
-                form.Children.Add(text);
-            }
-            field.Margin = new Thickness(0, 3, 0, 3);
-            field.MinHeight = 26;
-            if (field is Button) field.HorizontalAlignment = HorizontalAlignment.Left;
-            Grid.SetRow(field, row);
-            if (label is null) Grid.SetColumnSpan(field, 2);
-            else Grid.SetColumn(field, 1);
-            form.Children.Add(field);
-        }
+        var form = new AdaptiveSettingsForm();
+        _forms.Add(form);
+        foreach (var (label, field) in rows)
+            form.AddRow(label is null ? null : new TextBlock { Text = label }, field);
         return form;
     }
 
@@ -413,6 +492,7 @@ internal sealed class SettingsWindow : Window
     {
         _error.Text = message ?? "";
         _error.Visibility = string.IsNullOrEmpty(message) ? Visibility.Collapsed : Visibility.Visible;
+        _refreshLayout?.Invoke();
         if (_error.IsLoaded && _error.Visibility == Visibility.Visible)
         {
             _ = Dispatcher.InvokeAsync(() =>
@@ -458,7 +538,10 @@ internal sealed class SettingsWindow : Window
         p.FullScreenTarget = _target.SelectedIndex == 1 ? "AllMonitors" : "CurrentMonitor";
         p.LauncherHotkey = _hotkeyChoice.SelectedItem as string ?? CaptureHotkey.Default;
         p.CaptureLauncherStyle = _launcherStyle.SelectedIndex == 1 ? LauncherActions.Bar : LauncherActions.Radial;
+        p.RadialOuterCount = _radialEditor.OuterCount;
         p.RadialToolIds = _radialEditor.ToolIds;
+        p.LauncherTheme = LauncherAppearance.Theme(_theme.SelectedItem as string);
+        p.LauncherAccent = LauncherAppearance.Accent(_accent.SelectedItem as string);
         p.DefaultDelaySeconds = (int)_delay.SelectedItem;
         p.MatteColor = (string)_matte.SelectedItem;
         p.ShowToasts = _toasts.IsChecked == true;

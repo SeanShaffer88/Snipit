@@ -29,12 +29,12 @@ public static class Program
   Snipit.exe --interval N --count M [--all | --monitor K] [--out DIR]
                                         M frames, one every N seconds, into DIR (default: new Interval-... folder)
                                         In GIF format the frames become one looping animation.gif instead
-  Snipit.exe --record N [--monitor K] [--fps F] [--quality Q] [--size S] [--region X,Y,W,H] [--mic] [--no-audio] [--webcam] [--webcam-corner C] [--gif] [--max-mb M] [--at HH:MM] [--out FILE]
+  Snipit.exe --record N [--monitor K] [--fps F] [--quality Q] [--size S] [--region X,Y,W,H] [--mic] [--no-audio] [--gif] [--software-encoder] [--max-mb M] [--at HH:MM] [--out FILE]
                                         record monitor K (default: primary) for N seconds to an MP4
                                         --region records only that rectangle of the monitor (offsets in pixels)
                                         system sound is recorded by default; --mic adds the microphone, --no-audio mutes both
-                                        --webcam overlays the default camera in a corner (default BottomRight)
                                         --gif records an animated GIF instead (silent, max 20 fps)
+                                        --software-encoder uses software MP4 encoding for this recording (not GIF)
                                         --max-mb stops early at that file size; --at waits until the given time to start
                                         (default: a timestamped recording-....mp4 in the output folder)
   Snipit.exe --run-workflow NAME --file PATH
@@ -65,6 +65,8 @@ public static class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        if (CliArgs.RecordingError(args) is { } recordingError) return Print(recordingError, 2);
+
         // An optional MSI success launch must never activate an existing app, even if
         // another installed or portable copy wins the shared instance gate.
         bool postInstall = args is ["--post-install"];
@@ -75,7 +77,7 @@ public static class Program
         }
 
         long startTick = Environment.TickCount64;
-        NativeMethods.SetProcessDpiAwarenessContext(NativeMethods.DpiPerMonitorV2); // no-op when the manifest already did it
+        // The executable manifest selects PMv2 before either UI framework initializes.
         bool Has(string flag) => CliArgs.Has(args, flag);
         if (Has("--verbose")) Log.Verbose = true;
 
@@ -409,6 +411,9 @@ public static class Program
             return Print("Recording needs Windows 10 version 2004 (build 19041) or later.", 2);
         if (!int.TryParse(Value("--record"), out int secs) || secs is < 1 or > RecordingPlan.MaxSeconds)
             return Print($"--record must be 1 to {RecordingPlan.MaxSeconds} seconds.", 2);
+        bool gif = CliArgs.Has(args, "--gif");
+        bool software = CliArgs.Has(args, RecordingEncoder.SoftwareFlag);
+        if (RecordingEncoder.CliError(gif, software) is { } encoderError) return Print(encoderError, 2);
         int mon = 0;
         if (Value("--monitor") is { } mv && (!int.TryParse(mv, out mon) || mon is < 1 or > 9)) return Print("--monitor must be 1 to 9.", 2);
         int fps = RecordingPlan.DefaultFps;
@@ -428,6 +433,22 @@ public static class Program
                 return Print("--max-mb must be 0 to 102400.", 2);
             maxBytes = mb * 1_000_000L;
         }
+        RectPx? crop = null;
+        if (Value("--region") is { } rv)
+        {
+            var parts = rv.Split(',');
+            if (parts.Length != 4 || !int.TryParse(parts[0], out int rx) || !int.TryParse(parts[1], out int ry)
+                || !int.TryParse(parts[2], out int rw) || !int.TryParse(parts[3], out int rh) || rw < 16 || rh < 16)
+                return Print("--region must be X,Y,W,H (offsets inside the monitor, at least 16x16).", 2);
+            crop = new RectPx(rx, ry, rw, rh);
+        }
+        string sizeName = RecordingSize.Default;
+        if (Value("--size") is { } sv)
+        {
+            if (Array.IndexOf(RecordingSize.All, sv) < 0)
+                return Print("--size must be Original, 1080p, 720p or 480p.", 2);
+            sizeName = sv;
+        }
         if (Value("--at") is { } atv)
         {
             if (!TimeSpan.TryParse(atv, out var at) || at < TimeSpan.Zero || at >= TimeSpan.FromDays(1))
@@ -438,15 +459,6 @@ public static class Program
             Console.Error.WriteLine($"Waiting until {start:yyyy-MM-dd HH:mm} to record...");
             while (DateTime.Now < start) Thread.Sleep(1000);
         }
-        RectPx? crop = null;
-        if (Value("--region") is { } rv)
-        {
-            var parts = rv.Split(',');
-            if (parts.Length != 4 || !int.TryParse(parts[0], out int rx) || !int.TryParse(parts[1], out int ry)
-                || !int.TryParse(parts[2], out int rw) || !int.TryParse(parts[3], out int rh) || rw < 16 || rh < 16)
-                return Print("--region must be X,Y,W,H (offsets inside the monitor, at least 16x16).", 2);
-            crop = new RectPx(rx, ry, rw, rh);
-        }
         try
         {
             var prefs = AppPaths.LoadPreferences(out _);
@@ -454,32 +466,17 @@ public static class Program
             var monitor = mon > 0 ? VirtualDesktop.ByIndex(monitors, mon)
                 : monitors.FirstOrDefault(m => m.IsPrimary) ?? (monitors.Count > 0 ? monitors[0] : null);
             if (monitor is null) return Print(mon > 0 ? $"Monitor {mon} not found." : "No monitors found.", 2);
-            bool gif = CliArgs.Has(args, "--gif");
+
             DateTime time = DateTime.Now;
             string path = Value("--out") ?? Exporter.AutomaticPath(prefs,
                 gif ? RecordingPlan.GifFileName(time) : RecordingPlan.FileName(time), time);
             path = Path.GetFullPath(path);
-            var audio = new AudioOptions(System: !CliArgs.Has(args, "--no-audio"),
-                                         Mic: CliArgs.Has(args, "--mic"));
-            string corner = "BottomRight";
-            if (Value("--webcam-corner") is { } cv)
-            {
-                if (!Enum.TryParse<PipCorner>(cv, ignoreCase: true, out _))
-                    return Print("--webcam-corner must be BottomRight, BottomLeft, TopRight or TopLeft.", 2);
-                corner = cv;
-            }
-            var webcam = new WebcamOptions(CliArgs.Has(args, "--webcam"), corner);
-            string sizeName = RecordingSize.Default;
-            if (Value("--size") is { } sv)
-            {
-                if (Array.IndexOf(RecordingSize.All, sv) < 0)
-                    return Print("--size must be Original, 1080p, 720p or 480p.", 2);
-                sizeName = sv;
-            }
+            var (systemAudio, mic) = CliArgs.RecordingAudio(args);
+            var audio = new AudioOptions(systemAudio, mic);
             IRecording? rec = gif
-                ? GifRecorder.StartAsync(monitor, path, fps, crop, webcam, 0, maxBytes, sizeName).GetAwaiter().GetResult()
-                : ScreenRecorder.StartAsync(monitor, path, fps, crop, audio, quality, webcam, 0, maxBytes, sizeName,
-                    requestedDuration: TimeSpan.FromSeconds(secs)).GetAwaiter().GetResult();
+                ? GifRecorder.StartAsync(monitor, path, fps, crop, 0, maxBytes, sizeName).GetAwaiter().GetResult()
+                : ScreenRecorder.StartAsync(monitor, path, fps, crop, audio, quality, 0, maxBytes, sizeName,
+                    requestedDuration: TimeSpan.FromSeconds(secs), softwareEncoding: software).GetAwaiter().GetResult();
             if (rec is null) return Print("Recording could not start (capture or encoder unavailable).", 1);
             using (rec)
             {

@@ -24,17 +24,21 @@ internal sealed class WasapiCapture : IDisposable
     private readonly Thread _thread;
     private readonly EventWaitHandle _bufferReady;
     private readonly ManualResetEvent _stopSignal = new(false);
-    private volatile bool _stop;
+    private volatile bool _stop, _failed, _trackReady, _abandoned;
+    private readonly RecordingAudioCloseGate _closeGate = new();
     private bool _disposed;
 
     public int SampleRate { get; }
     public string Path { get; }
+    public bool Loopback { get; }
+    public bool Failed => _failed;
+    public bool TrackReady => _trackReady;
 
     private WasapiCapture(IAudioClient client, IAudioCaptureClient capture, WavWriter writer, FileStream file,
-        EventWaitHandle bufferReady, int sampleRate, int channels, int bits, int formatTag, string path)
+        EventWaitHandle bufferReady, int sampleRate, int channels, int bits, int formatTag, string path, bool loopback)
     {
         _client = client; _capture = capture; _writer = writer; _file = file; _bufferReady = bufferReady;
-        SampleRate = sampleRate; _channels = channels; _bits = bits; _formatTag = formatTag; Path = path;
+        SampleRate = sampleRate; _channels = channels; _bits = bits; _formatTag = formatTag; Path = path; Loopback = loopback;
         _thread = new Thread(Run) { IsBackground = true, Name = "Snipit audio capture" };
     }
 
@@ -42,45 +46,86 @@ internal sealed class WasapiCapture : IDisposable
     {
         FileStream? file = null;
         EventWaitHandle? bufferReady = null;
+        WavWriter? writer = null;
+        IAudioClient? openedClient = null;
+        bool clientStarted = false, handedOff = false;
+        string stage = "default endpoint";
         try
         {
             var enumerator = (IMMDeviceEnumerator)new MMDeviceEnumerator();
-            if (enumerator.GetDefaultAudioEndpoint(loopback ? 0 : 1, 0, out var device) < 0 || device is null)
-                return null;
+            CheckHr(enumerator.GetDefaultAudioEndpoint(loopback ? 0 : 1, 0, out var device));
+            if (device is null) throw new InvalidOperationException("No default audio endpoint.");
+            stage = "activate audio client";
             var clientIid = typeof(IAudioClient).GUID;
-            if (device.Activate(ref clientIid, CLSCTX_ALL, IntPtr.Zero, out object clientObj) < 0 || clientObj is not IAudioClient client)
-                return null;
-            if (client.GetMixFormat(out IntPtr fmtPtr) < 0 || fmtPtr == IntPtr.Zero) return null;
-            var fmt = Marshal.PtrToStructure<WAVEFORMATEX>(fmtPtr);
-            int tag = fmt.wFormatTag;
-            if (tag == WAVE_FORMAT_EXTENSIBLE && fmt.cbSize >= 24)
-                tag = Marshal.ReadInt32(fmtPtr, 24); // the SubFormat GUID's first field carries the real tag
-            uint flags = (loopback ? AUDCLNT_STREAMFLAGS_LOOPBACK : 0) | AUDCLNT_STREAMFLAGS_EVENTCALLBACK;
-            int initHr;
-            try { initHr = client.Initialize(AUDCLNT_SHAREMODE_SHARED, flags, 10_000_000, 0, fmtPtr, IntPtr.Zero); }
+            CheckHr(device.Activate(ref clientIid, CLSCTX_ALL, IntPtr.Zero, out object clientObj));
+            if (clientObj is not IAudioClient client) throw new InvalidOperationException("Audio client interface unavailable.");
+            openedClient = client;
+            stage = "read mix format";
+            CheckHr(client.GetMixFormat(out IntPtr fmtPtr));
+            if (fmtPtr == IntPtr.Zero) throw new InvalidDataException("Audio mix format unavailable.");
+            WasapiMixFormat fmt;
+            try
+            {
+                // GetMixFormat owns a native WAVEFORMATEXTENSIBLE descriptor until
+                // CoTaskMemFree. Read only the packed header first, then the bounded
+                // declared extension. Do not marshal a naturally aligned CLR struct.
+                var header = new byte[WasapiMixFormat.HeaderSize];
+                Marshal.Copy(fmtPtr, header, 0, header.Length);
+                if (!WasapiMixFormat.TryGetDescriptorSize(header, out int size))
+                    throw new InvalidDataException("Unsupported audio mix format header.");
+                var descriptor = size == header.Length ? header : new byte[size];
+                if (size != header.Length) Marshal.Copy(fmtPtr, descriptor, 0, descriptor.Length);
+                if (!WasapiMixFormat.TryParse(descriptor, out fmt))
+                    throw new InvalidDataException("Unsupported or invalid audio mix format.");
+                stage = "initialize shared audio stream";
+                uint flags = (loopback ? AUDCLNT_STREAMFLAGS_LOOPBACK : 0) | AUDCLNT_STREAMFLAGS_EVENTCALLBACK;
+                CheckHr(client.Initialize(AUDCLNT_SHAREMODE_SHARED, flags, 10_000_000, 0, fmtPtr, IntPtr.Zero));
+            }
             finally { Marshal.FreeCoTaskMem(fmtPtr); }
-            if (tag is not (WAVE_FORMAT_PCM or WAVE_FORMAT_IEEE_FLOAT) || initHr < 0) return null;
+            stage = "get audio capture service";
             var captureIid = typeof(IAudioCaptureClient).GUID;
-            if (client.GetService(ref captureIid, out object captureObj) < 0 || captureObj is not IAudioCaptureClient capture)
-                return null;
+            CheckHr(client.GetService(ref captureIid, out object captureObj));
+            if (captureObj is not IAudioCaptureClient capture) throw new InvalidOperationException("Audio capture interface unavailable.");
+            stage = "set audio buffer event";
             bufferReady = new EventWaitHandle(false, EventResetMode.AutoReset);
-            if (client.SetEventHandle(bufferReady.SafeWaitHandle.DangerousGetHandle()) < 0) { bufferReady.Dispose(); bufferReady = null; return null; }
-            if (client.Start() < 0) { bufferReady.Dispose(); bufferReady = null; return null; }
-
-            file = new FileStream(wavPath, FileMode.Create, FileAccess.Write, FileShare.Read);
-            var writer = new WavWriter(file, (int)fmt.nSamplesPerSec, 2);
-            var cap = new WasapiCapture(client, capture, writer, file, bufferReady, (int)fmt.nSamplesPerSec, fmt.nChannels, fmt.wBitsPerSample, tag, wavPath);
-            bufferReady = null; // the capture owns the event now
+            CheckHr(client.SetEventHandle(bufferReady.SafeWaitHandle.DangerousGetHandle()));
+            stage = "create audio track";
+            file = new FileStream(wavPath, FileMode.CreateNew, FileAccess.Write, FileShare.Read);
+            writer = new WavWriter(file, fmt.SampleRate, 2);
+            stage = "start audio stream";
+            CheckHr(client.Start());
+            clientStarted = true;
+            var cap = new WasapiCapture(client, capture, writer, file, bufferReady, fmt.SampleRate, fmt.Channels, fmt.Bits, fmt.Tag, wavPath, loopback);
             cap._thread.Start();
+            handedOff = true; // only the successful capture owns the stream, event and track now
             return cap;
         }
         catch (Exception ex)
         {
-            Log.Warn($"Audio capture could not start ({(loopback ? "system sound" : "microphone")}); recording continues without it: {ex.Message}");
-            file?.Dispose();
-            bufferReady?.Dispose();
+            Log.Warn($"Audio capture could not start ({(loopback ? "system sound" : "microphone")}, {stage}, HRESULT 0x{unchecked((uint)ex.HResult):X8}); recording continues without it: {ex.Message}");
             return null;
         }
+        finally
+        {
+            if (!handedOff)
+            {
+                // If a later startup step fails, stop only this owned stream before
+                // releasing its event and scratch file. Never touch other endpoints.
+                if (clientStarted)
+                    try { openedClient!.Stop(); } catch (Exception ex) { Log.Debug("Audio startup cleanup: " + ex.Message); }
+                try { writer?.Dispose(); } catch (Exception ex) { Log.Debug("Audio startup cleanup: " + ex.Message); }
+                try { file?.Dispose(); } catch (Exception ex) { Log.Debug("Audio startup cleanup: " + ex.Message); }
+                bufferReady?.Dispose();
+                if (file is not null)
+                    try { File.Delete(wavPath); } catch (IOException ex) { Log.Debug("Audio startup cleanup: " + ex.Message); }
+                    catch (UnauthorizedAccessException ex) { Log.Debug("Audio startup cleanup: " + ex.Message); }
+            }
+        }
+    }
+
+    private static void CheckHr(int hr)
+    {
+        if (hr < 0) Marshal.ThrowExceptionForHR(hr, new IntPtr(-1));
     }
 
     private void Run()
@@ -91,25 +136,28 @@ internal sealed class WasapiCapture : IDisposable
         {
             while (!_stop)
             {
-                if (_capture.GetNextPacketSize(out uint packet) < 0) { Log.Warn("Audio capture ended early: reading the packet size failed."); break; }
+                if (_capture.GetNextPacketSize(out uint packet) < 0) { _failed = true; Log.Warn("Audio capture ended early: reading the packet size failed."); break; }
                 if (packet == 0) { WaitHandle.WaitAny(wait); continue; }
                 while (packet > 0 && !_stop)
                 {
-                    if (_capture.GetBuffer(out IntPtr data, out uint frames, out uint flags, out _, out _) < 0) { Log.Warn("Audio capture ended early: reading a packet failed."); return; }
+                    if (_capture.GetBuffer(out IntPtr data, out uint frames, out uint flags, out _, out _) < 0) { _failed = true; Log.Warn("Audio capture ended early: reading a packet failed."); return; }
                     try
                     {
-                        int needed = (int)frames * 2;
+                        int frameCount = checked((int)frames);
+                        int needed = checked(frameCount * 2);
                         if (scratch.Length < needed) scratch = new short[needed];
                         bool silent = (flags & AUDCLNT_BUFFERFLAGS_SILENT) != 0;
-                        Convert(data, (int)frames, silent, scratch);
+                        if (!silent && data == IntPtr.Zero) throw new InvalidDataException("Audio packet data is unavailable.");
+                        Convert(data, frameCount, silent, scratch);
                         _writer.Write(scratch.AsSpan(0, needed));
                     }
-                    finally { _capture.ReleaseBuffer(frames); }
-                    if (_capture.GetNextPacketSize(out packet) < 0) { Log.Warn("Audio capture ended early: reading the packet size failed."); return; }
+                    finally { CheckHr(_capture.ReleaseBuffer(frames)); }
+                    if (_capture.GetNextPacketSize(out packet) < 0) { _failed = true; Log.Warn("Audio capture ended early: reading the packet size failed."); return; }
                 }
             }
         }
-        catch (Exception ex) { Log.Error("Audio capture thread failed; the file keeps whatever was written", ex); }
+        catch (Exception ex) { _failed = true; Log.Error("Audio capture thread failed; the file keeps whatever was written", ex); }
+        finally { _closeGate.WorkerCompleted(CloseTrack); }
     }
 
     /// <summary>Converts one packet of the device mix format into stereo 16-bit PCM.</summary>
@@ -139,12 +187,34 @@ internal sealed class WasapiCapture : IDisposable
         _disposed = true;
         _stop = true;
         _stopSignal.Set();
-        _thread.Join(TimeSpan.FromSeconds(2));
-        try { _client.Stop(); } catch (Exception ex) { Log.Debug("Ignored during cleanup: " + ex.Message); }
-        _writer.Dispose();
-        _file.Dispose();
-        _bufferReady.Dispose();
-        _stopSignal.Dispose();
+        bool finished = _thread.Join(TimeSpan.FromSeconds(2));
+        try { CheckHr(_client.Stop()); }
+        catch (Exception ex) { _failed = true; Log.Debug("Audio stream stop failed: " + ex.Message); }
+        if (!finished && !_thread.Join(TimeSpan.FromSeconds(2)))
+        {
+            _failed = true;
+            _abandoned = true;
+            Log.Warn("Audio capture did not stop in time; the unfinished track will not be used.");
+        }
+        // Only the worker's completed state permits closing the writer/event. If
+        // a native read is still stuck, leave its private resources owned until
+        // Run finally completes. The caller will not mux the unfinalized WAV.
+        _closeGate.RequestClose(CloseTrack);
+    }
+
+    private void CloseTrack()
+    {
+        bool finalized = true;
+        try { _writer.Dispose(); }
+        catch (Exception ex) { finalized = false; _failed = true; Log.Debug("Finalizing audio track failed: " + ex.Message); }
+        try { _file.Dispose(); }
+        catch (Exception ex) { finalized = false; _failed = true; Log.Debug("Closing audio track failed: " + ex.Message); }
+        try { _bufferReady.Dispose(); _stopSignal.Dispose(); }
+        catch (Exception ex) { _failed = true; Log.Debug("Closing audio signals failed: " + ex.Message); }
+        _trackReady = finalized && !_abandoned;
+        if (_abandoned)
+            try { File.Delete(Path); } catch (IOException ex) { Log.Debug("Late audio cleanup: " + ex.Message); }
+            catch (UnauthorizedAccessException ex) { Log.Debug("Late audio cleanup: " + ex.Message); }
     }
 
     // ---- WASAPI COM ---------------------------------------------------------------
@@ -154,15 +224,7 @@ internal sealed class WasapiCapture : IDisposable
     private const uint AUDCLNT_STREAMFLAGS_LOOPBACK = 0x00020000;
     private const uint AUDCLNT_STREAMFLAGS_EVENTCALLBACK = 0x00040000;
     private const uint AUDCLNT_BUFFERFLAGS_SILENT = 0x2;
-    private const int WAVE_FORMAT_PCM = 1, WAVE_FORMAT_IEEE_FLOAT = 3, WAVE_FORMAT_EXTENSIBLE = 0xFFFE;
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct WAVEFORMATEX
-    {
-        public ushort wFormatTag, nChannels;
-        public uint nSamplesPerSec, nAvgBytesPerSec;
-        public ushort nBlockAlign, wBitsPerSample, cbSize;
-    }
+    private const int WAVE_FORMAT_IEEE_FLOAT = 3;
 
     [ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")]
     private class MMDeviceEnumerator { }
@@ -177,13 +239,13 @@ internal sealed class WasapiCapture : IDisposable
     [ComImport, Guid("D666063F-1587-4E43-81F1-B948E807363F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     private interface IMMDevice
     {
-        [PreserveSig] int Activate(ref Guid iid, int clsCtx, IntPtr activationParams, out object iface);
+        [PreserveSig] int Activate(ref Guid iid, int clsCtx, IntPtr activationParams, [MarshalAs(UnmanagedType.IUnknown)] out object iface);
     }
 
     [ComImport, Guid("1CB9AD4C-DBFA-4C32-B178-C2F568A703B2"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     private interface IAudioClient
     {
-        [PreserveSig] int Initialize(int shareMode, uint streamFlags, long bufferDuration, uint periodicity, IntPtr format, IntPtr sessionGuid);
+        [PreserveSig] int Initialize(int shareMode, uint streamFlags, long bufferDuration, long periodicity, IntPtr format, IntPtr sessionGuid);
         [PreserveSig] int GetBufferSize(out uint frames);
         [PreserveSig] int GetStreamLatency(out long latency);
         [PreserveSig] int GetCurrentPadding(out uint padding);
@@ -194,7 +256,7 @@ internal sealed class WasapiCapture : IDisposable
         [PreserveSig] int Stop();
         [PreserveSig] int Reset();
         [PreserveSig] int SetEventHandle(IntPtr eventHandle);
-        [PreserveSig] int GetService(ref Guid iid, out object service);
+        [PreserveSig] int GetService(ref Guid iid, [MarshalAs(UnmanagedType.IUnknown)] out object service);
     }
 
     [ComImport, Guid("C8ADBD64-E71E-48A0-A4DE-185C395CD317"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]

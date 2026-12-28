@@ -24,9 +24,16 @@ public sealed class Preferences
     public string LauncherHotkey { get; set; } = CaptureHotkey.Default;
     /// <summary>On-demand launcher appearance; existing preferences default to radial.</summary>
     public string CaptureLauncherStyle { get; set; } = LauncherActions.Radial;
-    /// <summary>Center and five outer tools clockwise from the top. Stable command ids, never arbitrary commands.</summary>
+    /// <summary>Five outer wedges by default. Expanding to six or seven is opt-in.</summary>
+    [JsonConverter(typeof(RadialCountConverter))]
+    public int RadialOuterCount { get; set; } = RadialLayout.DefaultOuterCount;
+    /// <summary>Center and selected number of outer tools clockwise from the top. Stable command ids.</summary>
     [JsonConverter(typeof(RadialLayoutConverter))]
     public string[] RadialToolIds { get; set; } = RadialLayout.DefaultIds();
+    [JsonConverter(typeof(LauncherThemeConverter))]
+    public string LauncherTheme { get; set; } = LauncherAppearance.Dark;
+    [JsonConverter(typeof(LauncherAccentConverter))]
+    public string LauncherAccent { get; set; } = LauncherAppearance.Blue;
     public int DefaultDelaySeconds { get; set; }
     public bool ShowToasts { get; set; } = true;
     public double DimmerOpacity { get; set; } = 0.47;
@@ -47,16 +54,11 @@ public sealed class Preferences
     public bool RecordMic { get; set; }
     /// <summary>Recording quality preset name (RecordingQuality).</summary>
     public string RecordingQualityName { get; set; } = RecordingQuality.Default;
+    /// <summary>Explicit MP4 encoder choice, hardware by default.</summary>
+    [JsonConverter(typeof(RecordingEncoderConverter))]
+    public string RecordingEncoderName { get; set; } = RecordingEncoder.Hardware;
     /// <summary>Recording output height cap: Original, 1080p, 720p or 480p.</summary>
     public string RecordingSizeName { get; set; } = RecordingSize.Default;
-    /// <summary>Overlay the webcam on recordings, picture-in-picture.</summary>
-    public bool RecordWebcam { get; set; }
-    /// <summary>Webcam overlay corner (PipCorner name).</summary>
-    public string WebcamCorner { get; set; } = "BottomRight";
-    /// <summary>Mirror the webcam overlay horizontally (natural for self-view).</summary>
-    public bool WebcamMirrored { get; set; } = true;
-    /// <summary>Render the webcam overlay as a round bubble.</summary>
-    public bool WebcamRound { get; set; }
     /// <summary>Stop a recording after this many minutes (0 = no limit).</summary>
     public int RecordMaxMinutes { get; set; }
     /// <summary>Stop a recording when the file reaches this many MB (0 = no limit).</summary>
@@ -139,7 +141,10 @@ public sealed class Preferences
         if (FullScreenTarget.StartsWith("Monitor:", StringComparison.Ordinal)) FullScreenTarget = "CurrentMonitor";
         LauncherHotkey = CaptureHotkey.Parse(LauncherHotkey).Name;
         CaptureLauncherStyle = LauncherActions.SanitizeStyle(CaptureLauncherStyle);
-        RadialToolIds = RadialLayout.Sanitize(RadialToolIds);
+        RadialOuterCount = RadialLayout.OuterCount(RadialOuterCount);
+        RadialToolIds = RadialLayout.Sanitize(RadialToolIds, RadialOuterCount);
+        LauncherTheme = LauncherAppearance.Theme(LauncherTheme);
+        LauncherAccent = LauncherAppearance.Accent(LauncherAccent);
         DefaultDelaySeconds = DelayCycle.Sanitize(DefaultDelaySeconds);
         DimmerOpacity = double.IsFinite(DimmerOpacity) ? Math.Clamp(DimmerOpacity, 0.2, 0.9) : 0.47;
         MatteColor = MatteColor is "Transparent" or "Black" or "White" ? MatteColor : "Transparent";
@@ -149,8 +154,8 @@ public sealed class Preferences
         PrintScreenSnippingPrior = Math.Clamp(PrintScreenSnippingPrior, -1, 1);
         RecordingFps = RecordingPlan.ClampFps(RecordingFps);
         RecordingQualityName = RecordingQuality.Sanitize(RecordingQualityName);
+        RecordingEncoderName = RecordingEncoder.Sanitize(RecordingEncoderName);
         RecordingSizeName = RecordingSize.Sanitize(RecordingSizeName);
-        WebcamCorner = PipLayout.ParseCorner(WebcamCorner).ToString();
         RecordMaxMinutes = Math.Clamp(RecordMaxMinutes, 0, 1440);
         RecordMaxMb = Math.Clamp(RecordMaxMb, 0, 102400);
         AutoEffect = AutoEffects.Sanitize(AutoEffect);

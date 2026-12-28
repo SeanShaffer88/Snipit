@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Security.Cryptography;
 using System.IO;
 using System.Runtime.InteropServices.WindowsRuntime;
 using System.Runtime.Versioning;
@@ -17,17 +18,11 @@ namespace Snipit;
 internal sealed record AudioOptions(bool System, bool Mic);
 
 /// <summary>Everything the Recorder window asks the host to start — one object so the surface and the host stay in step.</summary>
-internal sealed record RecordRequest(MonitorInfo Monitor, bool UseRegion, int Fps, bool SystemAudio, bool Mic, string Quality, bool Webcam, string WebcamCorner, bool WebcamMirror, bool WebcamRound, int MaxMinutes, int MaxMb, bool Gif, string SizeName, RectPx? RegionRect = null);
-
-/// <summary>Webcam picture-in-picture: the overlay forces the pixel path so frames can be composited.</summary>
-internal sealed record WebcamOptions(bool Enabled, string Corner, bool Mirrored = false, bool Round = false);
+internal sealed record RecordRequest(MonitorInfo Monitor, bool UseRegion, int Fps, bool SystemAudio, bool Mic, string Quality, int MaxMinutes, int MaxMb, bool Gif, string SizeName, RectPx? RegionRect = null, bool SoftwareEncoding = false);
 
 /// <summary>
-/// Monitor recording to MP4 (H.264) on the WGC stream + MediaTranscoder —
-/// in-box Windows.Media only, hardware acceleration on. Frames flow
-/// WGC surface → MediaStreamSample → transcoder → file. Video only in this
-/// slice; audio and webcam join in the next recording slice. The sample
-/// pump is pull-based: the transcoder asks, the recorder answers with the
+/// Monitor recording to MP4 (H.264) on the WGC stream + MediaTranscoder
+/// with hardware or software encoding requested explicitly. The transcoder pulls the
 /// newest completed frame; a frame's duration is set when its successor
 /// arrives, and Stop flushes the last one.
 /// </summary>
@@ -68,9 +63,7 @@ internal sealed class ScreenRecorder : IRecording
     private bool _wantSystem, _wantMic;
     private int _segment;
     private readonly List<string> _sysSegments = new(), _micSegments = new();
-    private MediaEncodingProfile? _profile;
-    private readonly WebcamCapture? _webcam;
-    private readonly WebcamOptions? _webcamOpts;
+    private readonly HashSet<string> _unfinishedAudio = new(StringComparer.OrdinalIgnoreCase);
     private LimitWatcher? _watcher;
 
     /// <summary>Raised once when a time/size limit trips; the owner stops the recording through the normal path.</summary>
@@ -89,10 +82,9 @@ internal sealed class ScreenRecorder : IRecording
         }
     }
 
-    private ScreenRecorder(WgcStream stream, MediaStreamSource source, RecordingOutput video, int fps, RectPx? crop, string? audioDir, WebcamCapture? webcam, WebcamOptions? webcamOpts)
+    private ScreenRecorder(WgcStream stream, MediaStreamSource source, RecordingOutput video, int fps, RectPx? crop, string? audioDir)
     {
         _stream = stream; _source = source; _fps = fps; OutputPath = video.FinalPath; _video = video; _crop = crop; _audioDir = audioDir;
-        _webcam = webcam; _webcamOpts = webcamOpts;
         _frameInterval = TimeSpan.FromSeconds(1.0 / fps);
         if (crop is { } area)
         {
@@ -102,12 +94,12 @@ internal sealed class ScreenRecorder : IRecording
     }
 
     /// <summary>crop, when given, is a monitor-relative rectangle recorded through the pixel path.</summary>
-    public static async Task<ScreenRecorder?> StartAsync(MonitorInfo monitor, string outputPath, int fps, RectPx? crop = null, AudioOptions? audio = null, string? qualityName = null, WebcamOptions? webcam = null, int maxSeconds = 0, long maxBytes = 0, string? sizeName = null, TimeSpan requestedDuration = default)
+    public static async Task<ScreenRecorder?> StartAsync(MonitorInfo monitor, string outputPath, int fps, RectPx? crop = null, AudioOptions? audio = null, string? qualityName = null, int maxSeconds = 0, long maxBytes = 0, string? sizeName = null, TimeSpan requestedDuration = default, bool softwareEncoding = false, CancellationToken startCancellation = default)
     {
+        startCancellation.ThrowIfCancellationRequested();
         var stream = WgcStream.CreateMonitor(monitor);
         if (stream is null) return null;
 
-        WebcamCapture? cam = null;
         string? audioDir = null;
         var captures = new List<WasapiCapture>();
         ScreenRecorder? recorder = null;
@@ -115,13 +107,7 @@ internal sealed class ScreenRecorder : IRecording
         bool started = false;
         try
         {
-            if (webcam is { Enabled: true })
-            {
-                cam = await WebcamCapture.StartAsync();
-                if (cam is null) Log.Warn("Webcam overlay was requested but no camera opened; recording without it.");
-                else crop ??= new RectPx(0, 0, stream.Size.Width, stream.Size.Height); // compositing needs the pixel path
-            }
-
+            startCancellation.ThrowIfCancellationRequested();
             if (crop is { } c)
             {
                 var area = RecordingBgraLayout.Create(stream.Size.Width, stream.Size.Height).ResolveCrop(c);
@@ -168,23 +154,33 @@ internal sealed class ScreenRecorder : IRecording
             outProps.Bitrate = RecordingPlan.Bitrate(tw, th, fps, RecordingQuality.Factor(qualityName));
             var descriptor = new VideoStreamDescriptor(props);
             var source = new MediaStreamSource(descriptor) { BufferTime = TimeSpan.Zero };
-            recorder = new ScreenRecorder(stream, source, video, RecordingPlan.ClampFps(fps), crop, audioDir, cam, webcam);
+            recorder = new ScreenRecorder(stream, source, video, RecordingPlan.ClampFps(fps), crop, audioDir);
             recorder._requestedDuration = requestedDuration;
             recorder._captures.AddRange(captures);
             recorder._segment = 1;
             recorder._wantSystem = sysOpened;
             recorder._wantMic = micOpened;
+            if (audio is { } requestedAudio)
+                recorder.AddAudioWarning(RecordingAudioWarning.Missing(requestedAudio.System, requestedAudio.Mic, sysOpened, micOpened));
             if (recorder._wantSystem) recorder._sysSegments.Add(Path.Combine(audioDir!, "system-1.wav"));
             if (recorder._wantMic) recorder._micSegments.Add(Path.Combine(audioDir!, "mic-1.wav"));
             source.SampleRequested += recorder.OnSampleRequested;
             stream.FrameReady += recorder.OnFrame;
+            startCancellation.ThrowIfCancellationRequested();
             stream.StartCapture(serializeCpuCallbacks: recorder._pixels is not null);
             var profile = MediaEncodingProfile.CreateMp4(VideoEncodingQuality.HD1080p);
             profile.Video = outProps;
             profile.Audio = null;
-            recorder._profile = profile;
-            var transcoder = new MediaTranscoder { HardwareAccelerationEnabled = true };
-            var prep = await transcoder.PrepareMediaStreamSourceTranscodeAsync(source, video.Stream.AsRandomAccessStream(), profile);
+            var transcoder = new MediaTranscoder { HardwareAccelerationEnabled = !softwareEncoding };
+            var destination = video.Stream.AsRandomAccessStream();
+            PrepareTranscodeResult prep;
+            try { prep = await transcoder.PrepareMediaStreamSourceTranscodeAsync(source, destination, profile).AsTask(startCancellation); }
+            catch (System.Runtime.InteropServices.COMException ex) when (RecordingEncoder.SuggestSoftware(softwareEncoding, ex.HResult))
+            {
+                // Do not reopen any capture/device automatically. The failed attempt is cleaned by finally.
+                throw new InvalidOperationException(RecordingEncoder.RecoveryMessage, ex);
+            }
+            startCancellation.ThrowIfCancellationRequested();
             if (!prep.CanTranscode) throw new InvalidOperationException("The recording encoder could not start: " + prep.FailureReason);
             recorder._transcode = prep.TranscodeAsync().AsTask(recorder._transcodeCancel.Token);
             if (maxSeconds > 0 || maxBytes > 0)
@@ -204,7 +200,7 @@ internal sealed class ScreenRecorder : IRecording
                 {
                     foreach (var capture in captures) capture.Dispose();
                     CleanAudioFiles(audioDir, Array.Empty<string>(), Array.Empty<string>());
-                    cam?.Dispose(); stream.Dispose(); video?.Dispose();
+                    stream.Dispose(); video?.Dispose();
                 }
             }
         }
@@ -279,7 +275,7 @@ internal sealed class ScreenRecorder : IRecording
                 return null;
             }
             byte[] pixels = mine.Pixels;
-            var dst = _pixels.Compose(_stream, frame, _crop, _webcam, _webcamOpts, out _, out _, pixels);
+            var dst = _pixels.Compose(_stream, frame, _crop, out _, out _, pixels);
             if (dst is null) return null;
             if (!ReferenceEquals(dst, pixels)) throw new InvalidDataException("The recording area changed size.");
             var sample = MediaStreamSample.CreateFromBuffer(dst.AsBuffer(), ts);
@@ -456,13 +452,11 @@ internal sealed class ScreenRecorder : IRecording
         await VerifyPlaybackAsync(_video.ScratchPath).ConfigureAwait(false);
         if (_audioDir is not null)
         {
-            foreach (var capture in _captures) capture.Dispose();
-            _captures.Clear();
-            using var mux = new RecordingOutput(OutputPath, gif: false);
+            CloseAudioCaptures();
+            using var mux = new RecordingOutput(OutputPath, gif: false, verifyCopy: true);
             try
             {
-                mux.Stream.Dispose();
-                await MuxWithAudioAsync(_video.ScratchPath, mux.ScratchPath).ConfigureAwait(false);
+                await MuxWithAudioAsync(_video.ScratchPath, mux).ConfigureAwait(false);
                 mux.RequireContent(_frames);
                 await VerifyPlaybackAsync(mux.ScratchPath).ConfigureAwait(false);
             }
@@ -470,7 +464,7 @@ internal sealed class ScreenRecorder : IRecording
             {
                 Log.Error("Audio mux failed; keeping the silent video", ex);
                 _video.Publish(_frames);
-                Warning = "Audio could not be added; the video was saved without sound.";
+                AddAudioWarning("Audio could not be added; the video was saved without sound.");
                 return;
             }
             mux.Publish(_frames);
@@ -491,20 +485,77 @@ internal sealed class ScreenRecorder : IRecording
     }
 
     /// <summary>Renders video and audio only into this recording's private staging file.</summary>
-    private async Task MuxWithAudioAsync(string videoPath, string muxPath)
+    private async Task MuxWithAudioAsync(string videoPath, RecordingOutput mux)
     {
         string? audioPath = BuildAudioTrack();
-        if (audioPath is null) { File.Copy(videoPath, muxPath, overwrite: true); return; }
-        var videoFile = await StorageFile.GetFileFromPathAsync(videoPath).AsTask().ConfigureAwait(false);
-        var audioFile = await StorageFile.GetFileFromPathAsync(audioPath).AsTask().ConfigureAwait(false);
-        var comp = new MediaComposition();
-        comp.Clips.Add(await MediaClip.CreateFromFileAsync(videoFile).AsTask().ConfigureAwait(false));
-        comp.BackgroundAudioTracks.Add(await BackgroundAudioTrack.CreateFromFileAsync(audioFile).AsTask().ConfigureAwait(false));
-        var outFile = await StorageFile.GetFileFromPathAsync(muxPath).AsTask().ConfigureAwait(false);
-        var result = await comp.RenderToFileAsync(outFile, MediaTrimmingPreference.Precise,
-            _profile ?? MediaEncodingProfile.CreateMp4(VideoEncodingQuality.Auto)).AsTask().ConfigureAwait(false);
-        if (result != TranscodeFailureReason.None)
-            throw new InvalidOperationException("Composition render failed: " + result);
+        if (audioPath is null) throw new InvalidDataException("No requested audio samples were captured.");
+        string ffmpeg = FfmpegLocator.FindBundled()
+            ?? throw new InvalidOperationException("Bundled FFmpeg is unavailable for recording audio.");
+        await RenderAudioMuxAsync(ffmpeg, videoPath, audioPath, mux, _mediaEnd).ConfigureAwait(false);
+    }
+
+    // The same file-only path is testable with synthetic video and WAV inputs,
+    // without opening an audio endpoint or taking a screen capture.
+    internal static async Task RenderAudioMuxAsync(string ffmpeg, string videoPath, string audioPath, RecordingOutput mux, TimeSpan videoDuration)
+    {
+        if (!mux.Stream.CanRead || !mux.Stream.CanWrite || mux.Stream.Length != 0)
+            throw new InvalidDataException("Audio mux requires a still-held empty recording scratch stream.");
+        using var scratch = new RecordingMuxScratch();
+        scratch.RequireAbsent();
+        var args = RecordingAudioMuxPlan.Arguments(videoPath, audioPath, scratch.OutputPath);
+        using var budget = new CancellationTokenSource(RecordingAudioMuxPlan.Timeout(videoDuration));
+        var (exit, tail) = await FfmpegExport.RunAsync(ffmpeg, args, budget.Token).ConfigureAwait(false);
+        if (!RecordingAudioMuxPlan.Completed(exit, tail))
+        {
+            Log.Warn($"Recording audio mux failed ({exit}): {tail}");
+            throw new InvalidOperationException("FFmpeg could not add the recorded audio.");
+        }
+        // The first-pass video is stream-copied, never encoded again. Still read
+        // back the actual private output and require a usable embedded audio track.
+        using var admission = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        var input = await StorageFile.GetFileFromPathAsync(videoPath).AsTask(admission.Token).ConfigureAwait(false);
+        using var verifiedOutput = scratch.OpenCompleted();
+        var output = await StorageFile.GetFileFromPathAsync(scratch.OutputPath).AsTask(admission.Token).ConfigureAwait(false);
+        var before = await input.Properties.GetVideoPropertiesAsync().AsTask(admission.Token).ConfigureAwait(false);
+        var after = await output.Properties.GetVideoPropertiesAsync().AsTask(admission.Token).ConfigureAwait(false);
+        if (before.Width == 0 || before.Height == 0 || after.Width != before.Width || after.Height != before.Height)
+            throw new InvalidDataException("The audio mux did not preserve the video dimensions.");
+        var muxed = await MediaClip.CreateFromFileAsync(output).AsTask(admission.Token).ConfigureAwait(false);
+        if (!muxed.EmbeddedAudioTracks.Any(track => track.GetAudioEncodingProperties() is { ChannelCount: 2, SampleRate: 48000 } props
+                && string.Equals(props.Subtype, MediaEncodingSubtypes.Aac, StringComparison.OrdinalIgnoreCase)))
+            throw new InvalidDataException("The rendered video has no usable stereo AAC audio track.");
+        // FFmpeg never opens the final-directory stage. Copy from the still-held
+        // verified ordinary file to the exclusively created, still-held stream,
+        // then compare hashes through those same handles before publication.
+        using var copyBudget = new CancellationTokenSource(RecordingAudioMuxPlan.Timeout(videoDuration));
+        byte[] expected = await SHA256.HashDataAsync(verifiedOutput, copyBudget.Token).ConfigureAwait(false);
+        verifiedOutput.Position = 0;
+        await verifiedOutput.CopyToAsync(mux.Stream, copyBudget.Token).ConfigureAwait(false);
+        mux.Stream.Flush(flushToDisk: true);
+        mux.Stream.Position = 0;
+        byte[] actual = await SHA256.HashDataAsync(mux.Stream, copyBudget.Token).ConfigureAwait(false);
+        if (mux.Stream.Length != verifiedOutput.Length || !expected.AsSpan().SequenceEqual(actual))
+            throw new InvalidDataException("The audio mux staging copy did not match the verified output.");
+    }
+
+    private void AddAudioWarning(string? warning)
+    {
+        if (warning is null) return;
+        if (Warning is null) Warning = warning;
+        else if (!Warning.Contains(warning, StringComparison.Ordinal)) Warning += " " + warning;
+    }
+
+    private void CloseAudioCaptures()
+    {
+        foreach (var capture in _captures)
+        {
+            capture.Dispose();
+            if (!capture.TrackReady) _unfinishedAudio.Add(capture.Path);
+            if (capture.Failed || !capture.TrackReady)
+                AddAudioWarning(capture.Loopback ? "System sound capture ended early; part of the track may be missing." :
+                    "Microphone capture ended early; part of the track may be missing.");
+        }
+        _captures.Clear();
     }
 
     private string? BuildAudioTrack()
@@ -513,6 +564,7 @@ internal sealed class ScreenRecorder : IRecording
         // Rates were captured on the WasapiCapture objects; after Dispose they are gone, so the WAV headers carry them.
         string? sysPath = JoinSegments(_sysSegments, "system.wav");
         string? micPath = JoinSegments(_micSegments, "mic.wav");
+        AddAudioWarning(RecordingAudioWarning.Missing(_wantSystem, _wantMic, sysPath is not null, micPath is not null));
         if (sysPath is not null) tracks.Add((sysPath, ReadWavRate(sysPath)));
         if (micPath is not null) tracks.Add((micPath, ReadWavRate(micPath)));
         if (tracks.Count == 0) return null;
@@ -581,7 +633,7 @@ internal sealed class ScreenRecorder : IRecording
     /// <summary>One segment plays as-is; several join (streaming) into a single track file. Missing or header-only segments do not count.</summary>
     private string? JoinSegments(List<string> segments, string joinedName)
     {
-        var real = segments.Where(p => File.Exists(p) && new FileInfo(p).Length > 44).ToList();
+        var real = segments.Where(p => !_unfinishedAudio.Contains(p) && File.Exists(p) && new FileInfo(p).Length > 44).ToList();
         if (real.Count == 0) return null;
         if (real.Count == 1) return real[0];
         string joined = Path.Combine(_audioDir!, joinedName);
@@ -612,8 +664,7 @@ internal sealed class ScreenRecorder : IRecording
             if (paused)
             {
                 _clock.Pause(wall);
-                foreach (var c in _captures) c.Dispose();
-                _captures.Clear();
+                CloseAudioCaptures();
             }
             else
             {
@@ -623,8 +674,10 @@ internal sealed class ScreenRecorder : IRecording
                 {
                     if (_wantSystem && WasapiCapture.Start(loopback: true, Path.Combine(_audioDir, $"system-{_segment}.wav")) is { } sys)
                     { _captures.Add(sys); _sysSegments.Add(sys.Path); }
+                    else if (_wantSystem) AddAudioWarning("System sound could not resume; part of the recording may be missing sound.");
                     if (_wantMic && WasapiCapture.Start(loopback: false, Path.Combine(_audioDir, $"mic-{_segment}.wav")) is { } mic)
                     { _captures.Add(mic); _micSegments.Add(mic.Path); }
+                    else if (_wantMic) AddAudioWarning("Microphone audio could not resume; part of the recording may be missing it.");
                 }
             }
         }
@@ -660,8 +713,24 @@ internal sealed class ScreenRecorder : IRecording
     public void Dispose()
     {
         _watcher?.Dispose();
+        MediaStreamSourceSampleRequest? waiting;
+        MediaStreamSourceSampleRequestDeferral? deferral;
+        lock (_gate)
+        {
+            _stopping = true;
+            waiting = _waiting; deferral = _waitingDeferral;
+            _waiting = null; _waitingDeferral = null;
+        }
         _source.SampleRequested -= OnSampleRequested;
         _stream.FrameReady -= OnFrame;
+        if (_transcode is { IsCompleted: false }) _transcodeCancel.Cancel();
+        // Release a waiting native request on the nonpublishing abort path.
+        // Do not feed queued frames merely to finish an abandoned video.
+        if (waiting is not null)
+        {
+            try { DeliverSample(waiting, deferral, null); }
+            catch (Exception ex) { Log.Error("Releasing aborted recording request failed", ex); }
+        }
         if (_pixels is { } pixels)
         {
             pixels.RequestStop();
@@ -676,8 +745,6 @@ internal sealed class ScreenRecorder : IRecording
             _pixelBuffers?.Dispose();
         }
         foreach (var capture in _captures) capture.Dispose();
-        _webcam?.Dispose();
-        if (_transcode is { IsCompleted: false }) _transcodeCancel.Cancel();
         _transcodeCancel.Dispose();
         _video.Dispose();
         CleanAudioFiles(_audioDir, _sysSegments, _micSegments);

@@ -189,7 +189,7 @@ internal sealed partial class AppHost
             var row = _commands.Row(id);
             return row is { } r ? (r.Enabled, r.IsToggle && r.Checked, r.Title) : (false, false, id);
         }
-        var overlay = new TrayOverlayWindow(monitor, x, y, Row, DispatchCaptureAction, _commands.Run);
+        var overlay = new TrayOverlayWindow(monitor, x, y, Row, DispatchCaptureAction, _commands.Run, _prefs.LauncherTheme, _prefs.LauncherAccent);
         _trayOverlay = overlay;
         overlay.Closed += (_, _) =>
         {

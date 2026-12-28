@@ -102,6 +102,32 @@ static partial class Tests
         session.BeginTest(18000);
         session.CancelTest();
         Check(session.Delivery == HotkeyDelivery.Untested && !session.Receive(18001), "cancel clears test");
+        session.BeginTest(18100);
+        session.InterruptTest(18101);
+        Check(session.Delivery == HotkeyDelivery.Interrupted && session.DiagnosticActive &&
+            session.Status.Contains("not proof") && session.Receive(18102) && session.Delivery == HotkeyDelivery.Interrupted,
+            "focus-first interruption stays distinct and consumes a subsequently queued own message");
+        session.CancelTest();
+        Check(!session.DiagnosticActive && session.Delivery == HotkeyDelivery.Interrupted && !session.Receive(18103),
+            "finish interrupted test retains result and resumes capture");
+        session.BeginTest(18200);
+        Check(session.Receive(18201), "message-first focus test receives");
+        session.InterruptTest(18202);
+        Check(session.Delivery == HotkeyDelivery.Received && session.DiagnosticActive,
+            "focus loss after a received result cannot erase it");
+        session.CancelTest();
+        session.BeginTest(18300);
+        session.InterruptTest(18300 + HotkeySession.TestDurationMs);
+        Check(session.Delivery == HotkeyDelivery.TimedOut && session.DiagnosticActive,
+            "focus event arriving at the deadline is an honest timeout");
+        session.CancelTest();
+        session.BeginTest(26400);
+        session.CancelByUser();
+        Check(session.Delivery == HotkeyDelivery.Cancelled && session.DiagnosticActive && session.Receive(26401),
+            "explicit cancellation is distinct and suppresses late capture until finish");
+        session.CancelTest();
+        Check(session.Delivery == HotkeyDelivery.Cancelled && !session.Receive(26402) && session.ActiveId.HasValue &&
+            held.Count == 1 && session.Choice == defaultKey, "finish cancellation preserves the previous working shortcut");
         blocked = true;
         Check(session.Bind(alternate, Register, Release) == 1409 && session.Choice == defaultKey && held.Count == 1, "conflict retains previous registration and choice");
         blocked = false;
@@ -109,16 +135,16 @@ static partial class Tests
         Check(session.Bind(alternate, Register, Release) == -1 && session.Choice == defaultKey && held.Count == 1, "failed release rolls back candidate registration");
         rejectRelease = false;
         Check(session.Bind(alternate, Register, Release) is null && session.Choice == alternate && held.Count == 1 && held.Values.Single() == alternate, "successful swap owns exactly one binding");
-        session.BeginTest(21000);
+        session.BeginTest(27000);
         rejectRelease = true;
         Check(!session.HandBack(Release) && session.ActiveId.HasValue && held.Count == 1 && session.Delivery == HotkeyDelivery.Untested, "failed hand-back retains binding and cancels test");
         rejectRelease = false;
         Check(session.HandBack(Release), "hand-back succeeds after retry");
-        Check(held.Count == 0 && session.ActiveId is null && session.Delivery == HotkeyDelivery.HandedBack && !session.Receive(21001), "hand-back cancels test and removes binding");
+        Check(held.Count == 0 && session.ActiveId is null && session.Delivery == HotkeyDelivery.HandedBack && !session.Receive(27001), "hand-back cancels test and removes binding");
         Check(session.Bind(defaultKey, Register, Release) is null, "register after hand-back");
         Check(session.Bind(alternate, Register, _ => false) == -2 && session.CleanupId.HasValue &&
             session.Delivery == HotkeyDelivery.CleanupRequired && held.Count == 2, "double release failure explicitly records two possibly held keys");
-        Check(!session.BeginTest(22000) && session.Bind(alternate, Register, Release) == -2 && held.Count == 2,
+        Check(!session.BeginTest(28000) && session.Bind(alternate, Register, Release) == -2 && held.Count == 2,
             "no rebind or test while cleanup required");
         Check(session.HandBack(Release) && held.Count == 0 && session.CleanupId is null, "cleanup can release both known keys");
 

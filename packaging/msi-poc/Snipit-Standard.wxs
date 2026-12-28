@@ -241,31 +241,34 @@
               Condition='Installed AND REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE' />
     </InstallExecuteSequence>
 
+    <!-- Renamed shortcuts are new components with distinct HKCU marker key paths.
+         Late major upgrade removes the old components and their old links,
+         without removing the renamed components or changing feature IDs. -->
     <StandardDirectory Id="ProgramMenuFolder">
-      <Component Id="SnipitStartLink" Guid="{CF71AE16-5B66-419A-945E-5A2497693DC4}" Bitness="always64">
-        <Shortcut Id="SnipitStart" Name="Snipit (Installed)" Target="[SnipitMsiRoot]Snipit.exe"
+      <Component Id="SnipitStartLinkNamed" Guid="{F97ADA50-24E8-4492-9B56-37BF78FC5157}" Bitness="always64">
+        <Shortcut Id="SnipitStart" Name="Snipit" Target="[SnipitMsiRoot]Snipit.exe"
                   WorkingDirectory="SnipitMsiRoot" Icon="SnipitIcon" Advertise="no" />
-        <RegistryValue Root="HKCU" Key="Software\Snipit\WindowsInstaller" Name="StartShortcut"
+        <RegistryValue Root="HKCU" Key="Software\Snipit\WindowsInstaller" Name="StartShortcutNamed"
                        Type="integer" Value="1" KeyPath="yes" />
       </Component>
     </StandardDirectory>
     <StandardDirectory Id="DesktopFolder">
-      <Component Id="SnipitDesktopLink" Guid="{D71CF10A-B4E1-4414-A39E-F7351FA64D04}" Bitness="always64">
-        <Shortcut Id="SnipitDesktop" Name="Snipit (Installed)" Target="[SnipitMsiRoot]Snipit.exe"
+      <Component Id="SnipitDesktopLinkNamed" Guid="{7C424018-B3A9-49C4-A841-890C209B485D}" Bitness="always64">
+        <Shortcut Id="SnipitDesktop" Name="Snipit" Target="[SnipitMsiRoot]Snipit.exe"
                   WorkingDirectory="SnipitMsiRoot" Icon="SnipitIcon" Advertise="no" />
-        <RegistryValue Root="HKCU" Key="Software\Snipit\WindowsInstaller" Name="DesktopShortcut"
+        <RegistryValue Root="HKCU" Key="Software\Snipit\WindowsInstaller" Name="DesktopShortcutNamed"
                        Type="integer" Value="1" KeyPath="yes" />
       </Component>
     </StandardDirectory>
     <Feature Id="Snipit" Title="Snipit" AllowAbsent="no" AllowAdvertise="no" Level="1">
       <ComponentRef Id="SnipitApplicationFiles" />
-      <ComponentRef Id="SnipitStartLink" />
+      <ComponentRef Id="SnipitStartLinkNamed" />
       <?if $(var.StructureFixture) = 0 ?>
       <ComponentGroupRef Id="SnipitPublishedPayload" />
       <?endif?>
     </Feature>
     <Feature Id="DesktopShortcut" Title="Desktop shortcut" AllowAdvertise="no" Level="1">
-      <ComponentRef Id="SnipitDesktopLink" />
+      <ComponentRef Id="SnipitDesktopLinkNamed" />
     </Feature>
   </Package>
 </Wix>

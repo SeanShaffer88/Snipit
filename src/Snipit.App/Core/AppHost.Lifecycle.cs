@@ -30,7 +30,8 @@ internal sealed partial class AppHost
     private void UpdateHotkeyStatus()
     {
         // Persistent tray hint, rather than recurring notifications.
-        _tray.Text = _hotkeys.HasIssue ? "Snipit - shortcut issue (Settings / Hotkeys)" : _hotkeys.Session.Delivery switch
+        _tray.Text = _hotkeys.Session.DiagnosticActive ? "Snipit - shortcut test active (Settings / Hotkeys)" :
+            _hotkeys.HasIssue ? "Snipit - shortcut issue (Settings / Hotkeys)" : _hotkeys.Session.Delivery switch
         {
             HotkeyDelivery.HandedBack => "Snipit - shortcut released (Settings / Hotkeys)",
             _ => "Snipit",

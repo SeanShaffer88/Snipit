@@ -4,6 +4,28 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [S
 
 ## [Unreleased]
 
+## [0.49.0]
+
+### Removed
+
+- Removed webcam overlays and camera access from screen recording. Remove webcam options from existing scripts. MP4 still supports optional system sound and microphone input.
+
+### Added
+
+- Choose **MP4 (software encoding)** if the default hardware request fails. Start a new recording to retry. The `--software-encoder` flag applies to one MP4 recording and cannot be combined with `--gif`.
+
+- Add Dark, Light and System appearance choices with five accent colours for the radial launcher, classic capture bar, tray command palette and Settings. Windows High Contrast uses the system colours.
+- Expand the radial launcher from five to six or seven outer tools when desired. Keep the independent center, fixed Settings button, position selectors, preview and existing six-position defaults. A compact list keeps every assigned command available on displays too small for the full ring.
+
+### Fixed
+
+- Reject malformed or duplicate value-taking recording options before waiting or capturing. `--no-audio` mutes both system sound and microphone input even with `--mic`.
+- Reserve recording startup for its initiating request. Cancel while preparing without publishing a recording, prevent stale scheduled starts, and require a restart when native cleanup cannot be confirmed.
+- Press Esc while selecting a direct capture tool or waiting for its countdown to return to the originating radial menu or classic capture bar. The explicit advanced toolbox remains a separate step; global shortcut cancellation ends the entire capture.
+- Distinguish an interrupted shortcut test (Settings lost focus) and an explicitly canceled test from a timeout or received shortcut. Late notifications stay suppressed until the test is deliberately finished; the test takes no screenshot and does not identify any third-party interceptor.
+- Release the running-command guard after successful or canceled asynchronous commands so an idle app can upgrade normally.
+- Name the installed Start menu and optional desktop shortcut Snipit rather than Snipit (Installed). Upgrade migrates their MSI ownership without changing the destination or feature choice.
+
 ## [0.48.0]
 
 ### Added
